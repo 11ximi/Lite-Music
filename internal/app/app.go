@@ -12,11 +12,16 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/local"
-	"mygo-music/internal/music"
-	"mygo-music/internal/player"
-	"mygo-music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/bilibili"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/kugou"
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/netease"
+	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/YisuCoder/Lite-Music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
+	"github.com/YisuCoder/Lite-Music/internal/soda"
 )
 
 type pageKind int
@@ -114,6 +119,13 @@ type app struct {
 
 	query     string
 	searchBox ui.Handle
+
+	shortcutEditing string // 当前正在录入快捷键的操作。
+	shortcutError   string // 录入或保存失败的提示。
+
+	globalShortcutEditing     string   // 当前正在录入的全局快捷键操作。
+	globalShortcutError       string   // 全局快捷键录入、保存或注册失败的提示。
+	registeredGlobalShortcuts []string // 已经注册到系统的全局快捷键。
 
 	settingsPage      string // the settings' page that shows
 	settingsQuery     string // what's searched for in the settings
@@ -222,7 +234,7 @@ func (a *app) showMain() {
 func userDataDir(sub string) string {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
-		dir = filepath.Join(os.TempDir(), "mygo-music")
+		dir = filepath.Join(os.TempDir(), "lite-music")
 	}
 	return filepath.Join(dir, sub)
 }
@@ -230,9 +242,18 @@ func userDataDir(sub string) string {
 // makeSources makes the built-in source and those of the plugins dropped in,
 // none of them started yet, and makes active the one last used, if it's there.
 func (a *app) makeSources() {
+	// 内置音源也能用应用内的独立网页登录，和插件看到的是同一条通道。
+	music.SetSignInPage(a.showSourceSignInPage)
 	a.local = local.New(userDataDir("local"))
 	builtIn := newLibrary(a.local)
-	a.allLibs = []*library{builtIn}
+	a.allLibs = []*library{
+		builtIn,
+		newLibrary(netease.New(userDataDir("netease"))),
+		newLibrary(qqmusic.New(userDataDir("qqmusic"))),
+		newLibrary(kugou.New(userDataDir("kugou"))),
+		newLibrary(bilibili.New(userDataDir("bilibili"))),
+		newLibrary(soda.New(userDataDir("soda"))),
+	}
 	plugin.SetOpenURL(mygo.Shell.OpenExternal)
 	plugin.SetAppVersion(mygo.App.Version())
 	plugin.SetWebSignIn(a.webSignIn)
@@ -314,11 +335,22 @@ func (a *app) sourceByID(id string) music.Source {
 	return nil
 }
 
-// closeSources stops the plugins, which end with the app.
+// closeSources 取消内置音源的登录等待，并结束插件运行时。
 func (a *app) closeSources() {
+	for _, lib := range a.allLibs {
+		if closer, ok := lib.src.(interface{ Close() }); ok && pluginOf(lib) == nil {
+			closer.Close()
+		}
+	}
+	// 包括已发现但因 ID 冲突而未接入的插件。
 	for _, p := range a.plugins {
 		p.Close()
 	}
+}
+
+// isBuiltInSource 保留内置音源的 ID，插件安装和更新不能替换它们。
+func isBuiltInSource(id string) bool {
+	return slices.Contains([]string{local.ID, netease.ID, qqmusic.ID, kugou.ID, bilibili.ID, soda.ID}, id)
 }
 
 // Run runs the app until it quits.
@@ -336,8 +368,9 @@ func Run() error {
 		queueAt:     -1,
 		cacheUsed:   -1,
 	}
-	a.useUpdater(i18n.Resolve(loadSettings().Language, systemLanguages()))
+	// Lite 尚无自己的更新源，避免启用上游应用的自动更新。
 	mygo.App.WhenReady(func() {
+		registerFonts()
 		a.settings = loadSettings()
 		a.settings.applyAppearance()
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
@@ -380,6 +413,10 @@ func Run() error {
 			Content:              ui.View(a.view),
 		})
 		a.setMenu()
+		if msg := a.applyGlobalShortcuts(); msg != "" {
+			log.Print(msg)
+			a.globalShortcutError = msg
+		}
 		a.boot()
 		// The notch player is macOS's, over its menu bar: elsewhere it would
 		// hang at the top of the screen as a black box.
@@ -429,6 +466,7 @@ func Run() error {
 	// Windows leaves an icon in the notification area after its app until
 	// the pointer passes over it.
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.stopGlobalShortcuts()
 		if a.tray != nil {
 			a.tray.Destroy()
 		}

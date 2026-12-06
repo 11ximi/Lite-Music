@@ -3,7 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
-	"mygo-music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/plugin"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -15,8 +15,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // addOther adds a second source, called Other, whose pages and sidebar a test
@@ -30,7 +30,7 @@ func addOther(a *app) (*fakeSource, *library) {
 // chooseSource chooses a source with the sidebar's switcher.
 func chooseSource(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
-	if err := tt.Click("Plugin"); err != nil {
+	if err := tt.Click("Music Source"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -45,12 +45,12 @@ func TestSwitcherNeedsAnotherSource(t *testing.T) {
 	a := newTestApp()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	if _, ok := tt.Find("Plugin"); ok {
+	if _, ok := tt.Find("Music Source"); ok {
 		t.Error("a switcher with nothing to switch to")
 	}
 	addOther(a)
 	tt.Frame()
-	if _, ok := tt.Find("Plugin"); !ok {
+	if _, ok := tt.Find("Music Source"); !ok {
 		t.Error("no switcher with two sources")
 	}
 }
@@ -63,7 +63,7 @@ func TestSwitchSourceWithKeys(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 
-	if err := tt.Click("Plugin"); err != nil {
+	if err := tt.Click("Music Source"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

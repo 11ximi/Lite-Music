@@ -12,13 +12,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/plugin"
 )
 
 // Plugins install from GitHub repositories, and update from where they came, or
 // from a folder or zip on this machine. A link on the web installs one too:
 //
-//	mygo-music://install-plugin?repo=owner/repo
+//	lite-music://install-plugin?repo=owner/repo
 //
 // which opens the Plugins page and asks about it there, as one chosen from the
 // + menu by its heading, or the community's list on it, is asked about. Nothing installs without the
@@ -28,9 +28,9 @@ import (
 // development app's is its own, which leaves the installed app's links to it.
 var linkScheme = func() string {
 	if mygo.IsDev() {
-		return "mygo-music-dev"
+		return "lite-music-dev"
 	}
-	return "mygo-music"
+	return "lite-music"
 }()
 
 // These reach GitHub, and the disk; tests replace them.
@@ -154,7 +154,7 @@ func (a *app) openLink(raw string) {
 	if err != nil || !strings.EqualFold(u.Scheme, linkScheme) {
 		return
 	}
-	// mygo-music://install-plugin, or mygo-music:install-plugin.
+	// lite-music://install-plugin，或 lite-music:install-plugin。
 	action := u.Host
 	if action == "" {
 		action = u.Opaque + u.Path
@@ -216,7 +216,7 @@ func installError(err error) string {
 		return T("There's no such public repository on GitHub")
 	}
 	if needs, ok := errors.AsType[*plugin.NeedsNewerApp](err); ok {
-		return Tf("%s needs MyGo Music %s or later. Update MyGo Music first.", needs.Plugin, needs.Version)
+		return Tf("%s needs Lite %s or later. Update Lite first.", needs.Plugin, needs.Version)
 	}
 	return err.Error()
 }
@@ -226,6 +226,10 @@ func (a *app) confirmInstall() {
 	in := &a.installer
 	pending := in.pending
 	if pending == nil {
+		return
+	}
+	if isBuiltInSource(pending.Manifest.ID) {
+		in.err = T("This source is built in and cannot be replaced by a plugin")
 		return
 	}
 	in.pending, in.busy = nil, true
@@ -277,6 +281,9 @@ func pluginOf(lib *library) *plugin.Plugin {
 // pluginInstalled takes in what was just installed: a new plugin, or a new
 // version of one, which takes its place without opening the app again.
 func (a *app) pluginInstalled(id string) error {
+	if isBuiltInSource(id) {
+		return errors.New(T("This source is built in and cannot be replaced by a plugin"))
+	}
 	in := &a.installer
 	delete(a.settings.PluginUpdates, id)
 	a.settings.save()
@@ -621,6 +628,9 @@ func (a *app) installDialog(c *ui.Context, p palette) {
 func pluginFrom(lib *library) (from, url string) {
 	plug := pluginOf(lib)
 	if plug == nil {
+		if isBuiltInSource(lib.id) {
+			return T("Built-in"), ""
+		}
 		return "", ""
 	}
 	if o := plug.Origin(); o != nil {

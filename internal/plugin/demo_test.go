@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 func demo(t *testing.T) *Plugin {

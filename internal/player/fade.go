@@ -8,10 +8,11 @@ import (
 	"github.com/egoist/mygo/audio"
 )
 
-// How long pausing and resuming fade the music out and in.
+// How long pausing and resuming fade the music out and in. Short enough that
+// pause still answers at once, long enough not to click.
 const (
-	fadeOut = 180 * time.Millisecond
-	fadeIn  = 260 * time.Millisecond
+	fadeOut = 350 * time.Millisecond
+	fadeIn  = 500 * time.Millisecond
 )
 
 // fader sets the volume of the player playing: the listener's volume and

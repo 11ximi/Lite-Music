@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 func TestParseLRC(t *testing.T) {

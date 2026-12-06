@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/lyrics"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/lyrics"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // playingApp is an app playing a track with lyrics, at a position the test

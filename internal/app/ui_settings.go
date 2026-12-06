@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/local"
-	"mygo-music/internal/music"
-	"mygo-music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/plugin"
 )
 
 // openSettings shows the settings window, opening it the first time.
@@ -51,6 +51,11 @@ func (a *app) openSettings() {
 	})
 	a.settingsWin.OnClosed(func() {
 		a.settingsWin = nil
+		if a.signIn.inSettings {
+			a.signIn.open = false
+		}
+		a.shortcutEditing, a.shortcutError = "", ""
+		a.globalShortcutEditing, a.globalShortcutError = "", ""
 		a.syncDock()
 	})
 	a.syncDock()
@@ -95,6 +100,17 @@ func (a *app) setLanguage(code string) {
 	// A plugin's pages are in the language it was asked in.
 	if lib := a.library; pluginOf(lib) != nil {
 		a.libraryChanged(lib)
+	}
+	// 内置在线音源也会生成翻译后的标题，切换语言后重新加载。
+	for _, lib := range a.allLibs {
+		if !isBuiltInSource(lib.id) || lib.id == local.ID {
+			continue
+		}
+		if lib == a.library {
+			a.libraryChanged(lib)
+		} else {
+			lib.started = false
+		}
 	}
 }
 
@@ -145,10 +161,17 @@ func (a *app) settingsView(c *ui.Context) {
 	t := *c.Theme()
 	p := paletteFor(&t)
 	useAccent(&t, p)
+	t.Font = uiFont
 	c.SetTheme(&t)
 	c.Root().Background(p.bg)
-	c.OnShortcut(ui.Cmd, ui.KeyW, func() { a.settingsWin.Close() })
-	c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.settingsSearchBox.Focus(c) })
+	if a.shortcutEditing == "" && a.globalShortcutEditing == "" {
+		c.OnShortcut(ui.Cmd, ui.KeyW, func() {
+			if a.settingsWin != nil {
+				a.settingsWin.Close()
+			}
+		})
+		c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.settingsSearchBox.Focus(c) })
+	}
 
 	sections := a.settingsSections(c, p)
 	current := sections[0]
@@ -214,10 +237,13 @@ func (a *app) settingsView(c *ui.Context) {
 			edge.Opacity(edgeShown(edge, a.settingsUnderTop || header.Hovered()))
 		})
 	})
+	if a.signIn.inSettings {
+		a.signInDialog(c, p)
+	}
 }
 
 // settingsSidebarWidth is the width of the list of the settings' pages.
-const settingsSidebarWidth = 200
+const settingsSidebarWidth = 220
 
 // settingsSearch is the field that finds settings across all the pages.
 func (a *app) settingsSearch(c *ui.Context, p palette) {
@@ -256,6 +282,8 @@ func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, sel
 	})
 	if b.Clicked() {
 		a.settingsPage, a.settingsQuery = sec.id, ""
+		a.shortcutEditing, a.shortcutError = "", ""
+		a.globalShortcutEditing, a.globalShortcutError = "", ""
 	}
 }
 
@@ -406,6 +434,34 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			})
 		})
 	}
+
+	add("sources", T("Music Sources"), iconNote, func(row settingsRow, block settingsBlock) {
+		var names []string
+		for _, lib := range a.allLibs {
+			if isBuiltInSource(lib.id) {
+				names = append(names, lib.name())
+			}
+		}
+		block(T("Built-in sources are ready to use without installing plugins")+" "+strings.Join(names, " "), func() {
+			ui.Text(c, T("Built-in sources are ready to use without installing plugins")).FontSize(12).TextColor(p.muted).Padding(12, 16)
+			for _, lib := range a.allLibs {
+				if !isBuiltInSource(lib.id) {
+					continue
+				}
+				if lib.id == local.ID {
+					if a.local != nil {
+						a.localCard(c.Key(lib.id), lib, p)
+					}
+				} else {
+					a.pluginCard(c.Key(lib.id), lib, p, a.promptSettingsSignIn)
+				}
+			}
+		})
+	})
+
+	add("shortcuts", T("Keyboard Shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) {
+		a.shortcutSettings(c, p, row, block)
+	})
 
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
 		row(T("Quality"), T("What's asked of plugins that have a choice, from the next song on"), func() {

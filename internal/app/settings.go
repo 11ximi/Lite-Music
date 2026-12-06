@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"mygo-music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
 )
 
 // settings are the listener's choices, kept in settings.json in the user
@@ -86,6 +86,10 @@ type settings struct {
 	CacheMB int `json:"cacheMB"`
 	// SearchHistory keeps submitted keywords, most recent first.
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// Shortcuts 保存用户修改的应用内快捷键，未设置的操作使用默认绑定。
+	Shortcuts map[string]keyBinding `json:"shortcuts,omitempty"`
+	// GlobalShortcuts 保存应用在后台也生效的快捷键；没有默认绑定。
+	GlobalShortcuts map[string]keyBinding `json:"globalShortcuts,omitempty"`
 
 	path string // where they were loaded from, and are saved to
 }

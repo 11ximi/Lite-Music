@@ -21,8 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"mygo-music/internal/local"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // Plugins install from GitHub: a repository's latest release, as the zip it
@@ -180,7 +180,7 @@ func githubSend(url, accept string) (*http.Response, error) {
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("User-Agent", "mygo-music")
+		req.Header.Set("User-Agent", "Lite")
 		if accept != "" {
 			req.Header.Set("Accept", accept)
 		}

@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // entry is what's known of a file, as index.json keeps it.

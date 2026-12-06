@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // Remote playback: a track of a PlaybackRemote source plays elsewhere, in the

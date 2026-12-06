@@ -23,8 +23,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // ID is the source's ID, on every track it answers.

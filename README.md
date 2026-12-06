@@ -1,6 +1,8 @@
-# MyGo Music
+# Lite
 
-A native desktop music player written in Go with [MyGo](https://github.com/egoist/mygo), no WebView. It plays your local files out of the box, and everything else comes from plugins.
+Lite 是基于 [MyGo Music](https://github.com/egoist/mygo-music) 二次开发的音乐播放器，保留上游 AGPL-3.0 许可与署名。主界面由 Go 与 [MyGo](https://github.com/egoist/mygo) 原生绘制，部分音源登录使用独立网页窗口。本地文件、网易云音乐、QQ 音乐、酷狗音乐、哔哩哔哩和汽水音乐均为内置音源。
+
+Lite 使用独立应用 ID `app.suyu.lite`、Windows 安装目录 `%LOCALAPPDATA%\Programs\Lite`、数据目录 `%APPDATA%\Lite`、快捷方式与 `lite-music://` 协议，可与 MyGo Music 同时安装。它不会读取、迁移或删除原版的数据，也不连接原版应用的自动更新源。早先仍以 MyGo Music 命名的测试安装包不具备此隔离，请使用新版 Lite 安装包。
 
 ## Features
 
@@ -10,6 +12,8 @@ A native desktop music player written in Go with [MyGo](https://github.com/egois
 - Notch player on macOS, tray, media keys
 - Audio cache, fades on pause and seek, loudness normalization
 - Session restore
+- Customizable keyboard shortcuts in Settings, with conflict checks and reset to defaults, and global shortcuts that work while the app is in the background
+- The interface bundles 0xProto Nerd Font (SIL OFL) so it looks the same on every platform; Chinese text uses the system's fallback
 - Podcast captions, written down on the device as episodes play
 - English and Simplified Chinese
 - Plugins can add accounts, catalogs, podcasts, stations, comments and pages of their own
@@ -30,6 +34,38 @@ Episodes are written down on the device as they play, with [sherpa-onnx](https:/
 go run ./scripts/sherpa -sign "Developer ID Application: …"
 gh release create sherpa-onnx-2.0.1 --prerelease --latest=false build/sherpa/*
 ```
+
+## 内置音源
+
+本地文件、网易云音乐、QQ 音乐、酷狗音乐、哔哩哔哩和汽水音乐都已内置，无需安装插件或单独部署 API 服务。在主窗口左上角的音源菜单切换，在「设置 → 音源」中启用、停用和登录。
+
+### 网易云音乐
+
+登录时使用网易云音乐手机 App 扫描二维码。支持搜索、首页推荐、排行榜、歌单、专辑、歌手、喜欢、歌单编辑、收藏专辑、关注歌手、私人 FM、播客、评论、歌词与音频流。
+
+### QQ 音乐
+
+登录在应用弹出的 QQ 音乐网页中完成（Linux 需要 WebKitGTK）。支持搜索、排行榜、新碟上架、精选歌单、专辑与歌手页、喜欢、歌词和三档音质；不支持歌单编辑、收藏、关注等写入操作。歌手页通过搜索聚合，结果受搜索接口范围限制；搜索结果不含媒体标识时，播放前会按需向曲目信息接口补全。
+
+### 酷狗音乐
+
+登录时使用酷狗音乐手机 App 扫描二维码。支持搜索、排行榜、推荐歌单、歌单详情、专辑页、喜欢与收藏专辑（保存在本机）、歌词和三档音质；不支持歌手页、评论、电台、播客和云歌单编辑。
+
+### 哔哩哔哩
+
+登录时使用哔哩哔哩手机 App 扫描二维码。支持视频与 UP 主搜索、粘贴视频链接、首页推荐、排行榜、收藏夹、关注列表、评论读取与点赞，以及视频音轨播放；不支持歌词、发评论或收藏/关注写入。多 P 视频按分 P 展开。HE-AAC 音轨需要 ffmpeg 转码，内置音源会直接说明不支持，而不会播放错误音频。
+
+### 汽水音乐
+
+支持在独立临时网页中加载汽水官方安全 SDK，使用汽水音乐 App 扫码确认；仅在在线核验账号后保存本音源会话，退出时删除。会话保存在用户数据目录 `soda/session.json`，Unix 权限为 `0600`（Windows 上依赖 `%APPDATA%` 的用户目录 ACL），未额外加密。取消、核验失败或不支持的安全挑战会终止登录，不覆盖原会话；部分现代安全挑战所需组件暂不支持（2046）。此流程已通过本地模拟回归，真实桌面 SDK 加载与完整扫码仍待验收。登录不代表个人库已接入：当前内容能力仍为首页精选歌单、风格与场景、公开歌单、逐字歌词和公开 AAC 播放，尚无个人库、搜索或喜欢。不会绕过平台校验，可播放范围由平台、地区和版权状态决定。
+
+### 登录、许可与迁移
+
+登录状态保存在应用用户数据目录对应的音源子目录中（`netease/`、`qqmusic/`、`kugou/`、`bilibili/`），以 Unix 权限 `0600` 的 JSON 文件保存，并未额外加密；Windows 上 `0600` 不设置 ACL，实际访问控制依赖 `%APPDATA%` 的用户目录权限。退出登录只清除本应用中的会话，不注销其他客户端。
+
+同 ID 的旧插件不再加载，也不能覆盖内置音源；旧插件数据保持原样，不会自动迁移登录状态。所有接口都由各服务控制，服务侧变更可能需要更新对应音源。
+
+实现参考了以下 MIT 插件：网易云 [hubandad/mygo-music-netease](https://github.com/hubandad/mygo-music-netease)、QQ 音乐 [dddaniel1/mygo-plugin-qqmusic](https://github.com/dddaniel1/mygo-plugin-qqmusic)、酷狗 [dddaniel1/mygo-plugin-kugou](https://github.com/dddaniel1/mygo-plugin-kugou)、哔哩哔哩 [GentleM4dman/mygo-music-bilibili](https://github.com/GentleM4dman/mygo-music-bilibili)、汽水音乐 [xTreeRoot/mygo-music-soda](https://github.com/xTreeRoot/mygo-music-soda)。各自的许可与署名见 `internal/<音源>/LICENSE` 和 `internal/<音源>/NOTICE`（存在时），NOTICE 记录了审计时的上游提交。它们只作为接口与协议参考，Lite 不加载或运行这些插件；其中 QQ 音乐与酷狗参考实现没有上游测试，不能据此把参考实现视为质量保证，Lite 的可信度来自本仓库的 Go 实现、回归测试和网络边界。
 
 ## Plugins
 
@@ -171,7 +207,7 @@ Put it in a public GitHub repository, with `plugin.json` at the top. The app tak
 
 Add the topic `mygo-music-plugin` to the repository to have it listed on the [plugins page](https://mygo-music.egoist.dev/plugins) and the app's Plugins page.
 
-Link to `mygo-music://install-plugin?repo=owner/repo` for an install button: it opens the app, which downloads the plugin and asks the listener before installing it. The development app (`mygo dev`) answers `mygo-music-dev://` instead.
+Lite 的插件安装链接为 `lite-music://install-plugin?repo=owner/repo`；开发版使用 `lite-music-dev://`。原版的 `mygo-music://` 协议仍由原版处理。
 
 ### What a plugin can reach
 
@@ -211,6 +247,7 @@ Everything else takes a permission in `plugin.json`:
 ## Credits
 
 - [folia-major](https://github.com/chthollyphile/folia-major): the lyric stage animations
+- [0xProto](https://github.com/0xType/0xProto) and [Nerd Fonts](https://www.nerdfonts.com/): the bundled interface font, under the SIL Open Font License 1.1 (see `internal/app/fonts/LICENSE`)
 
 ## License
 

@@ -9,9 +9,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/local"
-	"mygo-music/internal/lyrics"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/lyrics"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // framesDir is where MM_FRAMES says to save a look at the views, which a test

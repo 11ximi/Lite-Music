@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/egoist/mygo/ui"
-	"mygo-music/internal/music"
 )
 
 // These sources model plugins that change memory before a save fails. Reads
