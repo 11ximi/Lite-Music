@@ -1,0 +1,12 @@
+QQ Music web endpoint adapter
+
+Adapted from dddaniel1/mygo-plugin-qqmusic:
+https://github.com/dddaniel1/mygo-plugin-qqmusic
+Audited upstream commit: 4bb04cc4d5f8ff2ea528a237c4fe9737b79eda87 (2026-12-06)
+License: MIT (see LICENSE).
+
+Changes: ported the public catalog, sign-in page cookie handoff, lyrics and
+vkey playback interfaces to Go's standard library. Added bounded responses,
+request cancellation, session generation isolation, stricter trial detection,
+quality fallback and media URL validation. No playlist edits, favorites or
+follows are included.

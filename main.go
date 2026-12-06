@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"mygo-music/internal/app"
+	"github.com/YisuCoder/Lite-Music/internal/app"
 )
 
 func main() {

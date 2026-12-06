@@ -7,16 +7,20 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 const sidebarWidth = 232
+
+// uiFont 是界面的字体族，随应用打包；中文由系统字体补全。
+const uiFont = "0xProto Nerd Font"
 
 func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
 	a.pal = paletteFor(&t)
 	p := a.pal
 	useAccent(&t, p)
+	t.Font = uiFont
 	t.Selection = p.accent.Alpha(0.3)
 	c.SetTheme(&t)
 
@@ -34,15 +38,12 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
 	}
 	root := ui.Box(c).Fill()
-	if !c.Focused(a.searchBox) {
-		// Space plays and pauses wherever the focus is, as in Music. On
-		// the container around everything, it comes before a button the
-		// pointer focused, which would take Space as a click; on the
-		// window, it would come after.
-		root.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
-		// And where nothing has the focus, as once Now Playing covers the
-		// button that had it.
-		c.OnShortcut(0, ui.KeySpace, a.pl.TogglePlay)
+	if b := a.settings.shortcut("play"); b.Key != "" && !c.Focused(a.searchBox) {
+		// 容器上的绑定优先于按钮的 Space 点击；文本编辑器仍优先处理输入。
+		if key, ok := shortcutKeys[b.Key]; ok {
+			root.OnShortcut(b.Mods, key, a.pl.TogglePlay)
+			c.OnShortcut(b.Mods, key, a.pl.TogglePlay)
+		}
 	}
 	npOpen, npSettled := a.npState(c)
 	root.Children(func() {
@@ -72,7 +73,9 @@ func (a *app) view(c *ui.Context) {
 		})
 		a.nowPlayingLayer(c, npOpen, npSettled)
 	})
-	a.signInDialog(c, a.pal)
+	if !a.signIn.inSettings {
+		a.signInDialog(c, a.pal)
+	}
 	a.installDialog(c, a.pal)
 	a.playlistNameDialog(c)
 	a.deletePlaylistDialog(c)
@@ -89,12 +92,16 @@ func (a *app) shortcuts(c *ui.Context) {
 	// and swipes between pages, and the keys of Music.
 	c.OnShortcut(0, ui.KeyBack, a.back)
 	c.OnShortcut(0, ui.KeyForward, a.goForward)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketLeft, a.back)
-	c.OnShortcut(ui.Cmd, ui.KeyBracketRight, a.goForward)
-	c.OnShortcut(ui.Cmd, ui.KeyF, func() {
-		a.nowPlaying = false
-		a.searchBox.Focus(c)
-	})
+	for _, action := range shortcutActions {
+		if action.id == "play" {
+			continue
+		}
+		if b := a.settings.shortcut(action.id); b.Key != "" {
+			if key, ok := shortcutKeys[b.Key]; ok {
+				c.OnShortcut(b.Mods, key, func() { a.shortcutRun(action.id, c) })
+			}
+		}
+	}
 	if a.nowPlaying {
 		c.OnShortcut(0, ui.KeyEscape, func() { a.nowPlaying = false })
 		// ⌘ and a number choose Now Playing's tab of that place.
@@ -671,7 +678,7 @@ func (a *app) sourceSwitcher(c *ui.Context) {
 	chosen := a.library.id
 	sel := ui.SelectBase(c.Key("source"), &chosen)
 	b := sel.Trigger.Height(height).PaddingX(7).Gap(4).Radius(7).AlignItems(ui.Center).
-		FocusRing(false).Label(T("Plugin"))
+		FocusRing(false).Label(T("Music Source"))
 	if left := c.TitleBar().Left; left > 0 {
 		b.Absolute().Top((topBar(c) - height) / 2).Left(left + 12).MaxWidth(sidebarWidth - left - 22)
 	} else {

@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // Each playlist header hides only its own rows without changing the page

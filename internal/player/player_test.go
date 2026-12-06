@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 func TestPlayEmptyQueue(t *testing.T) {

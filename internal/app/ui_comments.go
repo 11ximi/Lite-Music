@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // commentState is the comments of the song or episode Now Playing shows,

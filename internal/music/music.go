@@ -1,9 +1,11 @@
 // Package music is what the player and its views know of music: tracks,
 // albums and the like, whichever source they came from, and what a source
-// has to do. Sources are plugins: see internal/plugin.
+// has to do.
+// 音源既可以内置于 Go 程序，也可以通过 internal/plugin 接入。
 package music
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"time"
@@ -31,8 +33,8 @@ type Album struct {
 
 type Track struct {
 	ID string `json:"id"`
-	// Source is the ID of the source the track came from, which it plays
-	// through. The source's own answers leave it out; it's filled in for them.
+	// Source 是歌曲所属音源的 ID，播放器据此寻找音源。
+	// 内置音源自行填写，插件返回的歌曲由插件适配层补全。
 	Source   string   `json:"source,omitempty"`
 	Name     string   `json:"name"`
 	Artists  []Artist `json:"artists,omitempty"`
@@ -343,6 +345,8 @@ type Info struct {
 var (
 	// ErrSignIn says the listener has to sign in for this.
 	ErrSignIn = errors.New("sign in first")
+	// ErrSignInChallenge 表示网页登录遇到宿主无法展示的官方安全挑战。
+	ErrSignInChallenge = errors.New("sign-in challenge is not supported")
 	// ErrSetup says a setting the source needs is missing.
 	ErrSetup = errors.New("the plugin needs setting up")
 	// ErrUnavailable says the track can't be played.
@@ -388,6 +392,45 @@ type SignInPrompt struct {
 	// Text says what to do, or how it's going.
 	Text string `json:"text,omitempty"`
 }
+
+// SignInPage is a sign-in on a page the app shows, in a window of its own and
+// apart from the listener's other sessions: what a source has nothing else to
+// sign in with, as a service's website is the only way in.
+type SignInPage struct {
+	// SourceID and Name identify the source, for the window.
+	SourceID string
+	Name     string
+	// URL is the page to sign in on.
+	URL string
+	// CookiesOf is where the cookies are for: those a request to this address
+	// would send are the answer. The source's network permission has to reach
+	// it.
+	CookiesOf string
+	// Until names the cookies that say the listener signed in: once all of
+	// them are there, the window closes and the cookies come back as a Cookie
+	// header.
+	Until []string
+	// UserAgent is what the page is told it's shown in, for a site that turns
+	// down what it doesn't know.
+	UserAgent string
+	// HTML 仅供内置音源使用，在 URL 的 HTTPS 源下加载，不授予调用 Go 的权限。
+	// 页面通过 window.__mygoSignIn 的 state（working/complete/error）回报状态；
+	// 可设置 qr 字符串，请宿主生成二维码并调用 draw(dataURL)。不得回传原始错误或凭据。
+	HTML string
+	// Context 取消时关闭窗口；nil 沿用宿主超时。
+	Context context.Context
+}
+
+// showSignInPage shows a sign-in page and answers its cookies. The app sets it.
+var showSignInPage = func(SignInPage) (string, error) {
+	return "", errors.New("can't show a sign-in page here")
+}
+
+// SetSignInPage says how to show a sign-in page, and get its cookies.
+func SetSignInPage(show func(SignInPage) (string, error)) { showSignInPage = show }
+
+// ShowSignInPage asks for one, as a source signs in.
+func ShowSignInPage(page SignInPage) (string, error) { return showSignInPage(page) }
 
 // A Prompter is a source that has something to show while signing in.
 type Prompter interface {

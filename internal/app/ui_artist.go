@@ -5,8 +5,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // artistLinks shows a track's artists as its credits read, each a link to

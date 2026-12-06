@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/music"
-	"mygo-music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/plugin"
 )
 
 // communityAsk is a page of the community's plugins asked for.

@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"mygo-music/internal/local"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // saveSongAs asks the listener where to save a song with the native dialog,

@@ -1,4 +1,4 @@
-module mygo-music
+module github.com/YisuCoder/Lite-Music
 
 go 1.27.3
 

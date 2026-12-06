@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/lyrics"
-	"mygo-music/internal/music"
-	"mygo-music/internal/player"
+	"github.com/YisuCoder/Lite-Music/internal/lyrics"
+	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
 // Choosing a style from the stage's menu sets its lyrics in it, and

@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/music"
-	"mygo-music/internal/speech"
+	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/speech"
 )
 
 const sec = time.Second

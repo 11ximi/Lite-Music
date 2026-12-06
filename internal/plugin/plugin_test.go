@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"mygo-music/internal/i18n"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // The test binary is the program plugins start: with this set, it echoes lines.

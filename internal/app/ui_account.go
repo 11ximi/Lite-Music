@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 	"rsc.io/qr"
 )
 
@@ -26,13 +26,14 @@ func mygoOpenFolders(a *app) ([]string, error) {
 // signInDialog is signing in to a source. The source does it its own way, in
 // the listener's browser or wherever, which can take minutes.
 type signInDialog struct {
-	open    bool
-	lib     *library
-	waiting bool
-	gen     int // counts the ones started, to tell the last
-	err     string
-	prompt  music.SignInPrompt // what the source wants shown
-	qr      *qr.Code           // prompt's QR, encoded
+	open       bool
+	inSettings bool // 登录框留在发起登录的设置窗口，避免依赖系统将主窗口前置。
+	lib        *library
+	waiting    bool
+	gen        int // counts the ones started, to tell the last
+	err        string
+	prompt     music.SignInPrompt // what the source wants shown
+	qr         *qr.Code           // prompt's QR, encoded
 
 	// asked is when the dialog first showed this sign-in on its way, by the
 	// view's clock, and last is the error of the one before. Until it has
@@ -58,7 +59,7 @@ func (a *app) loadAccount(lib *library) {
 			first := !lib.accountAsked
 			lib.accountAsked = true
 			if err != nil {
-				a.problem(lib, err, T("Couldn't reach this plugin"))
+				a.problem(lib, err, T("Couldn't reach this source"))
 				return
 			}
 			was := lib.account
@@ -91,12 +92,24 @@ func (a *app) afterAccount(lib *library) {
 // promptSignIn asks the listener to sign in to a source, showing the window it
 // asks in. A source that has no accounts has nothing to ask.
 func (a *app) promptSignIn(lib *library) {
+	a.promptSignInAt(lib, false)
+}
+
+// promptSettingsSignIn 让设置页发起的登录在原窗口内继续。
+func (a *app) promptSettingsSignIn(lib *library) {
+	a.promptSignInAt(lib, true)
+}
+
+func (a *app) promptSignInAt(lib *library, inSettings bool) {
 	if !lib.can("signIn") {
 		a.toast = Tf("%s isn't available right now", lib.name())
 		return
 	}
-	a.showMain()
-	a.signIn = signInDialog{open: true, lib: lib, gen: a.signIn.gen + 1}
+	if !inSettings {
+		a.showMain()
+	}
+	a.signIn = signInDialog{open: true, inSettings: inSettings, lib: lib, gen: a.signIn.gen + 1}
+	a.redraw()
 }
 
 // startSignIn signs in to the source asked about, off the main thread: it
@@ -113,7 +126,11 @@ func (a *app) startSignIn() {
 	d.asked = time.Time{}
 	gen := d.gen
 	if a.signInOver != nil {
-		a.signInOver.Store(a.win)
+		owner := a.win
+		if d.inSettings {
+			owner = a.settingsWin
+		}
+		a.signInOver.Store(owner)
 	}
 	if p, ok := lib.src.(music.Prompter); ok {
 		p.OnSignInPrompt(func(prompt music.SignInPrompt) {
@@ -206,6 +223,9 @@ func (a *app) signInDialog(c *ui.Context, p palette) {
 			}
 		}
 		text := T("You'll finish signing in with the plugin, on a page it opens.")
+		if d.lib != nil && isBuiltInSource(d.lib.id) {
+			text = T("Use your music service's app to scan the sign-in QR code.")
+		}
 		switch {
 		case d.err != "":
 			text = d.err

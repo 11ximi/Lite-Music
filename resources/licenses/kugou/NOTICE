@@ -1,0 +1,12 @@
+KuGou Music endpoint adapter
+
+Adapted from dddaniel1/mygo-plugin-kugou:
+https://github.com/dddaniel1/mygo-plugin-kugou
+Audited upstream commit: 96e9b7669f7acb17be33bd2dacc5f3509b3941e8 (2026-12-06)
+License: MIT (see LICENSE).
+
+Changes: ported the QR sign-in, search, charts, playlists, albums, lyrics and
+stream interfaces to Go's standard library. Added bounded responses, request
+cancellation, session generation isolation, local liked/saved-album storage,
+strict media URL validation and preview rejection. No artist pages, comments,
+radio, podcasts or cloud playlist edits are included.

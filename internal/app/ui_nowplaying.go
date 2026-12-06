@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/lyrics"
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/lyrics"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 var white = ui.RGB(255, 255, 255)

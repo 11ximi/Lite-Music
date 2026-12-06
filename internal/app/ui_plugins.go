@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-music/internal/local"
-	"mygo-music/internal/plugin"
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/plugin"
 )
 
 // The Plugins page has two tabs, and a + to install a plugin by hand: the plugins
@@ -258,7 +258,9 @@ func (a *app) installedPlugins(c *ui.Context, p palette) {
 				}
 				continue
 			}
-			a.pluginCard(c.Key(lib.id), lib, p)
+			if !isBuiltInSource(lib.id) {
+				a.pluginCard(c.Key(lib.id), lib, p, a.promptSignIn)
+			}
 		}
 	})
 }
@@ -269,7 +271,7 @@ const pluginTileSize = 40
 // pluginCard is a plugin: what it is, where it came from and who's signed in, and
 // its controls, in its head; and under it, while it's on, what it can reach and
 // what it asks of the listener.
-func (a *app) pluginCard(c *ui.Context, lib *library, p palette) {
+func (a *app) pluginCard(c *ui.Context, lib *library, p palette, signIn func(*library)) {
 	info := lib.src.Info()
 	enabled := a.pluginEnabled(lib)
 	g, guards := lib.src.(guarded)
@@ -337,7 +339,7 @@ func (a *app) pluginCard(c *ui.Context, lib *library, p palette) {
 			}
 		case lib.account == nil && lib.can("signIn"):
 			if ui.PrimaryButton(c.Key("sign-in"), T("Sign In")).Clicked() {
-				a.promptSignIn(lib)
+				signIn(lib)
 			}
 		}
 		a.pluginMenu(c, lib, p)

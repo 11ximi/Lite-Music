@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"mygo-music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 type zipped struct {

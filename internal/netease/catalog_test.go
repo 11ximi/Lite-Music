@@ -1,0 +1,267 @@
+package netease
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+func TestPlaylistOrderAndBatches(t *testing.T) {
+	// 歌单详情按每批五百首读取，修复接口乱序、重复歌曲及下架歌曲造成的位置错乱。
+	ids := make([]string, 503)
+	for i := range ids {
+		ids[i] = strconv.FormatInt(9007199254740993+int64(i), 10)
+	}
+	ids = append(ids, ids[0])
+	requests := []int{}
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		switch path {
+		case "/api/v6/playlist/detail":
+			if str(b["id"]) != "99" || number(b["n"]) != 100000 {
+				t.Error("歌单参数错误")
+			}
+			trackIDs := make([]object, len(ids))
+			for i, id := range ids {
+				trackIDs[i] = object{"id": json.Number(id)}
+			}
+			return response(jsonText(object{"code": 200, "playlist": object{"id": 99, "trackCount": len(ids), "trackIds": trackIDs, "creator": object{"userId": 1}}})), nil
+		case "/api/v3/song/detail":
+			var batch []struct {
+				ID string `json:"id"`
+			}
+			if err := json.Unmarshal([]byte(str(b["c"])), &batch); err != nil {
+				t.Error(err)
+			}
+			requests = append(requests, len(batch))
+			songs := []object{}
+			for i := len(batch) - 1; i >= 0; i-- {
+				id := batch[i].ID
+				if id == ids[1] {
+					continue
+				}
+				songs = append(songs, object{"id": json.Number(id), "dt": 1200, "ar": []object{{"id": 3, "name": "艺人"}}, "al": object{"id": 4, "name": "专辑"}})
+			}
+			return response(jsonText(object{"code": 200, "songs": songs, "privileges": []object{{"id": json.Number(ids[2]), "st": -1}}})), nil
+		}
+		return nil, fmt.Errorf("意外接口 %s", path)
+	})
+	p, err := s.Playlist("99")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(requests, []int{500, 3}) {
+		t.Fatalf("批次 = %v", requests)
+	}
+	if p.TrackCount != 504 || len(p.Tracks) != 504 {
+		t.Fatal("歌单歌曲丢失")
+	}
+	for i, track := range p.Tracks {
+		if track.ID != ids[i] || track.Source != ID {
+			t.Fatalf("位置 %d 歌曲或来源错误", i)
+		}
+	}
+	if !p.Tracks[1].Unavailable || !p.Tracks[2].Unavailable || p.Tracks[0].Unavailable {
+		t.Error("不可播放歌曲占位或权限转换错误")
+	}
+}
+
+func TestLikedPagesAndUserPlaylists(t *testing.T) {
+	// 喜欢列表按五十首分页，我的歌单逐页读取并保留归属与固定歌单标志。
+	likes := make([]json.Number, 51)
+	for i := range likes {
+		likes[i] = json.Number(strconv.Itoa(i + 1))
+	}
+	offsets := []int64{}
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		switch path {
+		case "/api/song/like/get":
+			if str(b["uid"]) != "7" {
+				t.Error("喜欢列表账号错误")
+			}
+			return response(jsonText(object{"code": 200, "ids": likes})), nil
+		case "/api/v3/song/detail":
+			var c []object
+			_ = json.Unmarshal([]byte(str(b["c"])), &c)
+			songs := make([]object, len(c))
+			for i, v := range c {
+				songs[i] = object{"id": v["id"], "name": "歌"}
+			}
+			return response(jsonText(object{"code": 200, "songs": songs})), nil
+		case "/api/user/playlist":
+			offsets = append(offsets, number(b["offset"]))
+			if str(b["uid"]) != "7" || number(b["limit"]) != 1000 {
+				t.Error("我的歌单参数错误")
+			}
+			list := []object{{"id": 42, "creator": object{"userId": 7}, "specialType": 5}}
+			more := number(b["offset"]) == 0
+			if more {
+				for len(list) < 1000 {
+					list = append(list, object{"id": len(list) + 100, "creator": object{"userId": 8}, "subscribed": true})
+				}
+			}
+			return response(jsonText(object{"code": 200, "playlist": list, "more": more})), nil
+		}
+		return nil, fmt.Errorf("意外接口 %s", path)
+	})
+	installSession(t, s, "7")
+	for _, offset := range []int{0, 50, 51} {
+		p, err := s.Liked(offset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := min(50, 51-offset)
+		if len(p.Tracks) != want || p.More != (offset == 0) {
+			t.Errorf("喜欢分页 %d 错误", offset)
+		}
+		if want > 0 && p.Tracks[0].ID != strconv.Itoa(offset+1) {
+			t.Error("喜欢顺序错误")
+		}
+	}
+	liked, err := s.IsLiked([]string{"1", "51", "100"})
+	if err != nil || !liked["1"] || !liked["51"] || liked["100"] {
+		t.Fatal("喜欢查询错误", err)
+	}
+	p, err := s.Playlists()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p) != 1001 || !p[0].Mine || !p[0].Fixed || !p[1].Saved || p[1].Mine || !reflect.DeepEqual(offsets, []int64{0, 1000}) {
+		t.Error("我的歌单分页或归属错误")
+	}
+}
+
+func TestPagesAndEpisodes(t *testing.T) {
+	// 专辑、歌手、首页、推荐、播客和最近播放都将真实接口结构转成带来源的歌曲。
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		fixtures := map[string]string{
+			"/api/v1/album/1":                      `{"album":{"id":1,"name":"专辑"},"songs":[{"id":2,"duration":88,"artists":[{"id":3}],"album":{"id":1}}]}`,
+			"/api/v1/artist/3":                     `{"artist":{"id":3,"followed":true},"hotSongs":[{"id":2}]}`,
+			"/api/artist/albums/3":                 `{"hotAlbums":[{"id":1}]}`,
+			"/api/personalized/playlist":           `{"result":[{"id":4,"tracks":[{"id":2}]}]}`,
+			"/api/toplist":                         `{"list":[{"id":4}]}`,
+			"/api/v3/discovery/recommend/songs":    `{"data":{"dailySongs":[{"id":2}]}}`,
+			"/api/v1/discovery/recommend/resource": `{"recommend":[{"id":4,"tracks":[{"id":2}]}]}`,
+			"/api/djradio/v2/get":                  `{"data":{"id":5,"programCount":100}}`,
+			"/api/dj/program/byradio":              `{"programs":[{"id":6,"name":"节目","mainSong":{"id":9007199254740993},"radio":{"id":5,"name":"播客"},"dj":{"nickname":"主播"},"createTime":1704067200000}],"count":52}`,
+			"/api/play-record/song/list":           `{"data":{"list":[{"data":{"id":2}},{}]}}`,
+			"/api/v1/radio/get":                    `{"data":[{"id":2}]}`,
+		}
+		if path == "/api/dj/program/byradio" && (str(b["radioId"]) != "5" || number(b["offset"]) != 50 || b["asc"] != false) {
+			t.Error("节目分页参数错误")
+		}
+		raw, ok := fixtures[path]
+		if !ok {
+			return nil, fmt.Errorf("意外接口 %s", path)
+		}
+		return response(raw), nil
+	})
+	installSession(t, s, "7")
+	album, err := s.Album("1")
+	if err != nil || album.Tracks[0].Source != ID || album.Tracks[0].Duration != 88 {
+		t.Fatal("专辑转换错误", err)
+	}
+	artist, err := s.Artist("3")
+	if err != nil || len(artist.Albums) != 1 || artist.Tracks[0].Source != ID || !artist.Artist.Following {
+		t.Fatal("艺人转换错误", err)
+	}
+	home, err := s.Home()
+	if err != nil || home.Sections[1].Playlists[0].Tracks[0].Source != ID {
+		t.Fatal("首页转换错误", err)
+	}
+	charts, err := s.Browse("charts")
+	if err != nil || charts.Sections[0].Playlists[0].ID != "4" {
+		t.Fatal("排行榜转换错误", err)
+	}
+	daily, err := s.Browse("daily")
+	if err != nil || daily.Sections[0].Tracks[0].Source != ID || daily.Sections[1].Playlists[0].Tracks[0].Source != ID {
+		t.Fatal("每日推荐转换错误", err)
+	}
+	show, err := s.Show("5", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := show.Episodes[0]
+	if !show.More || ep.Source != ID || ep.ID != "9007199254740993" || ep.ShowID != "5" || ep.Published != "2024-01-01" || !strings.HasSuffix(ep.URL, "program?id=6") {
+		t.Error("节目转换错误")
+	}
+	recent, err := s.Recent()
+	if err != nil || len(recent) != 1 || recent[0].Source != ID {
+		t.Fatal("最近播放转换错误", err)
+	}
+	fm, err := s.StationNext("personal-fm")
+	if err != nil || fm[0].Source != ID {
+		t.Fatal("私人 FM 转换错误", err)
+	}
+}
+
+func TestPlaylistMutations(t *testing.T) {
+	// 歌单写操作发送原生参数，移动歌曲时按完整顺序写回且不对无效输入发请求。
+	seen := []string{}
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		if str(obj(b["header"])["MUSIC_U"]) != "test-secret" || str(b["csrf_token"]) != "csrf-token" {
+			t.Error("写操作缺少账号凭据")
+		}
+		seen = append(seen, path)
+		switch path {
+		case "/api/playlist/create":
+			if str(b["name"]) != "新歌单" || str(b["privacy"]) != "0" {
+				t.Error("创建参数错误")
+			}
+			return response(`{"code":200,"playlist":{"id":8}}`), nil
+		case "/api/playlist/update/name":
+			if str(b["id"]) != "8" || str(b["name"]) != "改名" {
+				t.Error("改名参数错误")
+			}
+		case "/api/playlist/remove":
+			if str(b["ids"]) != `["8"]` {
+				t.Error("删除参数错误")
+			}
+		case "/api/playlist/manipulate/tracks":
+			if str(b["pid"]) != "8" {
+				t.Error("编辑歌单参数错误")
+			}
+			op := str(b["op"])
+			if op == "update" {
+				if str(b["trackIds"]) != `["2","3","1"]` {
+					t.Error("移动歌曲顺序错误")
+				}
+			} else if (op != "add" && op != "del") || str(b["trackIds"]) != `["1","2"]` || str(b["imme"]) != "true" {
+				t.Error("添加移除参数错误")
+			}
+		case "/api/v6/playlist/detail":
+			return response(`{"code":200,"playlist":{"id":8,"trackIds":[{"id":1},{"id":2},{"id":3}]}}`), nil
+		case "/api/radio/like":
+			if str(b["trackId"]) != "1" || b["like"] != true {
+				t.Error("喜欢参数错误")
+			}
+		default:
+			return nil, fmt.Errorf("意外接口 %s", path)
+		}
+		return response(`{"code":200}`), nil
+	})
+	installSession(t, s, "7")
+	p, err := s.CreatePlaylist(" 新歌单 ")
+	if err != nil || p.ID != "8" || !p.Mine {
+		t.Fatal("创建歌单失败", err)
+	}
+	actions := []func() error{func() error { return s.RenamePlaylist("8", "改名") }, func() error { return s.AddToPlaylist("8", []string{"1", "2"}) }, func() error { return s.RemoveFromPlaylist("8", []string{"1", "2"}) }, func() error { return s.MovePlaylistTrack("8", 0, 2) }, func() error { return s.Like("1", true) }, func() error { return s.DeletePlaylist("8") }}
+	for _, action := range actions {
+		if err := action(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := len(seen)
+	if err := s.AddToPlaylist("8", []string{"0"}); err == nil {
+		t.Error("接受无效歌曲 ID")
+	}
+	if err := s.RenamePlaylist("8", " "); err == nil {
+		t.Error("接受空名称")
+	}
+	if len(seen) != n {
+		t.Error("无效输入发出写请求")
+	}
+}

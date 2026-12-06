@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/egoist/mygo/ui"
-	"mygo-music/internal/music"
 )
 
 // settingEdit belongs to one source/key. Only the main thread changes it;

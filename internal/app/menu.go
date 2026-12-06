@@ -16,14 +16,19 @@ func (a *app) setMenu() {
 			a.redraw()
 		}
 	}
+	accel := func(id string) string { return a.settings.shortcut(id).accelerator() }
 	name := mygo.App.Name()
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: Tf("About %s", name)},
-		{Label: T("Check for Updates…"), Click: run(checkForUpdates)},
-		mygo.Separator(),
-		{Label: T("Settings…"), Accelerator: "CmdOrCtrl+,", Click: run(a.openSettings)},
-		mygo.Separator(),
 	}
+	if a.updates {
+		appMenu = append(appMenu, &mygo.MenuItem{Label: T("Check for Updates…"), Click: run(checkForUpdates)})
+	}
+	appMenu = append(appMenu,
+		mygo.Separator(),
+		&mygo.MenuItem{Label: T("Settings…"), Accelerator: accel("settings"), Click: run(a.openSettings)},
+		mygo.Separator(),
+	)
 	// Services and hiding are macOS's alone. Elsewhere MyGo leaves their
 	// items out but keeps the separators around them, which then stack.
 	if runtime.GOOS == "darwin" {
@@ -57,15 +62,15 @@ func (a *app) setMenu() {
 		}},
 		{Label: T("Controls"), Submenu: []*mygo.MenuItem{
 			{Label: T("Play/Pause"), Click: run(func() { a.pl.TogglePlay() })},
-			{Label: T("Next"), Accelerator: "CmdOrCtrl+Right", Click: run(func() { a.pl.Next() })},
-			{Label: T("Previous"), Accelerator: "CmdOrCtrl+Left", Click: run(func() { a.pl.Prev() })},
+			{Label: T("Next"), Accelerator: accel("next"), Click: run(func() { a.pl.Next() })},
+			{Label: T("Previous"), Accelerator: accel("previous"), Click: run(func() { a.pl.Prev() })},
 			mygo.Separator(),
-			{Label: T("Like/Unlike"), Accelerator: "CmdOrCtrl+D", Click: run(a.likeCurrent)},
+			{Label: T("Like/Unlike"), Accelerator: accel("like"), Click: run(a.likeCurrent)},
 			mygo.Separator(),
-			{Label: T("Shuffle"), Click: run(func() { a.pl.ToggleShuffle() })},
-			{Label: T("Change Repeat Mode"), Click: run(func() { a.pl.CycleRepeat() })},
+			{Label: T("Shuffle"), Accelerator: accel("shuffle"), Click: run(func() { a.pl.ToggleShuffle() })},
+			{Label: T("Change Repeat Mode"), Accelerator: accel("repeat"), Click: run(func() { a.pl.CycleRepeat() })},
 			mygo.Separator(),
-			{Label: T("Now Playing"), Accelerator: "CmdOrCtrl+L", Click: run(func() {
+			{Label: T("Now Playing"), Accelerator: accel("nowPlaying"), Click: run(func() {
 				a.showMain()
 				a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
 			})},
