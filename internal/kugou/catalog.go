@@ -26,7 +26,7 @@ func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music
 	skip := offset % pageSize
 	var total int64
 	consumed := 0
-	// An arbitrary offset spans at most two server pages; malformed rows must not cause an unbounded scan.
+	// 任意偏移最多读取两页，避免坏数据导致无限扫描。
 	for page := start + 1; page <= start+2 && consumed < pageSize; page++ {
 		r, e := s.api(gen, "/v2/search/song", "complexsearch.kugou.com", object{"keyword": query, "page": page, "pagesize": pageSize, "platform": "AndroidFilter", "iscorrection": 1, "privilegefilter": 0, "area_code": 1, "dopicfull": 1}, nil)
 		if e != nil {
@@ -45,9 +45,6 @@ func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music
 		if int64(page*pageSize) >= total || len(raw) < pageSize {
 			break
 		}
-	}
-	if len(out) > pageSize {
-		out = out[:pageSize]
 	}
 	if e := s.cache(gen, out); e != nil {
 		return nil, e

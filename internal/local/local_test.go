@@ -29,8 +29,7 @@ func fixture(t *testing.T, name string) []byte {
 	return b
 }
 
-// id3 builds an ID3v2.3 tag of the frames: text ones by name, a TXXX as
-// "TXXX:name", USLT, and APIC as a JPEG or "APIC:type".
+// id3 构造 ID3v2.3 标签，支持文本帧、TXXX:name、USLT 和 APIC:type；APIC 默认 JPEG。
 func id3(frames ...[2]string) []byte {
 	var body bytes.Buffer
 	frame := func(id string, data []byte) {
@@ -59,8 +58,7 @@ func id3(frames ...[2]string) []byte {
 	return append(head, body.Bytes()...)
 }
 
-// flacWith adds blocks of comments and, if any, a picture to seek.flac, after
-// its STREAMINFO.
+// flacWith 在 seek.flac 的 STREAMINFO 后插入注释和可选封面块。
 func flacWith(t *testing.T, picture []byte, comments ...string) []byte {
 	t.Helper()
 	src := fixture(t, "seek.flac")
@@ -97,8 +95,7 @@ func flacWith(t *testing.T, picture []byte, comments ...string) []byte {
 	return append(out, src[afterInfo:]...)
 }
 
-// mp3With prepends an ID3 tag of the frames to a little of seek.mp3, which is
-// all that reading its tags and length takes.
+// mp3With 在 seek.mp3 片段前添加 ID3 标签，足以测试标签和时长读取。
 func mp3With(t *testing.T, frames ...[2]string) []byte {
 	t.Helper()
 	return append(id3(frames...), fixture(t, "seek.mp3")[:4096]...)
@@ -115,7 +112,6 @@ func write(t *testing.T, path string, data []byte) string {
 	return path
 }
 
-// wait returns once the source's scans are over.
 func wait(t *testing.T, s *Source) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
@@ -133,7 +129,6 @@ func rescan(t *testing.T, s *Source) {
 	wait(t, s)
 }
 
-// scanned returns a source with the folder, after scanning it.
 func scanned(t *testing.T, folder string) *Source {
 	t.Helper()
 	s := New(t.TempDir())
@@ -193,7 +188,7 @@ func albumNamed(t *testing.T, s *Source, name string) []music.Album {
 	return out
 }
 
-// The tags of both kinds of file end up on the track.
+// MP3 和 FLAC 标签正确映射到歌曲信息。
 func TestScanReadsTags(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a.mp3"), mp3With(t,
@@ -241,7 +236,7 @@ func TestScanReadsTags(t *testing.T) {
 	}
 }
 
-// A FLAC behind an ID3 tag still reads as the FLAC it is.
+// ID3 后的 FLAC 仍按 FLAC 读取。
 func TestFLACBehindID3(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "x.flac"), append(id3([2]string{"TIT2", "from id3"}), flacWith(t, nil, "TITLE=from flac")...))
@@ -252,7 +247,7 @@ func TestFLACBehindID3(t *testing.T) {
 	}
 }
 
-// A file without a title is named from its file name, which may give the artist.
+// 缺少标题时从文件名提取标题和可选艺术家。
 func TestNameFromFile(t *testing.T) {
 	dir := t.TempDir()
 	audio := fixture(t, "seek.mp3")[:4096]
@@ -278,10 +273,10 @@ func TestNameFromFile(t *testing.T) {
 	}
 }
 
-// A file whose tags can't be made out is listed all the same, and doesn't stop the scan.
+// 损坏标签不影响文件入库和后续扫描。
 func TestMalformedTags(t *testing.T) {
 	dir := t.TempDir()
-	// A frame says it's longer than what's left of the file, another has no text.
+	// 一帧声明的长度超出文件，另一帧没有文本。
 	broken := []byte{'I', 'D', '3', 3, 0, 0, 0, 0, 0x7f, 0x7f, 'T', 'I', 'T', '2', 0xff, 0xff, 0xff, 0xff, 0, 0, 1}
 	write(t, filepath.Join(dir, "broken.mp3"), broken)
 	write(t, filepath.Join(dir, "noise.flac"), []byte("fLaC not really"))
@@ -296,7 +291,7 @@ func TestMalformedTags(t *testing.T) {
 	songNamed(t, s, "noise")
 }
 
-// Durations come from the headers, without decoding.
+// 无需解码即可从头部信息计算时长。
 func TestDurations(t *testing.T) {
 	mp3 := fixture(t, "seek.mp3")
 	flac := fixture(t, "seek.flac")
@@ -304,9 +299,9 @@ func TestDurations(t *testing.T) {
 	if !ok {
 		t.Fatal("no frame at the start of seek.mp3")
 	}
-	audio := mp3[frame.length:] // the same with no Info frame: nothing says how many there are
+	audio := mp3[frame.length:] // 去掉 Info 帧，无法直接读取总帧数
 	vbri := slices.Clone(mp3)
-	copy(vbri[36:], "VBRI\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x64") // 100 frames
+	copy(vbri[36:], "VBRI\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x64") // 100 帧
 
 	tests := []struct {
 		name     string
@@ -341,7 +336,7 @@ func TestDurations(t *testing.T) {
 	}
 }
 
-// A chance 0xff before the audio isn't taken for its first frame.
+// 音频前偶然出现的 0xff 不会被误认成首帧。
 func TestFalseSyncBeforeAudio(t *testing.T) {
 	mp3 := fixture(t, "seek.mp3")
 	data := append([]byte{0xff, 0xfb, 0x10, 0x00, 0, 0, 0, 0}, mp3...)
@@ -350,7 +345,7 @@ func TestFalseSyncBeforeAudio(t *testing.T) {
 	}
 }
 
-// Artists split on what separates them in a tag, and not on commas.
+// 艺术家按标签分隔符拆分，保留名称中的逗号。
 func TestSplitArtists(t *testing.T) {
 	for tag, want := range map[string][]string{
 		"A / B":             {"A", "B"},
@@ -371,8 +366,7 @@ func TestSplitArtists(t *testing.T) {
 	}
 }
 
-// Albums group by album artist wherever the files are, and by folder without
-// one, in order of disc and track, and credit who they should.
+// 专辑优先按专辑艺术家分组，否则按目录分组，并按碟号、曲号排序和关联艺术家。
 func TestAlbumsAndArtists(t *testing.T) {
 	dir := t.TempDir()
 	tag := func(title, artist, album, albumArtist, track, disc string) []byte {
@@ -388,17 +382,16 @@ func TestAlbumsAndArtists(t *testing.T) {
 		}
 		return mp3With(t, frames...)
 	}
-	// By album artist, over two folders, with its name in two spellings.
+	// 同一专辑艺术家跨目录，专辑名大小写不同。
 	write(t, filepath.Join(dir, "cd1", "b.mp3"), tag("Second", "Guest", "Spread", "Main", "1", "2"))
 	write(t, filepath.Join(dir, "cd2", "a.mp3"), tag("First", "Main", "SPREAD", "MAIN", "2", "1"))
 	write(t, filepath.Join(dir, "cd2", "c.mp3"), tag("Very First", "Main", "Spread", "Main", "1", "1"))
-	// The same name in two folders, without one: two albums.
+	// 未指定专辑艺术家时，不同目录的同名专辑分别保留。
 	write(t, filepath.Join(dir, "x", "1.mp3"), tag("X1", "Solo", "Hits", "", "1", "1"))
 	write(t, filepath.Join(dir, "y", "1.mp3"), tag("Y1", "Other", "Hits", "", "1", "1"))
-	// Different artists in a folder, without one: various.
+	// 同目录内艺术家不同且未指定专辑艺术家，视为合辑。
 	write(t, filepath.Join(dir, "z", "1.mp3"), tag("Z1", "One", "Mix", "", "1", "1"))
 	write(t, filepath.Join(dir, "z", "2.mp3"), tag("Z2", "Two", "Mix", "", "2", "1"))
-	// No album at all.
 	write(t, filepath.Join(dir, "single.mp3"), tag("Single", "One", "", "", "1", "1"))
 	s := scanned(t, dir)
 
@@ -438,7 +431,7 @@ func TestAlbumsAndArtists(t *testing.T) {
 		t.Errorf("Single's album: %+v", tr.Album)
 	}
 
-	// One's on an album of many and on no album: the album first.
+	// 同一艺术家的专辑曲目排在无专辑曲目前。
 	one, err := s.Artist(songNamed(t, s, "Single").Artists[0].ID)
 	if err != nil {
 		t.Fatal(err)
@@ -450,7 +443,7 @@ func TestAlbumsAndArtists(t *testing.T) {
 		t.Errorf("One's albums: %+v", one.Albums)
 	}
 
-	// Guest is only on a track of it, and is credited with the album all the same.
+	// 客串艺术家也关联所在专辑。
 	guest, err := s.Artist(songNamed(t, s, "Second").Artists[0].ID)
 	if err != nil {
 		t.Fatal(err)
@@ -467,8 +460,7 @@ func TestAlbumsAndArtists(t *testing.T) {
 	}
 }
 
-// IDs don't change from one scan to the next, or from one source to another of
-// the same files: playlists and likes hang on them.
+// 相同文件跨扫描、跨音源实例保持 ID 稳定，保证收藏和歌单有效。
 func TestStableIDs(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a.mp3"), mp3With(t, [2]string{"TIT2", "A"}, [2]string{"TPE1", "Art"}, [2]string{"TALB", "Alb"}))
@@ -485,8 +477,7 @@ func TestStableIDs(t *testing.T) {
 	}
 }
 
-// A file of the same size and time isn't read again, whatever's in it now,
-// even by a new source; touching it is what makes it read.
+// 文件大小和修改时间未变时复用索引，重建音源亦然；更新时间后才重读。
 func TestRescanReusesIndex(t *testing.T) {
 	dir, data := t.TempDir(), t.TempDir()
 	path := write(t, filepath.Join(dir, "a.mp3"), mp3With(t, [2]string{"TIT2", "Old"}))
@@ -523,7 +514,7 @@ func TestRescanReusesIndex(t *testing.T) {
 	songNamed(t, again, "New")
 }
 
-// Only music outside hidden folders counts, whatever the case of its extension.
+// 忽略隐藏项，音乐扩展名不区分大小写。
 func TestWalkFinds(t *testing.T) {
 	dir := t.TempDir()
 	audio := fixture(t, "seek.mp3")[:4096]
@@ -540,7 +531,7 @@ func TestWalkFinds(t *testing.T) {
 	}
 }
 
-// A folder that's a link is walked, and tracks keep the path through it.
+// 可扫描符号链接目录，歌曲保留经过链接的路径。
 func TestFolderIsALink(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "real", "song.mp3"), fixture(t, "seek.mp3")[:4096])
@@ -558,8 +549,7 @@ func TestFolderIsALink(t *testing.T) {
 	}
 }
 
-// Folders are kept cleaned and once each, and a folder taken away takes its
-// tracks with it, while playlists and likes keep them for its return.
+// 目录规范化后去重；移除目录隐藏其歌曲，收藏和歌单仍保留以待恢复。
 func TestFoldersComeAndGo(t *testing.T) {
 	root, data := t.TempDir(), t.TempDir()
 	one := filepath.Join(root, "one")
@@ -604,7 +594,7 @@ func TestFoldersComeAndGo(t *testing.T) {
 		t.Error("B's like is gone")
 	}
 
-	// Not read from the index either, next time.
+	// 重新加载索引也不会包含已移除目录的歌曲。
 	if got := New(data).TrackCount(); got != 1 {
 		t.Errorf("%d tracks in the index", got)
 	}
@@ -623,7 +613,7 @@ func TestFoldersComeAndGo(t *testing.T) {
 	}
 }
 
-// A deleted file leaves on the next scan, and returns with the file.
+// 删除的文件在下次扫描中消失，恢复后重新出现。
 func TestFileGoesAndComesBack(t *testing.T) {
 	dir := t.TempDir()
 	content := mp3With(t, [2]string{"TIT2", "Away"})
@@ -663,8 +653,7 @@ func TestFileGoesAndComesBack(t *testing.T) {
 	}
 }
 
-// A move goes by what the playlist lists, the tracks away keeping their places
-// among the others: the app knows only those.
+// 按可见歌曲的位置调整歌单，兼容暂时离线的歌曲。
 func TestMoveAroundATrackAway(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a.mp3"), mp3With(t, [2]string{"TIT2", "A"}))
@@ -690,7 +679,7 @@ func TestMoveAroundATrackAway(t *testing.T) {
 	}
 }
 
-// Every word must be found, in any of a track's fields, whatever the case.
+// 搜索不区分大小写，所有关键词都必须出现在歌曲的某个字段中。
 func TestSearch(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a.mp3"), mp3With(t, [2]string{"TIT2", "Blue Moon"}, [2]string{"TPE1", "Frank"}, [2]string{"TALB", "Night"}))
@@ -730,7 +719,7 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-// Results and likes come a page at a time, saying whether more follow.
+// 搜索与收藏分页返回，并标记是否还有下一页。
 func TestSearchPages(t *testing.T) {
 	dir := t.TempDir()
 	audio := fixture(t, "seek.mp3")[:256]
@@ -754,7 +743,7 @@ func TestSearchPages(t *testing.T) {
 		t.Errorf("past the end: %+v", past)
 	}
 
-	// Likes page the same way, with the newest first.
+	// 收藏同样分页，最新收藏在前。
 	for _, tr := range songs(t, s) {
 		s.Like(tr.ID, true)
 	}
@@ -770,7 +759,7 @@ func TestSearchPages(t *testing.T) {
 	}
 }
 
-// Playlists and likes outlive the source, and edits land where they should.
+// 歌单和收藏可持久保存，各项编辑正确生效。
 func TestLibraryPersists(t *testing.T) {
 	dir, data := t.TempDir(), t.TempDir()
 	for _, name := range []string{"A", "B", "C"} {
@@ -811,7 +800,7 @@ func TestLibraryPersists(t *testing.T) {
 	}
 	s.Like(a, true)
 	s.Like(b, true)
-	s.Like(a, true) // no change: it stays where it was
+	s.Like(a, true) // 重复收藏不改变位置
 	s.Like(c, true)
 	s.Like(b, false)
 
@@ -869,7 +858,7 @@ func TestLibraryPersists(t *testing.T) {
 	}
 }
 
-// Lyrics come from beside the file, then from its tags if they're timed.
+// 歌词优先取同名文件，其次取标签中的定时歌词。
 func TestLyrics(t *testing.T) {
 	dir := t.TempDir()
 	const timed = "[00:01.00]line one"
@@ -892,20 +881,19 @@ func TestLyrics(t *testing.T) {
 	}
 }
 
-// Pictures in files are kept once, and those beside files are found, whichever
-// way they're spelled; albums, artists and playlists take their tracks' pictures.
+// 内嵌封面去重，同目录封面名不区分大小写；专辑、艺术家和歌单沿用歌曲封面。
 func TestCovers(t *testing.T) {
 	dir, data := t.TempDir(), t.TempDir()
 	withPicture := func(title string) []byte {
 		return mp3With(t, [2]string{"TIT2", title}, [2]string{"TPE1", "Art"}, [2]string{"TALB", "Pics"}, [2]string{"TPE2", "Art"}, [2]string{"APIC", string(jpegData)})
 	}
-	// The first of the album has no picture: the album takes the second's.
+	// 首曲无封面时，专辑使用后续歌曲的封面。
 	write(t, filepath.Join(dir, "one", "0.mp3"), mp3With(t, [2]string{"TIT2", "Bare"}, [2]string{"TALB", "Pics"}, [2]string{"TPE2", "Art"}, [2]string{"TRCK", "1"}))
 	write(t, filepath.Join(dir, "one", "1.mp3"), append(withPicture("Pic1"), 0))
 	write(t, filepath.Join(dir, "one", "2.mp3"), withPicture("Pic2"))
 	write(t, filepath.Join(dir, "flac", "f.flac"), flacWith(t, pngData, "TITLE=FlacPic"))
 	sidecar := write(t, filepath.Join(dir, "two", "FOLDER.PNG"), pngData)
-	write(t, filepath.Join(dir, "two", "album.jpg"), jpegData) // a lesser name
+	write(t, filepath.Join(dir, "two", "album.jpg"), jpegData) // 优先级较低的封面名
 	write(t, filepath.Join(dir, "two", "s.mp3"), mp3With(t, [2]string{"TIT2", "Side"}))
 	write(t, filepath.Join(dir, "three", "n.mp3"), mp3With(t, [2]string{"TIT2", "NoPic"}))
 
@@ -958,8 +946,7 @@ func TestCovers(t *testing.T) {
 		t.Errorf("playlist: %+v", ps[0])
 	}
 
-	// A cover added later is seen without the file changing, and one kept that
-	// has gone is written again.
+	// 即使音频未变，也能发现新增的同目录封面，并重建丢失的缓存封面。
 	added := write(t, filepath.Join(dir, "three", "Cover.jpeg"), jpegData)
 	for _, path := range kept {
 		os.Remove(path)
@@ -971,8 +958,7 @@ func TestCovers(t *testing.T) {
 	check(songNamed(t, s, "Pic2").Album.ImageURL, jpegData)
 }
 
-// A picture goes by what it holds over what it says it is, and one of no kind
-// the app can show is no cover, for a sidecar to stand in.
+// 按内容识别封面；不支持的内嵌图片回退到同目录封面。
 func TestPictureKinds(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "a", "a.mp3"), mp3With(t, [2]string{"TIT2", "Odd"}, [2]string{"APIC:image/tiff", "not a kind we show"}))
@@ -987,7 +973,7 @@ func TestPictureKinds(t *testing.T) {
 	}
 }
 
-// A file gone since the scan can't be played, as a track never known can't.
+// 扫描后删除的文件与未知歌曲均无法播放。
 func TestStreamMissing(t *testing.T) {
 	dir := t.TempDir()
 	path := write(t, filepath.Join(dir, "a.mp3"), mp3With(t, [2]string{"TIT2", "A"}))
@@ -1007,7 +993,7 @@ func TestStreamMissing(t *testing.T) {
 	}
 }
 
-// A file named wrongly plays as what it is.
+// 扩展名错误时仍按实际格式播放。
 func TestStreamTypeByContent(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "really-flac.mp3"), fixture(t, "seek.flac"))
@@ -1033,8 +1019,7 @@ func sectionTitles(b *music.Browse) []string {
 	return titles
 }
 
-// Home has nothing without music, for the app to show its own empty state, and
-// offers new songs only until something has been played.
+// 无音乐时首页留空；尚无播放记录时展示新歌曲。
 func TestHome(t *testing.T) {
 	s := New(t.TempDir())
 	if h, err := s.Home(); err != nil || len(h.Sections) != 0 {
@@ -1086,8 +1071,7 @@ func TestHome(t *testing.T) {
 	}
 }
 
-// The pages hold everything, in order of name whatever the case, and tell what
-// they are; a page that doesn't exist is an error.
+// 浏览页按名称排序且不区分大小写，返回完整内容和类型；未知页面报错。
 func TestBrowse(t *testing.T) {
 	dir := t.TempDir()
 	for i, title := range []string{"beta", "Alpha", "Gamma"} {
@@ -1125,7 +1109,7 @@ func TestBrowse(t *testing.T) {
 	}
 }
 
-// Playing moves a track to the front; what's kept and what's shown are capped.
+// 播放歌曲将其置顶，保留和展示的记录均有上限。
 func TestRecent(t *testing.T) {
 	dir, data := t.TempDir(), t.TempDir()
 	for _, name := range []string{"A", "B", "C"} {
@@ -1137,7 +1121,7 @@ func TestRecent(t *testing.T) {
 	for _, name := range []string{"A", "B", "C", "A"} {
 		s.Played(songNamed(t, s, name))
 	}
-	s.Played(music.Track{}) // nothing to go by
+	s.Played(music.Track{}) // 无 ID，忽略播放记录
 
 	recent, err := New(data).Recent()
 	if err != nil {
@@ -1158,7 +1142,7 @@ func TestRecent(t *testing.T) {
 	}
 }
 
-// Recent answers at most its limit, of the tracks on disk.
+// 最近播放仅返回磁盘上仍存在的歌曲，且不超过展示上限。
 func TestRecentLimit(t *testing.T) {
 	dir := t.TempDir()
 	audio := fixture(t, "seek.mp3")[:256]
@@ -1175,8 +1159,7 @@ func TestRecentLimit(t *testing.T) {
 	}
 }
 
-// Listeners hear of a scan's progress, its end and any change to the library,
-// with the scan shown as over by the time they hear of its end.
+// 扫描进度、结束和曲库修改都会通知；结束通知发出时扫描状态已更新。
 func TestOnChange(t *testing.T) {
 	dir := t.TempDir()
 	audio := fixture(t, "seek.mp3")[:256]
@@ -1220,8 +1203,7 @@ func TestOnChange(t *testing.T) {
 	hears("playlist", func() { s.CreatePlaylist("x") })
 }
 
-// A new scan takes over from one under way, and what's left is the latest's,
-// with nothing else in the meantime answering wrongly or racing.
+// 新扫描接替旧扫描，最终仅保留最新结果，并发查询保持正确。
 func TestScanSuperseded(t *testing.T) {
 	root := t.TempDir()
 	audio := fixture(t, "seek.mp3")[:256]
@@ -1256,8 +1238,7 @@ func TestScanSuperseded(t *testing.T) {
 	}
 }
 
-// An Ogg Vorbis file is found like the others, with its tags and length, and
-// plays as what it is, whatever it's named.
+// Ogg Vorbis 可读取标签和时长，即使扩展名错误也按实际格式播放。
 func TestScanFindsOgg(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.ogg"), fixture(t, "seek.ogg"), 0o644); err != nil {
@@ -1287,8 +1268,7 @@ func TestScanFindsOgg(t *testing.T) {
 	}
 }
 
-// Tags read in the wrong encoding come back as what was written: GBK and UTF-8
-// that the library took for Latin-1 or left as bytes, while real Latin-1 stays.
+// 修复误按 Latin-1 或原始字节读取的 GBK、UTF-8 标签，保留真正的 Latin-1。
 func TestDecodeLegacy(t *testing.T) {
 	latin1 := func(b string) string {
 		r := make([]rune, len(b))
@@ -1299,7 +1279,7 @@ func TestDecodeLegacy(t *testing.T) {
 	}
 	for _, c := range []struct{ in, want string }{
 		{latin1("\xb4\xf8\xc0\xe1\xb5\xc4\xd3\xe3"), "带泪的鱼"},
-		{"\xd5\xd4\xc0\xd7", "赵雷"}, // ID3v1, as bytes
+		{"\xd5\xd4\xc0\xd7", "赵雷"}, // ID3v1 原始字节
 		{latin1("\xe8\xb5\xb5\xe9\x9b\xb7"), "赵雷"},
 		{latin1("Mot\xf6rhead"), "Motörhead"},
 		{"Caf\xe9", "Café"},
@@ -1311,8 +1291,7 @@ func TestDecodeLegacy(t *testing.T) {
 	}
 }
 
-// wavWith makes a second of 16-bit stereo WAV, with RIFF's INFO tags, as
-// field and value pairs.
+// wavWith 构造一秒 16 位双声道 WAV，info 为 RIFF INFO 的字段和值。
 func wavWith(info ...[2]string) []byte {
 	le32 := func(b []byte, v int) []byte { return binary.LittleEndian.AppendUint32(b, uint32(v)) }
 	var list []byte
@@ -1341,8 +1320,7 @@ func wavWith(info ...[2]string) []byte {
 	return b
 }
 
-// WAV, ALAC and AAC files are found with their tags and lengths, and ALAC and
-// WAV play as lossless.
+// WAV、ALAC、AAC 可读取标签和时长，ALAC 与 WAV 标为无损。
 func TestScanM4AAndWAV(t *testing.T) {
 	dir, data := t.TempDir(), t.TempDir()
 	write(t, filepath.Join(dir, "alac.m4a"), fixture(t, "seek.m4a"))
@@ -1392,7 +1370,7 @@ func TestScanM4AAndWAV(t *testing.T) {
 	}
 }
 
-// A WAV's tags in an ID3 chunk are read, before its INFO ones.
+// WAV 优先读取 ID3 块中的标签。
 func TestWAVWithID3(t *testing.T) {
 	dir := t.TempDir()
 	b := wavWith([2]string{"INAM", "From INFO"})

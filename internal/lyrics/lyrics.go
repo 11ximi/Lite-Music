@@ -12,8 +12,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// A Line is a line of timed lyrics, with its translation if any, and
-// when each of its words is sung.
+// Line 保存一行歌词、译文及逐字时间。
 type Line struct {
 	At          time.Duration
 	End         time.Duration
@@ -22,8 +21,7 @@ type Line struct {
 	Words       []Word
 }
 
-// A Word is a word of a line, or a character of Chinese or Japanese,
-// with when it is sung.
+// Word 保存词及其时间，中日文通常按单字拆分。
 type Word struct {
 	Text       string
 	Start, End time.Duration
@@ -31,8 +29,7 @@ type Word struct {
 
 var lrcTime = regexp.MustCompile(`\[(\d+):(\d+)(?:[.:](\d+))?\]`)
 
-// parseLRC reads lyrics in the LRC format: a line may carry several times,
-// and credits come as lines of their own.
+// parseLRC 解析 LRC，支持一行多个时间标签，保留署名行。
 func parseLRC(lrc string) []Line {
 	var out []Line
 	for _, raw := range strings.Split(lrc, "\n") {
@@ -61,8 +58,7 @@ func parseLRC(lrc string) []Line {
 	return out
 }
 
-// FromSource makes the lines to show from what a source answers: its own timed
-// lines where it has them, else its LRC.
+// FromSource 优先使用音源的逐字歌词，否则解析 LRC。
 func FromSource(l *music.Lyrics) []Line {
 	if l == nil {
 		return nil
@@ -89,8 +85,7 @@ func FromSource(l *music.Lyrics) []Line {
 		out = append(out, line)
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
-	// A line without an end lasts until the next; one without words shares
-	// its time among them.
+	// 缺少结束时间时最多延续 6 秒，并在下一行前结束；缺少逐字时间时自动分配。
 	for i := range out {
 		l := &out[i]
 		if l.End <= l.At {
@@ -106,8 +101,7 @@ func FromSource(l *music.Lyrics) []Line {
 	return out
 }
 
-// Build makes the lines to show from timed lines and their translation, the
-// words of each sharing its time.
+// Build 合并 LRC 与译文，并按字数分配逐字时间。
 func Build(lrc, translation string) []Line {
 	var lines []Line
 	for _, l := range parseLRC(lrc) {
@@ -123,7 +117,7 @@ func Build(lrc, translation string) []Line {
 		lines[i].End = end
 		lines[i].Words = SpreadWords(lines[i].Text, lines[i].At, end)
 	}
-	// Translations go to the line nearest their time.
+	// 将译文匹配到 1.5 秒内时间最近的歌词行。
 	for _, t := range parseLRC(translation) {
 		if t.Text == "" {
 			continue
@@ -145,9 +139,7 @@ func Build(lrc, translation string) []Line {
 	return lines
 }
 
-// SpreadWords splits text into words, each Chinese, Japanese or Korean
-// character one of them, and shares the time from start to end among them
-// by their lengths, for lines whose words have no times of their own.
+// SpreadWords 为没有逐字时间的歌词按字数分配时间，中日韩文字按单字拆分。
 func SpreadWords(text string, start, end time.Duration) []Word {
 	var words []string
 	var cur strings.Builder
@@ -179,7 +171,7 @@ func SpreadWords(text string, start, end time.Duration) []Word {
 	for _, w := range words {
 		total += utf8.RuneCountInString(strings.TrimSpace(w))
 	}
-	// Singing takes most of the line, not the pause before the next.
+	// 预留行末停顿，演唱占整行时长的 85%。
 	span := time.Duration(float64(end-start) * 0.85)
 	out := make([]Word, len(words))
 	at := start
@@ -195,11 +187,7 @@ func isCJK(r rune) bool {
 	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
 }
 
-// Lang answers "ja" for lyrics in Japanese, any of whose lines has kana,
-// and "" for any others, which take the app's language. Their kanji are
-// then drawn in a Japanese font along with their kana: in a Chinese app
-// they took a Chinese one, heavier and larger than the Japanese font the
-// kana fell back to.
+// Lang 遇到假名时返回 "ja"，让汉字和假名使用一致的日文字体；否则沿用应用语言。
 func Lang(lines []Line) string {
 	for _, l := range lines {
 		for _, r := range l.Text {
@@ -211,20 +199,18 @@ func Lang(lines []Line) string {
 	return ""
 }
 
-// Index returns the line sung at pos, or -1 before the first.
+// Index 返回当前位置的歌词行，首行之前返回 -1。
 func Index(lines []Line, pos time.Duration) int {
 	i := sort.Search(len(lines), func(i int) bool { return lines[i].At > pos })
 	return i - 1
 }
 
-// A Quiet is a stretch of a song with nothing sung: its intro, an
-// interlude, or its outro.
+// Quiet 表示前奏、间奏或尾奏等无人声区间。
 type Quiet struct {
 	From, To time.Duration
 }
 
-// Quiets returns the stretches of a song length long, of at least least,
-// in which none of lines is sung. Credits, as 作词 and 作曲, are not sung.
+// Quiets 返回歌曲中至少持续 least 的无人声区间；作词、作曲等署名不算演唱。
 func Quiets(lines []Line, length, least time.Duration) []Quiet {
 	var out []Quiet
 	add := func(from, to time.Duration) {
@@ -247,11 +233,9 @@ func Quiets(lines []Line, length, least time.Duration) []Quiet {
 	return out
 }
 
-// creditNames are what credit lines begin with.
 var creditNames = []string{"作词", "作曲", "编曲", "制作", "监制", "混音", "录音", "母带", "和声", "吉他", "贝斯", "鼓", "键盘", "弦乐", "出品", "发行", "OP", "SP", "词", "曲", "Lyrics", "Music", "Composer", "Arranger", "Producer"}
 
-// IsCredit reports whether a line names who made the song, as "作词 :
-// 林夕", rather than being sung.
+// IsCredit 判断是否为“作词：林夕”等署名行。
 func IsCredit(text string) bool {
 	i := strings.IndexAny(text, ":：")
 	if i <= 0 || utf8.RuneCountInString(text[:i]) > 12 {
@@ -259,7 +243,7 @@ func IsCredit(text string) bool {
 	}
 	head := strings.TrimSpace(text[:i])
 	for _, n := range creditNames {
-		// A name of one character, as 词, is the whole of the head.
+		// “词”等单字署名必须匹配整个前缀。
 		if head == n || utf8.RuneCountInString(n) > 1 && strings.HasPrefix(head, n) {
 			return true
 		}

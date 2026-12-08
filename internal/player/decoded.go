@@ -7,15 +7,13 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/audio"
-	_ "github.com/egoist/mygo/audio/aac" // AAC in MP4
+	_ "github.com/egoist/mygo/audio/aac" // MP4 中的 AAC
 	"github.com/egoist/mygo/audio/flac"
 	"github.com/egoist/mygo/audio/mp4"
 )
 
-// downloadFile reads a download as a file, for MyGo's decoders: what's
-// asked of it that isn't in yet, it waits for. A download whose size isn't
-// known says it is as big as can be, so that nothing waits for all of it to
-// come in just to know.
+// downloadFile 让 MyGo 的解码器像文件一样读取下载：未到达的字节会等待。
+// 大小未知的下载会报告尽可能大的长度，以免为了得知大小而等待全部下载完。
 type downloadFile struct {
 	dl  *download
 	pos int64
@@ -29,7 +27,7 @@ func (f *downloadFile) ReadAt(b []byte, off int64) (int, error) {
 	if n < len(b) && err == nil {
 		err = f.dl.err
 		if err == nil {
-			err = io.ErrUnexpectedEOF // cut short
+			err = io.ErrUnexpectedEOF // 被截断
 		}
 	}
 	return n, err
@@ -65,19 +63,17 @@ func (f *downloadFile) Seek(off int64, whence int) (int64, error) {
 	return off, nil
 }
 
-// decodedStream decodes a download with one of MyGo's decoders, and measures
-// the spectrum of what it decodes, for the visualizers.
+// decodedStream 用 MyGo 的解码器解码下载，并为可视化器测量解码音频的频谱。
 type decodedStream struct {
 	audio.Decoder
 	dl   *download
-	pos  int64 // the frame Read returns next
+	pos  int64 // Read 下一个返回的帧
 	spec *spectrum
-	drop func() // lets the download go, as the stream closes
+	drop func() // 关闭流时释放下载
 	once sync.Once
 }
 
-// openDecoded opens dl with open, one of MyGo's decoders, which decode to
-// stereo.
+// openDecoded 用 MyGo 的解码器 open 打开 dl；这些解码器只输出立体声。
 func openDecoded(dl *download, open func(io.ReadSeeker) (audio.Decoder, error)) (*decodedStream, error) {
 	d, err := open(&downloadFile{dl: dl})
 	if err != nil {
@@ -89,13 +85,11 @@ func openDecoded(dl *download, open func(io.ReadSeeker) (audio.Decoder, error)) 
 	return &decodedStream{Decoder: d, dl: dl, spec: newSpectrum(d.SampleRate()), drop: dl.Close}, nil
 }
 
-// openMP4Stream opens an .m4a, of ALAC, FLAC or AAC. One cut into fragments,
-// as a stream for DASH is, plays as its fragments come, its length from its
-// index.
+// openMP4Stream 打开 .m4a（ALAC、FLAC 或 AAC）。分片文件（如 DASH 流）
+// 随分片到达播放，时长取自索引。
 func openMP4Stream(dl *download) (*decodedStream, error) { return openDecoded(dl, mp4.NewDecoder) }
 
-// openFLACStream opens a FLAC file: the lossless and Hi-Res streams. A seek
-// lands on the very sample.
+// openFLACStream 打开 FLAC 文件（无损与 Hi-Res 流）；跳转可精确到采样点。
 func openFLACStream(dl *download) (*decodedStream, error) { return openDecoded(dl, flac.NewDecoder) }
 
 func (s *decodedStream) Read(dst []float32) (int, error) {

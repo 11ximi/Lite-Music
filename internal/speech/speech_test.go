@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// wavSource reads 16-bit PCM from a WAV file, as a Source.
+// wavSource 从 WAV 读取 16 位 PCM，供转写测试使用。
 type wavSource struct {
 	r        io.Reader
 	rate, ch int
@@ -59,12 +59,9 @@ func (s *wavSource) Read(dst []float32) (int, error) {
 	return n / 2, err
 }
 
-// A recording transcribes to what is said in it, in segments that follow
-// one another from where it starts in the episode. It needs a WAV of
-// Chinese speech in SPEECH_WAV, and SPEECH_ROOT, which Download fills with
-// what is missing of the model and the libraries, from the app's release;
-// or else the libraries and Silero's VAD in SHERPA_ONNX_DIR and the model
-// in SPEECH_MODEL.
+// 录音转写为按节目起点连续排列的片段，并保留标点。
+// SPEECH_WAV 指向中文 WAV；SPEECH_ROOT 用于下载缺少的模型和库。
+// 也可通过 SHERPA_ONNX_DIR 指定动态库及 Silero VAD，通过 SPEECH_MODEL 指定模型。
 func TestTranscribe(t *testing.T) {
 	root, dir, wav := os.Getenv("SPEECH_ROOT"), os.Getenv("SPEECH_MODEL"), os.Getenv("SPEECH_WAV")
 	var r *Recognizer

@@ -9,11 +9,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// artistLinks shows a track's artists as its credits read, each a link to
-// their page in color, brightening to hover under the pointer, and then,
-// with album, a link to its album, as far as the source has these pages. An
-// artist credited by name alone is plain text. An episode's host and show, in
-// its artists' and album's place, link to the show's page.
+// artistLinks 按署名显示歌手和专辑链接，无 ID 时只显示文字；节目中的主播和专辑位置均链接到节目页。
 func (a *app) artistLinks(c *ui.Context, tr *music.Track, color, hover ui.Color, album ...bool) ui.Element {
 	lib := a.trackLib(tr)
 	show := route{page: pageShow, src: lib.id, id: tr.ShowID}
@@ -48,38 +44,33 @@ func (a *app) artistLinks(c *ui.Context, tr *music.Track, color, hover ui.Color,
 	})
 }
 
-// link is text in a RichText that opens a page.
 func (a *app) link(c *ui.Context, text string, color, hover ui.Color, r route) {
 	link := ui.Link(c, text, "").TextColor(color)
 	if link.Hovered() {
 		link.TextColor(hover)
 	}
-	// Once built: a song's row is in a list, which a new page resets.
+	// 构建完成后再跳转，避免新页面重置当前歌曲列表。
 	link.OnClick(func() { a.openPage(r) })
 }
 
-// openPage opens a page in the main window, from wherever a link to it
-// shows: over Now Playing, which closes, or the notch.
+// openPage 在主窗口打开链接页面，并关闭正在播放页，也适用于灵动岛中的链接。
 func (a *app) openPage(r route) {
 	a.open(r)
 	a.showMain()
 	a.redraw()
 }
 
-// openArtist opens an artist's page in the main window.
 func (a *app) openArtist(src, id string) { a.openPage(route{page: pageArtist, src: src, id: id}) }
 
-// artistData is what the app has of an artist: who they are, with their songs
-// and albums.
+// artistData 保存歌手信息、歌曲和专辑。
 type artistData struct {
 	page      *music.ArtistPage
 	loading   bool
 	err       string
-	following bool // a follow or unfollow is on its way
-	tab       int  // what their page lists: artistSongs or artistAlbums
+	following bool // 关注或取消关注正在进行
+	tab       int  // 页面列表类型：artistSongs 或 artistAlbums
 }
 
-// What an artist's page lists.
 const (
 	artistSongs = iota
 	artistAlbums
@@ -108,8 +99,7 @@ func (a *app) loadArtist(lib *library, id string) {
 	}()
 }
 
-// toggleFollow follows an artist, or unfollows them, at once, going back if
-// the source refuses. Signed out, it asks the listener to sign in.
+// toggleFollow 立即切换关注，音源拒绝时回滚，未登录则提示登录。
 func (a *app) toggleFollow(lib *library, d *artistData) {
 	if d.page == nil || d.following {
 		return
@@ -139,7 +129,6 @@ func (a *app) toggleFollow(lib *library, d *artistData) {
 	}()
 }
 
-// artistPage shows who an artist is over their songs or their albums.
 func (a *app) artistPage(c *ui.Context) {
 	id := a.route.id
 	lib := a.library
@@ -178,8 +167,7 @@ func (a *app) artistPage(c *ui.Context) {
 	a.trackRows(c, d.page.Tracks, true, header)
 }
 
-// scrollPage scrolls a page of cards and rows, inset as one of tracks is:
-// a tab of a page that lists tracks puts its header in the same place.
+// scrollPage 使卡片页与歌曲列表使用相同内缩，切换标签后标题位置保持一致。
 func (a *app) scrollPage(c *ui.Context, content func()) {
 	top, bottom := a.insets(c)
 	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
@@ -189,12 +177,10 @@ func (a *app) scrollPage(c *ui.Context, content func()) {
 	})
 }
 
-// empty says a list has nothing in it.
 func (a *app) empty(c *ui.Context, msg string) {
 	ui.Text(c, msg).FontSize(13).TextColor(a.pal.muted).Padding(40, 0).AlignSelf(ui.Center)
 }
 
-// artistPhotoSize is the width of an artist's round photo on their page.
 const artistPhotoSize = 212
 
 func (a *app) artistHeader(c *ui.Context, d *artistData) {

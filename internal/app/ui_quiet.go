@@ -10,33 +10,26 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Through the quiet parts of a song, its intro, an interlude or its outro,
-// the lyrics dim, and one of its top comments rises in where they were, down
-// the lyrics pane or in the middle of the stage, with who wrote it and how
-// many liked it, giving way as the singing comes back. A long quiet shows a
-// few, one after another; a song without lyrics shows them all along. A click
-// on one opens the comments. The listener turns them on (settings.HotComments)
-// for a source with comments.
+// 启用热评后，前奏、间奏和尾奏中歌词淡出，热评带作者和点赞数淡入，演唱恢复时让位。
+// 长间奏轮播多条，无歌词歌曲持续显示；点击打开评论，仅对支持评论的音源生效。
 
 const (
-	quietLeast = 8 * time.Second         // the shortest quiet a comment shows in
-	quietLead  = 1200 * time.Millisecond // into the quiet before it shows
-	quietTail  = 1000 * time.Millisecond // before the singing, it is gone
-	quietSlot  = 10 * time.Second        // about how long each shows in a long quiet
-	quietRunes = 140                     // the longest comment shown
+	quietLeast = 8 * time.Second         // 热评显示的最短静默时长
+	quietLead  = 1200 * time.Millisecond // 显示前进入静默的时长
+	quietTail  = 1000 * time.Millisecond // 演唱开始前提前消失的时长
+	quietSlot  = 10 * time.Second        // 长静默中每条热评的大致时长
+	quietRunes = 140                     // 单条热评最长显示时间
 )
 
-// quietState is the quiet parts of the song Now Playing shows, and the
-// comment shown in one, kept as it fades away.
+// quietState 保留静默区间及当前热评，直到淡出完成。
 type quietState struct {
 	track  string
-	lines  int // how many lines they were found among
+	lines  int // 在多少行歌词中找到热评
 	quiets []lyrics.Quiet
 	cm     *music.Comment
 }
 
-// quietComment returns the hot comment to show at pos, nil for none, and
-// how long until that changes, 0 for never.
+// quietComment 返回 pos 对应的热评及下次变化前的时长；无热评为 nil，无后续变化时长为 0。
 func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, pos time.Duration) (*music.Comment, time.Duration) {
 	if !a.settings.HotComments {
 		return nil, 0
@@ -63,13 +56,13 @@ func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, po
 	if len(hot) == 0 {
 		return nil, 0
 	}
-	shown := 0 // the comments the quiets before showed
+	shown := 0 // 此前静默区间显示过的评论
 	for _, q := range qs.quiets {
 		from, to := q.From+quietLead, q.To-quietTail
 		if pos < from {
 			return nil, from - pos
 		}
-		// As many as fit about a slot each, sharing the quiet evenly.
+		// 按可容纳的时段数量选取热评，均分静默区间。
 		slots := max(1, int((to-from+quietSlot/2)/quietSlot))
 		each := (to - from) / time.Duration(slots)
 		if pos < to {
@@ -85,9 +78,7 @@ func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, po
 	return nil, 0
 }
 
-// quietShown returns how far a hot comment has come in on el, the
-// lyrics, from 0 to 1, keeping it to show as it goes, and whether one
-// shows now.
+// quietShown 返回热评淡入进度及是否仍显示，淡出期间保留原内容。
 func (a *app) quietShown(c *ui.Context, el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
 	pl := a.pl
 	cm, next := a.quietComment(tr, lines, loaded, pl.Position())
@@ -105,11 +96,10 @@ func (a *app) quietShown(c *ui.Context, el ui.Element, tr *music.Track, lines []
 	return dim, cm != nil
 }
 
-// quietFaded is how much of the lyrics shows under a hot comment.
+// quietFaded 返回热评下方歌词的可见比例。
 const quietFaded = 0.06
 
-// quietUnder fades e, the lyrics, under a hot comment as far in as dim,
-// and hides it once the comment is all in.
+// quietUnder 随热评淡入降低歌词透明度，完全进入后隐藏歌词。
 func quietUnder(e ui.Element, dim float32) ui.Element {
 	if dim > 0.98 {
 		e.Invisible()
@@ -119,14 +109,12 @@ func quietUnder(e ui.Element, dim float32) ui.Element {
 	return e
 }
 
-// quietCard shows the hot comment kept, top down the pane, as far in as
-// dim.
+// quietCard 在歌词面板中上部显示保留的热评。
 func (a *app) quietCard(c *ui.Context, dim, top float32) {
 	a.hotCard(c, dim, 22, func(card ui.Element) { card.Absolute().Top(top).Left(0).Right(24) })
 }
 
-// stageQuiet shows the hot comment kept in the middle of the stage, w
-// wide, its lines sung at f, as far in as dim.
+// stageQuiet 在舞台中央显示保留的热评。
 func (a *app) stageQuiet(c *ui.Context, dim, f, w float32) {
 	if dim <= 0.01 || a.quiet.cm == nil {
 		return
@@ -136,8 +124,7 @@ func (a *app) stageQuiet(c *ui.Context, dim, f, w float32) {
 	})
 }
 
-// hotCard shows the hot comment kept, its words at size, as far in as dim;
-// place puts it where it goes.
+// hotCard 按指定字号和淡入进度绘制热评，由 place 决定位置。
 func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) {
 	cm := a.quiet.cm
 	if dim <= 0.01 || cm == nil {
@@ -146,7 +133,7 @@ func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) 
 	card := ui.ButtonBase(c.Key("quiet")).Column().AlignItems(ui.Start).
 		Padding(16, 12).Gap(14).Radius(14).FocusRing(false).Label(T("View Comments"))
 	place(card)
-	// Each comment rises in on its own as it takes the last one's place.
+	// 每条热评替换上一条时单独上移淡入。
 	seen := ui.Local(card, "seen", func() string { return "" })
 	if *seen != cm.ID {
 		*seen = cm.ID

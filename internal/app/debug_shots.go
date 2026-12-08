@@ -8,9 +8,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// With MM_SHOTS set to a directory, the app walks through its views and saves
-// what each window shows there, for checking the design. It leaves the
-// listener's settings as they were.
+// 设置 MM_SHOTS 后，遍历视图并将各窗口截图保存到指定目录，结束后恢复用户设置。
 func init() {
 	dir := os.Getenv("MM_SHOTS")
 	if dir == "" {

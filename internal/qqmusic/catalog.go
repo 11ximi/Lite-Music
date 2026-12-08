@@ -214,7 +214,7 @@ func (s *Source) Album(id string) (*music.AlbumPage, error) {
 	return &music.AlbumPage{Album: a, Tracks: tracks}, s.current(o)
 }
 
-// QQ's anonymous artist endpoint is closed; search by name and filter by mid.
+// 匿名歌手接口已关闭，按名称搜索后用 mid 筛选。
 func (s *Source) Artist(id string) (*music.ArtistPage, error) {
 	parts := strings.SplitN(id, ":", 3)
 	if len(parts) != 3 || parts[0] != "ar" || !validMID(parts[1]) || strings.TrimSpace(parts[2]) == "" || len(parts[2]) > 512 {

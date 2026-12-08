@@ -7,15 +7,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/bilibili"
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/kugou"
-	"github.com/YisuCoder/Lite-Music/internal/local"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
-	"github.com/YisuCoder/Lite-Music/internal/plugin"
 	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
-	"github.com/YisuCoder/Lite-Music/internal/soda"
 )
 
 // 内置网易云可通过音源菜单切换，设置中的启停会改变播放器可用音源并记住选择。
@@ -35,23 +31,25 @@ func TestBuiltInNetEaseSwitchAndDisable(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings.Frame()
-	if a.sourceByID(netease.ID) != nil || a.library == lib || !slices.Contains(a.settings.DisabledPlugins, netease.ID) {
+	if a.sourceByID(netease.ID) != nil || a.library == lib || !slices.Contains(a.settings.DisabledSources, netease.ID) {
 		t.Fatal("disabling the source did not detach it from playback or remember the choice")
 	}
 	if err := settings.Click("Enable " + lib.name()); err != nil {
 		t.Fatal(err)
 	}
 	settings.Frame()
-	if a.sourceByID(netease.ID) != src || slices.Contains(a.settings.DisabledPlugins, netease.ID) {
+	if a.sourceByID(netease.ID) != src || slices.Contains(a.settings.DisabledSources, netease.ID) {
 		t.Fatal("enabling the source did not restore the native implementation")
 	}
 }
 
 // 设置页登录失败后可在原窗口重试、接收二维码并完成登录，修复此前登录框只在主窗口绘制的问题。
-func TestSettingsBilibiliSignInRetriesAndShowsQR(t *testing.T) {
+func TestSettingsSignInRetriesAndShowsQR(t *testing.T) {
 	a := newTestApp()
+	// 首个音源仅用于切换，登录按钮属于新增的扫码音源。
+	delete(a.library.caps, "signIn")
 	ch := posts(a)
-	src := &promptingSource{fakeSource: newFakeSource(bilibili.ID)}
+	src := &promptingSource{fakeSource: newFakeSource("qr-source")}
 	release := make(chan struct{})
 	defer close(release)
 	tries := 0
@@ -60,7 +58,7 @@ func TestSettingsBilibiliSignInRetriesAndShowsQR(t *testing.T) {
 		if tries == 1 {
 			return nil, errors.New("QR request failed")
 		}
-		src.show(music.SignInPrompt{QR: "https://passport.bilibili.com/scan?k=test"})
+		src.show(music.SignInPrompt{QR: "https://example.com/scan?k=test"})
 		<-release
 		return &music.Account{ID: "42", Name: "Listener"}, nil
 	}
@@ -91,7 +89,7 @@ func TestSettingsBilibiliSignInRetriesAndShowsQR(t *testing.T) {
 	if !a.signIn.waiting || a.signIn.qr == nil || a.signIn.err != "" {
 		t.Fatalf("retry did not receive a QR code: %+v", a.signIn)
 	}
-	// 用同步通道结束登录，不依赖真实网络或墙上时钟。
+	// 用通道结束登录，避免依赖真实网络和系统时钟。
 	release <- struct{}{}
 	until(t, ch, func() bool { return lib.account != nil })
 	settings.Frame()
@@ -132,8 +130,6 @@ func TestBuiltInSourcesFrame(t *testing.T) {
 		netease.New(t.TempDir()),
 		qqmusic.New(t.TempDir()),
 		kugou.New(t.TempDir()),
-		bilibili.New(t.TempDir()),
-		soda.New(t.TempDir()),
 	}
 	for _, src := range sources {
 		defer src.(interface{ Close() error }).Close()
@@ -143,28 +139,4 @@ func TestBuiltInSourcesFrame(t *testing.T) {
 	tt := ui.NewTester(a.settingsView, 780, 900)
 	settled(tt)
 	saveFrame(t, dir, "builtin-sources.png", tt.Image())
-}
-
-// 同 ID 插件不能替换任何一个内置音源，安装确认必须在写入插件目录前拒绝它。
-func TestPluginCannotReplaceBuiltInSource(t *testing.T) {
-	ids := []string{local.ID, netease.ID, qqmusic.ID, kugou.ID, bilibili.ID, soda.ID}
-	for _, id := range ids {
-		t.Run(id, func(t *testing.T) {
-			a := newTestApp()
-			src := newFakeSource(id)
-			lib := addFake(a, src)
-			a.installer = pluginInstaller{}
-			a.installer.pending = &plugin.Pending{Manifest: plugin.Manifest{ID: id, Name: "Replacement"}}
-			a.confirmInstall()
-			if a.installer.err == "" || a.installer.busy || a.installer.pending == nil {
-				t.Fatal("installation was not rejected before starting the write")
-			}
-			if err := a.pluginInstalled(id); err == nil {
-				t.Fatal("plugin installation callback accepted a built-in source ID")
-			}
-			if a.sourceByID(id) != src || pluginOf(lib) != nil {
-				t.Fatal("the built-in implementation was replaced")
-			}
-		})
-	}
 }

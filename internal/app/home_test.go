@@ -11,8 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// localApp has only the built-in source, keeping its data in a directory of
-// the test's, with no folders yet.
+// localApp 仅使用内置本地音源，数据放入测试目录，初始没有音乐文件夹。
 func localApp(t *testing.T) *app {
 	t.Helper()
 	a := newTestApp()
@@ -23,8 +22,7 @@ func localApp(t *testing.T) *app {
 	return a
 }
 
-// A source's own Home shows what it makes up, as a card's click shows: its
-// first section of tracks as the feature card, and the rest as shelves.
+// 音源首页首个歌曲分区显示为推荐卡片，其余显示为内容架，点击卡片打开对应内容。
 func TestHomeShowsTheSourcesSections(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -58,8 +56,7 @@ func TestHomeShowsTheSourcesSections(t *testing.T) {
 	}
 }
 
-// browseApp's source answers with a page of what a page is called, which the
-// test finds in asked.
+// browseApp 按请求页名返回内容，并通过 asked 记录请求。
 func browseApp() (*app, chan func(), chan string) {
 	a := newTestApp()
 	ch := posts(a)
@@ -72,8 +69,7 @@ func browseApp() (*app, chan func(), chan string) {
 	return a, ch, asked
 }
 
-// A section's See All opens the page with the rest of it, once, which back
-// and forward go to and from without asking again.
+// 查看全部只加载一次，前进和返回复用已加载页面。
 func TestSeeAllOpensBrowsePage(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
@@ -110,9 +106,7 @@ func TestSeeAllOpensBrowsePage(t *testing.T) {
 	}
 }
 
-// A page a source made up, opened again a while after it loaded, is asked
-// for anew, showing as it was until the answer comes. It was kept until the
-// app restarted, so a page of songs played lately never caught up.
+// 音源页面缓存过期后重新打开，先显示旧内容再刷新；此前直到重启才更新最近播放等页面。
 func TestBrowsePageFreshensWhenOpenedLater(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
@@ -137,8 +131,7 @@ func TestBrowsePageFreshensWhenOpenedLater(t *testing.T) {
 	runPost(t, ch)
 }
 
-// A section's Link opens the page it names, on a page that a link led to too,
-// and a track listed on such a page plays from there.
+// 分区链接可继续打开指定页面，该页中的歌曲可直接播放。
 func TestLinkOpensBrowsePage(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "Moods", Links: []music.Link{{Title: "Calm", Page: "calm"}}}}}
@@ -161,8 +154,7 @@ func TestLinkOpensBrowsePage(t *testing.T) {
 	}
 }
 
-// An entry a source adds to the sidebar opens the page it names, and is gone
-// with the capability of browsing.
+// 音源自定义侧栏入口打开对应页面，移除浏览能力后入口消失。
 func TestNavItemOpensBrowsePage(t *testing.T) {
 	a, _, asked := browseApp()
 	fake(a).info.Navigation = []music.NavItem{{Title: "Top Songs", Page: "top", Icon: "chart"}}
@@ -184,8 +176,7 @@ func TestNavItemOpensBrowsePage(t *testing.T) {
 	}
 }
 
-// A source's Navigation is its sidebar, in its order and by its names, leaving out
-// what it doesn't list and what it can't do; with none it gets the app's pages.
+// 侧栏按音源 Navigation 的名称和顺序显示，过滤未列出或不支持的入口；未提供时使用默认页面。
 func TestNavigationIsTheSidebar(t *testing.T) {
 	a, _, _ := browseApp()
 	f := fake(a)
@@ -226,8 +217,7 @@ func TestNavigationIsTheSidebar(t *testing.T) {
 	}
 }
 
-// With no Home of its own, a source's shows what it played lately, which plays,
-// and its playlists, which open.
+// 音源无自定义首页时，显示可播放的最近歌曲和可打开的歌单。
 func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -237,7 +227,7 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	a.loadHome(a.library)
 	a.loadMine(a.library)
 	until(t, ch, func() bool { return len(a.recent) > 0 && len(a.mine) > 0 })
-	a.mineCollapsed = true // for the card to be the one thing showing it
+	a.mineCollapsed = true // 让卡片成为唯一显示的内容
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("一"); err != nil {
@@ -254,9 +244,7 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	}
 }
 
-// A source's own Home, slower than its playlists, has them show nowhere on it
-// meanwhile: they showed as the fallback Home, which its sections then took the
-// place of, moving everything at each launch.
+// 自定义首页加载较慢时不应先显示默认歌单；此前每次启动都会被替换并导致布局跳动。
 func TestHomeWaitsForTheSourcesOwn(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -267,7 +255,7 @@ func TestHomeWaitsForTheSourcesOwn(t *testing.T) {
 		return &music.Browse{Sections: []music.Section{{Title: "推荐歌单", Playlists: []music.Playlist{{ID: "20", Name: "夜跑"}}}}}, nil
 	}
 	fake(a).playlists = func() ([]music.Playlist, error) { return []music.Playlist{{ID: "10", Name: "通勤", Mine: true}}, nil }
-	a.mineCollapsed = true // for the sidebar not to list it either
+	a.mineCollapsed = true // 让侧栏也不列出它
 	a.loadHome(a.library)
 	a.loadMine(a.library)
 	until(t, ch, func() bool { return len(a.mine) > 0 })
@@ -284,7 +272,7 @@ func TestHomeWaitsForTheSourcesOwn(t *testing.T) {
 	}
 }
 
-// A source's Home that has no sections falls back as one that has no Home does.
+// 音源首页无分区时回退到默认首页。
 func TestHomeWithoutSectionsFallsBack(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -297,8 +285,7 @@ func TestHomeWithoutSectionsFallsBack(t *testing.T) {
 	}
 }
 
-// With nothing at all to show, Home says so rather than loading on: and a
-// source to sign in to offers that.
+// 无内容时显示空状态，支持登录的音源还应提供登录入口。
 func TestHomeEmptyState(t *testing.T) {
 	a := newTestApp()
 	without(a, "signIn")
@@ -319,8 +306,7 @@ func TestHomeEmptyState(t *testing.T) {
 	}
 }
 
-// The local files' empty Home asks for a music folder, by the dialog that tests
-// replace.
+// 本地首页为空时通过可替换的文件夹对话框添加音乐目录。
 func TestLocalEmptyHomeAddsFolder(t *testing.T) {
 	asked := 0
 	real := pickFolders
@@ -338,7 +324,7 @@ func TestLocalEmptyHomeAddsFolder(t *testing.T) {
 	}
 }
 
-// Home loads anew once it's been showing a while, but not while it's fresh.
+// 首页显示较久后会刷新，新鲜缓存不重复请求。
 func TestHomeFreshens(t *testing.T) {
 	asked := make(chan struct{}, 4)
 	a := newTestApp()
@@ -354,8 +340,7 @@ func TestHomeFreshens(t *testing.T) {
 	wait(t, asked, "Home")
 }
 
-// A plugin's Home stays as it was while it loads anew, and a browse page shown
-// loads anew when its source says what it lists changed.
+// 音源的首页重新加载时保持旧内容，浏览页在音源声明内容变化后重新加载。
 func TestLibraryChangedReloadsWhatShows(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.browses["top"] = &browseData{page: &music.Browse{Title: "Old"}}

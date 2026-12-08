@@ -12,7 +12,7 @@ import (
 	"rsc.io/qr"
 )
 
-// mygoOpenFolders asks for folders of music with the native dialog.
+// mygoOpenFolders 通过原生对话框选择音乐文件夹。
 func mygoOpenFolders(a *app) ([]string, error) {
 	return mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Title:             T("Add a Music Folder"),
@@ -23,30 +23,25 @@ func mygoOpenFolders(a *app) ([]string, error) {
 	})
 }
 
-// signInDialog is signing in to a source. The source does it its own way, in
-// the listener's browser or wherever, which can take minutes.
+// signInDialog 记录登录状态；音源可通过浏览器等方式登录，可能耗时数分钟。
 type signInDialog struct {
 	open       bool
 	inSettings bool // 登录框留在发起登录的设置窗口，避免依赖系统将主窗口前置。
 	lib        *library
 	waiting    bool
-	gen        int // counts the ones started, to tell the last
+	gen        int // 已发起的登录数，用于识别最后一次
 	err        string
-	prompt     music.SignInPrompt // what the source wants shown
-	qr         *qr.Code           // prompt's QR, encoded
+	prompt     music.SignInPrompt // 音源要求显示的内容
+	qr         *qr.Code           // 已编码的登录二维码
 
-	// asked is when the dialog first showed this sign-in on its way, by the
-	// view's clock, and last is the error of the one before. Until it has
-	// gone on for signInSettle, the dialog shows what it did, as one that
-	// answers at once would otherwise flash its wait, and move the dialog
-	// for it, as the wait takes a line where an error may take two.
+	// asked 使用视图时钟记录请求起点，last 保留上次错误；signInSettle 内沿用原内容，
+	// 避免立即失败的重试闪现等待提示，并因单行等待与多行错误切换而跳动。
 	asked time.Time
 	last  string
 }
 
 const signInSettle = 250 * time.Millisecond
 
-// loadAccount asks a source who is signed in.
 func (a *app) loadAccount(lib *library) {
 	if !lib.can("account") || lib.accountBusy {
 		return
@@ -66,9 +61,7 @@ func (a *app) loadAccount(lib *library) {
 			lib.account = acc
 			switch {
 			case first && was == nil && acc != nil && lib.homeErr == "" && !lib.needsSignIn:
-				// What it listed as it started was already this listener's, and
-				// loading it again could only move it. But hearts asked about
-				// before they were known are dropped as someone else's.
+				// 启动内容已属于当前账号，不必重载；账号确认前查询的喜欢状态已被丢弃，需重查。
 				lib.liked = nil
 			case (was == nil) != (acc == nil):
 				a.afterAccount(lib)
@@ -77,7 +70,7 @@ func (a *app) loadAccount(lib *library) {
 	}()
 }
 
-// afterAccount loads anew what's personal to who listens to a source.
+// afterAccount 刷新账号相关内容。
 func (a *app) afterAccount(lib *library) {
 	lib.accountAsked = true
 	lib.forget()
@@ -89,8 +82,7 @@ func (a *app) afterAccount(lib *library) {
 	}
 }
 
-// promptSignIn asks the listener to sign in to a source, showing the window it
-// asks in. A source that has no accounts has nothing to ask.
+// promptSignIn 在发起操作的窗口提示登录，不支持账号的音源不处理。
 func (a *app) promptSignIn(lib *library) {
 	a.promptSignInAt(lib, false)
 }
@@ -112,9 +104,7 @@ func (a *app) promptSignInAt(lib *library, inSettings bool) {
 	a.redraw()
 }
 
-// startSignIn signs in to the source asked about, off the main thread: it
-// waits for the listener at the source. A sign-in that ends after they closed
-// the dialog still counts.
+// startSignIn 在后台等待音源登录，关闭对话框后成功的结果仍然生效。
 func (a *app) startSignIn() {
 	d := &a.signIn
 	lib := d.lib
@@ -160,8 +150,7 @@ func (a *app) startSignIn() {
 			}
 			lib.account = acc
 			a.afterAccount(lib)
-			// Signed in to another source from the settings: that's the one they're
-			// after. One finishing after they closed the dialog doesn't move them.
+			// 从设置登录其他音源后切换过去；若完成前关闭对话框，则不改变当前页面。
 			if current && a.library != lib {
 				a.switchSource(lib.id)
 			}
@@ -169,8 +158,7 @@ func (a *app) startSignIn() {
 	}()
 }
 
-// signInPrompted shows what the source wants shown. A QR that can't be encoded
-// leaves its text, which should say how else to go on.
+// signInPrompted 显示音源提示；二维码编码失败时保留文字，供用户使用其他方式登录。
 func (a *app) signInPrompted(prompt music.SignInPrompt) {
 	d := &a.signIn
 	d.prompt, d.qr = prompt, nil
@@ -184,7 +172,6 @@ func (a *app) signInPrompted(prompt music.SignInPrompt) {
 	}
 }
 
-// signOut signs out of a source.
 func (a *app) signOut(lib *library) {
 	lib.account = nil
 	a.afterAccount(lib)
@@ -195,15 +182,12 @@ func (a *app) signOut(lib *library) {
 	}()
 }
 
-// signInDialog says which source the listener signs in to, while it waits for
-// them there.
+// signInDialog 显示正在登录的音源及等待状态。
 func (a *app) signInDialog(c *ui.Context, p palette) {
 	d := &a.signIn
 	ui.DialogBase(c.Key("sign-in"), &d.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		// What it holds changes its height, and it follows at once: a spring
-		// moved it, and its text with it, by fractions of a pixel for as long
-		// as half a second after a sign-in failed.
+		// 内容高度变化立即跟随；此前弹簧动画会让错误文字持续半秒在亚像素位置移动。
 		panel.Width(360).Padding(24).Radius(18).Gap(10).
 			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
 			Transition(ui.ElementTransition{Animation: &ui.Snappy, Colors: true, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
@@ -222,10 +206,7 @@ func (a *app) signInDialog(c *ui.Context, p palette) {
 				c.After(left)
 			}
 		}
-		text := T("You'll finish signing in with the plugin, on a page it opens.")
-		if d.lib != nil && isBuiltInSource(d.lib.id) {
-			text = T("Use your music service's app to scan the sign-in QR code.")
-		}
+		text := T("Use your music service's app to scan the sign-in QR code.")
 		switch {
 		case d.err != "":
 			text = d.err
@@ -240,7 +221,7 @@ func (a *app) signInDialog(c *ui.Context, p palette) {
 		}
 		ui.Text(c, text).FontSize(13).TextColor(p.muted).LineHeight(1.45)
 		if code := d.qr; code != nil && waiting && d.err == "" {
-			// On white whatever the appearance, for cameras to read it.
+			// 无论主题都使用白底，便于相机识别。
 			ui.Row(c).Justify(ui.Center).Margin(6, 0, 2, 0).Children(func() {
 				ui.Box(c).Size(208, 208).Radius(12).Background(ui.Hex("#ffffff")).
 					Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
@@ -249,8 +230,7 @@ func (a *app) signInDialog(c *ui.Context, p palette) {
 		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
 			if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
 				d.open = false
-				// Its page goes too. Put away otherwise, the dialog leaves it to
-				// finish signing in on.
+				// 主动结束登录时也关闭网页；仅收起对话框时保留网页以完成登录。
 				if d.lib != nil {
 					a.closeSignInPage(d.lib.id)
 				}
@@ -262,7 +242,7 @@ func (a *app) signInDialog(c *ui.Context, p palette) {
 	})
 }
 
-// drawQR draws a QR code in r, as crisp squares inside a quiet zone of pad.
+// drawQR 在 r 内绘制清晰方格，并保留 pad 大小的静区。
 func drawQR(p *ui.Painter, r ui.Rect, code *qr.Code, pad float32) {
 	n := code.Size
 	cell := (min(r.W, r.H) - 2*pad) / float32(n)
@@ -272,20 +252,18 @@ func drawQR(p *ui.Painter, r ui.Rect, code *qr.Code, pad float32) {
 	for y := range n {
 		for x := range n {
 			if code.Black(x, y) {
-				// A hair larger, so neighbors join without seams.
+				// 略微扩大方格，避免相邻格间出现缝隙。
 				p.Fill(ui.Rect{X: x0 + float32(x)*cell, Y: y0 + float32(y)*cell, W: cell + 0.3, H: cell + 0.3}, ink, 0)
 			}
 		}
 	}
 }
 
-// accountRow sits at the foot of the sidebar: who is signed in to the source,
-// with a dropdown of the settings and signing out; or a way to sign in, if it
-// has accounts; or else the way to the settings.
+// accountRow 在侧栏底部显示账号菜单、登录入口或设置入口。
 func (a *app) accountRow(c *ui.Context) {
 	p := a.pal
 	lib := a.library
-	// As tall as what takes its place, and no way to sign in to whoever may be.
+	// 账号未确认时保持行高，避免向可能已登录的用户显示登录入口。
 	if lib.account == nil && lib.accountUnknown() {
 		s := a.pageShimmer(c)
 		ui.Row(c.Key("account-unknown")).Height(40).PaddingX(8).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -336,9 +314,7 @@ func (a *app) accountRow(c *ui.Context) {
 	a.accountMenu(c, b)
 }
 
-// accountMenu drops up from the account row, as wide as it, in the colors
-// of the volume popover: the listener's own page, if the source has one, and
-// the settings, then signing out.
+// accountMenu 从账号行向上展开，与该行等宽，提供设置和退出登录。
 func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 	pop := popoverColors(a.pal.dark)
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
@@ -352,18 +328,7 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 		if runtime.GOOS == "darwin" {
 			shortcut = "⌘,"
 		}
-		first := true
-		if acc := a.library.account; acc != nil && acc.Page != "" {
-			first = false
-			if a.menuItem(c, iconUser, T("My Page"), "").AutoFocus().Clicked() {
-				a.accountOpen = false
-				a.openMyPage(a.library)
-			}
-		}
-		settings := a.menuItem(c, iconSettings, T("Settings…"), shortcut)
-		if first {
-			settings.AutoFocus()
-		}
+		settings := a.menuItem(c, iconSettings, T("Settings…"), shortcut).AutoFocus()
 		if settings.Clicked() {
 			a.accountOpen = false
 			a.openSettings()
@@ -376,16 +341,6 @@ func (a *app) accountMenu(c *ui.Context, row ui.Element) {
 	})
 }
 
-// openMyPage opens the listener's own page at lib, loaded anew each time: they
-// follow and save on other pages, and it keeps up. What it had shows meanwhile.
-func (a *app) openMyPage(lib *library) {
-	r := route{page: pageBrowse, id: lib.account.Page, src: lib.id}
-	a.open(r)
-	a.loadBrowse(lib, r.id, true)
-}
-
-// menuItem is an item of a dropdown: an icon, its label, and the shortcut
-// that does the same, if any.
 func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.Element {
 	p := a.pal
 	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItem).Label(label).Height(30).PaddingX(8).Gap(9).Radius(7).
@@ -403,7 +358,7 @@ func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.E
 	return b
 }
 
-// avatar shows a listener's picture, round, over empty while it loads.
+// avatar 显示圆形头像，加载期间保留空占位。
 func (a *app) avatar(c *ui.Context, url string, size float32, empty ui.Color) {
 	bmp := bitmap(a.art.get(sized(url, int(size*3)), false))
 	box := ui.Box(c).Size(size, size).Radius(size / 2).Shrink(0)
@@ -414,9 +369,7 @@ func (a *app) avatar(c *ui.Context, url string, size float32, empty ui.Color) {
 	box.Children(func() { artImage(c, bmp, size/2, in) })
 }
 
-// myPlaylists lists the listener's playlists under a header that opens
-// and closes them: those they made, if mine, with a button to make one
-// and a menu to rename them, or else with a menu to unsave them.
+// myPlaylists 按折叠分区显示自建和收藏歌单，自建歌单提供创建、重命名和删除。
 func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, mine bool, collapsed *bool) {
 	canCreate := mine && a.can("createPlaylist")
 	if len(lists) == 0 && !canCreate {
@@ -466,12 +419,6 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, m
 		case mine && pl.Fixed:
 		case mine && (a.can("renamePlaylist") || a.can("deletePlaylist")):
 			b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
-		case !mine && a.can("savePlaylist"):
-			b.ContextMenu(func(m *ui.Menu) {
-				if m.Item(T("Remove from Saved")).Chosen() {
-					a.toggleSaved(*pl)
-				}
-			})
 		}
 		if b.Clicked() {
 			a.open(route{page: pagePlaylist, id: pl.ID})
@@ -479,8 +426,7 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, m
 	}
 }
 
-// playlistMenu has what can be done with a playlist of the listener's, as far
-// as the source can.
+// playlistMenu 按音源能力提供歌单操作。
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
 	if a.can("renamePlaylist") && m.Item(T("Rename…")).Chosen() {
 		a.startRename(pl)

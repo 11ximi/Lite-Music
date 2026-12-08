@@ -9,13 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The retro players are rendered, not drawn: each part is shaded pixel by
-// pixel once, as light from the top left falls on its metal, plastic,
-// vinyl and paper, into bitmaps that the players then only place, turn
-// and scale. What never moves is one bitmap; what turns, a tonearm or a
-// reel's hub, its own, with a soft shadow to go under it.
+// 复古播放器的金属、塑料、黑胶和纸张部件按左上光照逐像素预渲染为位图，显示时只移动、旋转和缩放。
+// 静止部分合成一张图，唱臂和卷轴等转动部件单独成图，并带独立软阴影。
 
-// texel is a color, premultiplied by how much of the pixel it covers.
+// texel 使用按像素覆盖率预乘的颜色。
 type texel struct{ r, g, b, a float64 }
 
 type rgb struct{ r, g, b float64 }
@@ -25,7 +22,7 @@ func (c rgb) scale(k float64) rgb      { return rgb{c.r * k, c.g * k, c.b * k} }
 func (c rgb) plus(o rgb) rgb           { return rgb{c.r + o.r, c.g + o.g, c.b + o.b} }
 func (c rgb) mix(o rgb, t float64) rgb { return c.scale(1 - t).plus(o.scale(t)) }
 
-// over lays c over the pixel, covering cover of it.
+// over 按覆盖率叠加颜色。
 func (t *texel) over(c rgb, cover float64) {
 	if cover <= 0 {
 		return
@@ -36,15 +33,13 @@ func (t *texel) over(c rgb, cover float64) {
 	t.a = cover + t.a*k
 }
 
-// shade darkens or lightens what is on the pixel, by multiplying it by k
-// where it covers.
+// shade 仅在已覆盖区域按 k 调整明暗。
 func (t *texel) shade(k, cover float64) {
 	f := 1 + (k-1)*clampF(cover)
 	t.r, t.g, t.b = t.r*f, t.g*f, t.b*f
 }
 
-// render shades a w by h bitmap, of px pixels a unit, calling fn for the
-// middle of each pixel, in units, on all the cores.
+// render 按单位 px 像素并行渲染 w×h 位图，fn 接收像素中心的逻辑坐标。
 func render(w, h int, px float64, fn func(x, y float64, t *texel)) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	rows := make(chan int, h)
@@ -79,14 +74,12 @@ func smooth(a, b, x float64) float64 {
 	return t * t * (3 - 2*t)
 }
 
-// coverage is how much of a pixel aa across a shape at signed distance d
-// covers.
+// coverage 根据有符号距离 d 和像素宽 aa 计算覆盖率。
 func coverage(d, aa float64) float64 { return clampF(0.5 - d/aa) }
 
 func sdCircle(x, y, cx, cy, r float64) float64 { return math.Hypot(x-cx, y-cy) - r }
 
-// sdBox is the signed distance to a rectangle from (x0, y0) to (x1, y1),
-// its corners rounded by r.
+// sdBox 计算圆角矩形的有符号距离。
 func sdBox(x, y, x0, y0, x1, y1, r float64) float64 {
 	cx, cy := (x0+x1)/2, (y0+y1)/2
 	hx, hy := (x1-x0)/2-r, (y1-y0)/2-r
@@ -94,23 +87,20 @@ func sdBox(x, y, x0, y0, x1, y1, r float64) float64 {
 	return math.Hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - r
 }
 
-// sdSegment is the signed distance to a capsule r wide around the segment
-// from (ax, ay) to (bx, by).
+// sdSegment 计算线段周围半径 r 胶囊形的有符号距离。
 func sdSegment(x, y, ax, ay, bx, by, r float64) float64 {
 	px, py, dx, dy := x-ax, y-ay, bx-ax, by-ay
 	h := clampF((px*dx + py*dy) / (dx*dx + dy*dy))
 	return math.Hypot(px-dx*h, py-dy*h) - r
 }
 
-// hash is a number from 0 to 1 that looks random, the same for the same
-// i and j.
+// hash 为同一 i、j 生成固定的 0 到 1 伪随机值。
 func hash(i, j int) float64 {
 	h := uint32(i)*374761393 + uint32(j)*668265263
 	h = (h ^ h>>13) * 1274126177
 	return float64(h^h>>16) / float64(1<<32)
 }
 
-// noise is smooth value noise.
 func noise(x, y float64) float64 {
 	fx, fy := math.Floor(x), math.Floor(y)
 	ix, iy := int(fx), int(fy)
@@ -121,7 +111,7 @@ func noise(x, y float64) float64 {
 	return (a+(b-a)*tx)*(1-ty) + (c+(d-c)*tx)*ty
 }
 
-// vec is a direction: x right, y down and z out of the screen.
+// vec 以右为 x 正向、下为 y 正向、屏幕外为 z 正向。
 type vec struct{ x, y, z float64 }
 
 func (v vec) norm() vec {
@@ -130,17 +120,15 @@ func (v vec) norm() vec {
 }
 func (v vec) dot(o vec) float64 { return v.x*o.x + v.y*o.y + v.z*o.z }
 
-// lights are a soft window up to the top left, key, and a dimmer one to
-// the right, fill.
+// 左上柔光为主光，右侧较暗光源补光。
 type lights struct{ key, fill vec }
 
 var room = lights{vec{-0.45, -0.65, 1}.norm(), vec{0.7, 0.2, 1}.norm()}
 
-// lightTurn is which way the key light is, around what faces the viewer.
+// lightTurn 是主光绕正面方向的角度。
 var lightTurn = math.Atan2(room.key.y, room.key.x)
 
-// turned is the lights as something turned by angle, in radians, sees
-// them.
+// turned 将光源转换到旋转 angle 弧度后的物体坐标。
 func (l lights) turned(angle float64) lights {
 	turn := func(v vec) vec {
 		c, s := math.Cos(-angle), math.Sin(-angle)
@@ -149,25 +137,21 @@ func (l lights) turned(angle float64) lights {
 	return lights{turn(l.key), turn(l.fill)}
 }
 
-// flat is the normal of what faces the viewer.
 var flat = vec{0, 0, 1}
 
-// diffuse is how lit a matte surface facing n is, 1 where it faces the
-// viewer.
+// diffuse 计算朝向 n 的漫反射，正对屏幕时归一为 1。
 func (l lights) diffuse(n vec) float64 {
 	return (max(0, n.dot(l.key))*0.8 + max(0, n.dot(l.fill))*0.2) / (l.key.z*0.8 + l.fill.z*0.2)
 }
 
-// gloss is the highlight of the lights on a surface facing n, as sharp as
-// power.
+// gloss 计算朝向 n 的高光，power 越大越锐利。
 func (l lights) gloss(n vec, power float64) float64 {
 	h := vec{l.key.x, l.key.y, l.key.z + 1}.norm()
 	h2 := vec{l.fill.x, l.fill.y, l.fill.z + 1}.norm()
 	return math.Pow(max(0, n.dot(h)), power) + 0.35*math.Pow(max(0, n.dot(h2)), power)
 }
 
-// chrome is a mirror facing n: what it reflects of the room, the lights
-// in it, a bright ceiling and a darker floor.
+// chrome 模拟镜面反射室内光源、明亮天花板和较暗地板。
 func (l lights) chrome(n vec) float64 {
 	r := vec{2 * n.z * n.x, 2 * n.z * n.y, 2*n.z*n.z - 1}
 	v := 0.16 + 0.3*max(0, r.z)
@@ -176,21 +160,19 @@ func (l lights) chrome(n vec) float64 {
 	return v
 }
 
-// bevel is the normal at distance d inside the edge of a shape whose
-// edge rounds off over width, going away along the gradient (gx, gy) of
-// d; flat further in.
+// bevel 按形状内距离及梯度生成宽度 width 内的圆角法线，内部保持平坦。
 func bevel(d, gx, gy, width float64) vec {
 	t := clampF(-d / width)
 	if t >= 1 {
 		return flat
 	}
-	// A quarter round: steep at the edge, level where it ends.
+	// 四分之一圆弧：边缘陡峭，末端水平。
 	s := (1 - t) / math.Sqrt(max(1e-3, 1-(1-t)*(1-t)))
 	s = min(s, 6)
 	return vec{gx * s, gy * s, 1}.norm()
 }
 
-// grad is the gradient of sd at (x, y), e across.
+// grad 以步长 e 计算距离场梯度。
 func grad(sd func(x, y float64) float64, x, y, e float64) (float64, float64) {
 	gx := (sd(x+e, y) - sd(x-e, y)) / (2 * e)
 	gy := (sd(x, y+e) - sd(x, y-e)) / (2 * e)
@@ -201,16 +183,13 @@ func grad(sd func(x, y float64) float64, x, y, e float64) (float64, float64) {
 	return gx / l, gy / l
 }
 
-// sheen is the highlight of grooves or brushing in circles around a
-// point, at angle from it: two bright wedges, toward the light and away
-// from it, as sharp as width is small.
+// sheen 模拟环形拉丝的双向扇形高光，width 越小越集中。
 func sheen(angle, width float64) float64 {
 	s := math.Sin(angle - lightTurn)
 	return math.Exp(-s * s / width)
 }
 
-// blurAlpha is the shadow of img: its coverage, blurred by r pixels, in
-// black.
+// blurAlpha 将覆盖率模糊 r 像素，生成黑色阴影。
 func blurAlpha(img *image.RGBA, r int) *image.RGBA {
 	b := img.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -258,41 +237,33 @@ func blurAlpha(img *image.RGBA, r int) *image.RGBA {
 	return out
 }
 
-// The turntable, in units of its width. The record turns around deckC,
-// the platter around it, and the tonearm turns around deckPivot.
+// 唱盘以总宽为单位，唱片绕 deckC 转动，唱臂绕 deckPivot 转动。
 const (
 	deckCX, deckCY         = 0.445, 0.5
 	deckPivotX, deckPivotY = 0.835, 0.185
-	deckPlatter            = 0.415 // the platter's radius
-	deckRecord             = 0.385 // the record's
-	deckLabel              = 0.36  // the label's, of the record's
-	deckRadius             = 0.045 // the corners of the plinth
-	// deckRest is the angle the tonearm rests at, clear of the platter:
-	// pointing down, a little out.
+	deckPlatter            = 0.415 // 唱盘半径
+	deckRecord             = 0.385 // 唱片半径
+	deckLabel              = 0.36  // 标签半径，相对唱片半径
+	deckRadius             = 0.045 // 底座圆角
+	// deckRest 是唱臂离开盘面后的停放角度，朝下略向外。
 	deckRest = math.Pi/2 - 0.08
 )
 
-// deckRestX and deckRestY are where the tonearm's rest is, under it.
 var deckRestX, deckRestY = deckPivotX + 0.42*math.Cos(deckRest), deckPivotY + 0.42*math.Sin(deckRest)
 
-// deckLampX and deckLampY are where the strobe's lamp is, by the platter.
 const deckLampX, deckLampY = 0.127, 0.818
 
-// deckPixels is how many pixels across the turntable is rendered at:
-// enough for one 440 DIPs across on a screen of twice as many pixels.
+// deckPixels 支持 440 逻辑像素宽、2 倍缩放屏幕的绘制精度。
 const deckPixels = 1024
 
-// renderDeck is the turntable without what moves: the plinth, the
-// platter and the record on it, the base of the tonearm, its rest and
-// the controls.
+// renderDeck 预渲染底座、盘面和唱片、唱臂座及控制件等静止部分。
 func renderDeck() *image.RGBA {
 	const n = deckPixels
 	aa := 1.0 / n
 	lit := room
 	plinth := func(x, y float64) float64 { return sdBox(x, y, 0, 0, 1, 1, deckRadius) }
 	return render(n, n, n, func(x, y float64, t *texel) {
-		// The plinth: black anodized aluminium, brushed left to right,
-		// its edges rounded off and lit along the top and left.
+		// 黑色阳极氧化铝底座，横向拉丝，圆边在上方和左侧受光。
 		d := plinth(x, y)
 		if d > aa {
 			return
@@ -303,7 +274,7 @@ func renderDeck() *image.RGBA {
 		nrm := bevel(d, gx, gy, 0.016)
 		t.over(gray(base*lit.diffuse(nrm)+0.22*lit.gloss(nrm, 40)), coverage(d, aa))
 
-		// Shapes raised off the plinth, as it is, with shadows under them.
+		// 凸起部件在底座上投下阴影。
 		raised := func(sd func(x, y float64) float64, color rgb, round, shine float64, shadow float64) {
 			if s := sd(x-0.004, y-0.007); shadow > 0 && s < 0.03 {
 				t.shade(1-shadow*(1-smooth(-0.01, 0.03, s)), 1)
@@ -327,7 +298,7 @@ func renderDeck() *image.RGBA {
 			t.over(color.scale(lit.diffuse(nrm)), coverage(d, aa))
 		}
 
-		// The platter's shadow, wide and soft.
+		// 盘面的宽柔阴影。
 		r := math.Hypot(x-deckCX, y-deckCY)
 		if s := math.Hypot(x-deckCX-0.006, y-deckCY-0.012) - deckPlatter; s < 0.05 {
 			t.shade(1-0.75*(1-smooth(-0.02, 0.05, s)), 1)
@@ -337,16 +308,13 @@ func renderDeck() *image.RGBA {
 			platter(x, y, r, angle, aa, t)
 		}
 
-		// The tonearm's base: a boss on the plinth, a ring of brushed
-		// metal turned on a lathe, knurled around its edge, and the
-		// socket the arm's gimbal sits in.
+		// 唱臂座由底座凸台、带滚花边缘的环形拉丝金属和万向节插座组成。
 		px, py := deckPivotX, deckPivotY
 		raised(func(x, y float64) float64 { return sdCircle(x, y, px, py, 0.088) }, gray(0.1), 0.012, 0.25, 0.5)
 		if pr := math.Hypot(x-px, y-py); pr < 0.066 {
 			a := math.Atan2(y-py, x-px)
 			ring := 0.42 + 0.35*sheen(a, 0.02) + 0.15*sheen(a, 0.3) + (hash(int(pr*n), 7)-0.5)*0.06
 			if pr > 0.058 {
-				// Knurls.
 				k := math.Sin(a * 90)
 				ring *= 0.8 + 0.2*k
 			}
@@ -355,15 +323,13 @@ func renderDeck() *image.RGBA {
 			t.over(gray(0.05), coverage(pr-0.046, aa)*0.9)
 		}
 
-		// The arm's rest: a post with a rubber cradle.
+		// 橡胶托槽的唱臂支架。
 		rx, ry := deckRestX, deckRestY
 		raised(func(x, y float64) float64 { return sdCircle(x, y, rx+0.002, ry, 0.016) }, gray(0.55), 0.016, 0.5, 0.45)
 		raised(func(x, y float64) float64 { return sdBox(x, y, rx-0.021, ry-0.011, rx+0.021, ry+0.011, 0.006) }, gray(0.05), 0.006, 0.15, 0.3)
-		// The cue lever, above it.
 		raised(func(x, y float64) float64 { return sdCircle(x, y, 0.915, 0.5, 0.022) }, gray(0.11), 0.01, 0.25, 0.4)
 		raised(func(x, y float64) float64 { return sdSegment(x, y, 0.915, 0.5, 0.968, 0.5, 0.006) }, gray(0.6), 0.006, 0.6, 0.45)
 		raised(func(x, y float64) float64 { return sdCircle(x, y, 0.968, 0.5, 0.009) }, gray(0.08), 0.009, 0.5, 0.3)
-		// The anti-skating knob, knurled.
 		if kr := math.Hypot(x-0.94, y-0.3); kr < 0.06 {
 			a := math.Atan2(y-0.3, x-0.94)
 			knob := func(x, y float64) float64 { return sdCircle(x, y, 0.94, 0.3, 0.026) }
@@ -371,11 +337,10 @@ func renderDeck() *image.RGBA {
 			if kr < 0.018 {
 				t.over(gray(0.18+0.25*sheen(a, 0.05)), coverage(kr-0.018, aa))
 			}
-			// Its mark.
 			t.over(gray(0.85), coverage(sdSegment(x, y, 0.94, 0.3-0.006, 0.94, 0.3-0.02, 0.0012), aa))
 		}
 
-		// The pitch control: a slot, a scale beside it and a fader.
+		// 变速滑槽、刻度和滑块。
 		recessed(func(x, y float64) float64 { return sdBox(x, y, 0.922, 0.8, 0.936, 0.955, 0.007) }, gray(0.025))
 		for i := range 9 {
 			ty := 0.81 + float64(i)*0.0169
@@ -394,35 +359,32 @@ func renderDeck() *image.RGBA {
 			}
 		}
 
-		// The strobe's lamp: its housing, and red glass in it.
+		// 频闪灯外壳和红色玻璃。
 		raised(func(x, y float64) float64 { return sdCircle(x, y, deckLampX, deckLampY, 0.027) }, gray(0.1), 0.01, 0.3, 0.45)
 		if lr := math.Hypot(x-deckLampX, y-deckLampY); lr < 0.016 {
 			nrm := vec{(x - deckLampX) / 0.016 * 0.6, (y - deckLampY) / 0.016 * 0.6, 1}.norm()
 			t.over(rgb{0.22, 0.03, 0.03}.plus(gray(0.6*lit.gloss(nrm, 60))), coverage(lr-0.016, aa))
 		}
 
-		// Start and stop, and the speeds.
 		raised(func(x, y float64) float64 { return sdBox(x, y, 0.035, 0.905, 0.16, 0.963, 0.01) }, gray(0.58), 0.008, 0.6, 0.6)
 		raised(func(x, y float64) float64 { return sdBox(x, y, 0.178, 0.918, 0.232, 0.956, 0.008) }, gray(0.1), 0.007, 0.3, 0.5)
 		raised(func(x, y float64) float64 { return sdBox(x, y, 0.246, 0.918, 0.3, 0.956, 0.008) }, gray(0.1), 0.007, 0.3, 0.5)
 
-		// A little grain, as of a photograph.
+		// 添加少量照片颗粒。
 		t.shade(1+(hash(int(x*n), int(y*n))-0.5)*0.05, 1)
 	})
 }
 
-// platter shades the platter at (x, y), r from its middle at angle: its
-// rim of polished aluminium ringed with the strobe's dots, the rubber
-// mat, and the record on it.
+// platter 绘制带频闪点的抛光铝边、橡胶垫和唱片。
 func platter(x, y, r, angle, aa float64, t *texel) {
 	const n = deckPixels
 	lit := room
 	edge := r - deckPlatter
-	// The rim, turned on a lathe: brushed in circles.
+	// 盘边采用环形拉丝。
 	rim := 0.5 + 0.38*sheen(angle, 0.012) + 0.12*sheen(angle, 0.25) + (hash(int(r*n*0.8), 3)-0.5)*0.05
 	nrm := bevel(edge, (x-deckCX)/r, (y-deckCY)/r, 0.008)
 	c := gray(rim * lit.diffuse(nrm)).plus(gray(0.3 * lit.gloss(nrm, 30)))
-	// The strobe's dots, in rows: mirrors between darker gaps.
+	// 频闪点按行排列，亮面之间留暗缝。
 	for i, count := range []float64{180, 167, 138} {
 		row := deckRecord + 0.01 + float64(i)*0.0072
 		if math.Abs(r-row) < 0.0028 {
@@ -433,7 +395,7 @@ func platter(x, y, r, angle, aa float64, t *texel) {
 	}
 	t.over(c, coverage(edge, aa))
 
-	// The mat, a little wider than the record, in its shadow.
+	// 橡胶垫略宽于唱片，并处于其阴影内。
 	if r < deckRecord+0.005 {
 		mat := 0.06 + (hash(int(x*n), int(y*n))-0.5)*0.02
 		t.over(gray(mat*(0.55+0.45*smooth(deckRecord, deckRecord+0.005, r))), coverage(r-deckRecord-0.005, aa))
@@ -442,9 +404,7 @@ func platter(x, y, r, angle, aa float64, t *texel) {
 		return
 	}
 
-	// The record: black vinyl, its grooves catching the light in two
-	// wedges, brighter on the louder passages and fainter on the quiet,
-	// smooth between the tracks, in the lead-in and the run-out.
+	// 黑胶沟槽形成相对扇形高光，强音区更亮，弱音区较暗，曲间及进出音槽平滑。
 	f := r / deckRecord
 	gaps := []float64{0.53, 0.62, 0.7, 0.79, 0.88}
 	smoothBand := f < deckLabel*1.2 || f > 0.965
@@ -464,7 +424,6 @@ func platter(x, y, r, angle, aa float64, t *texel) {
 		spec = (0.6*sheen(angle, 0.004) + 0.2*sheen(angle, 0.06) + 0.07*sheen(angle, 0.6) + 0.035) * groove * loud * reach
 	}
 	c = base.plus(rgb{0.85, 0.88, 0.95}.scale(spec))
-	// Its rim, a bead rounded off.
 	if f > 0.985 {
 		nrm := bevel(r-deckRecord, (x-deckCX)/r, (y-deckCY)/r, deckRecord*0.015)
 		c = c.scale(lit.diffuse(nrm)).plus(gray(0.5 * lit.gloss(nrm, 40)))
@@ -474,37 +433,32 @@ func platter(x, y, r, angle, aa float64, t *texel) {
 
 func sq(v float64) float64 { return v * v }
 
-// The tonearm, laid along x from its pivot: a tube to the headshell,
-// turned headshellTurn toward the record, the counterweight behind the
-// pivot.
+// 唱臂从转轴沿 x 轴延伸，唱头壳向唱片偏转 headshellTurn，配重位于转轴后方。
 const (
-	armBack       = 0.17  // how far its bitmap goes behind the pivot
-	armFront      = 0.66  // and in front
-	armSide       = 0.085 // and to each side
-	armTube       = 0.49  // where the tube ends
+	armBack       = 0.17  // 位图向转轴后延伸的距离
+	armFront      = 0.66  // 向前延伸的距离
+	armSide       = 0.085 // 向两侧延伸的距离
+	armTube       = 0.49  // 音管结束位置
 	headshellTurn = 20 * math.Pi / 180
-	stylusAt      = 0.1 // how far along the headshell the stylus is
+	stylusAt      = 0.1 // 唱针沿唱头壳的距离
 )
 
-// armStylus is where the stylus is, from the pivot, along the arm and
-// across it.
+// armStylus 是唱针相对转轴的沿臂和横向坐标。
 func armStylus() (x, y float64) {
 	return armTube - 0.005 + stylusAt*math.Cos(headshellTurn), stylusAt * math.Sin(headshellTurn)
 }
 
-// renderArm is the tonearm, its pivot armBack from the left of the
-// bitmap and armSide from its top.
+// renderArm 中转轴距位图左侧 armBack、顶部 armSide。
 func renderArm() *image.RGBA {
 	const n = deckPixels
 	aa := 1.0 / n
 	span, side := (armBack+armFront)*n, 2*armSide*n
 	w, h := int(span), int(side)
-	// Shaded once, as it lies about as it does on a record, for all the
-	// angles it lies at.
+	// 按接近播放位置的角度预渲染一次，其他角度复用。
 	lit := room.turned(105 * math.Pi / 180)
 	return render(w, h, n, func(x, y float64, t *texel) {
 		x, y = x-armBack, y-armSide
-		// The headshell, in its own frame.
+		// 在唱头壳自己的坐标系中绘制。
 		hx := (x-armTube+0.005)*math.Cos(headshellTurn) + y*math.Sin(headshellTurn)
 		hy := -(x-armTube+0.005)*math.Sin(headshellTurn) + y*math.Cos(headshellTurn)
 		inHead := func(sd func(hx, hy float64) float64) func(x, y float64) float64 {
@@ -523,7 +477,7 @@ func renderArm() *image.RGBA {
 			nrm := bevel(d, gx, gy, round)
 			t.over(color.scale(lit.diffuse(nrm)).plus(gray(shine*lit.gloss(nrm, 60))), coverage(d, aa))
 		}
-		// A chrome cylinder along a segment: shaded across it.
+		// 沿线段绘制镀铬圆柱，按横截面着色。
 		tube := func(ax, ay, bx, by, r float64) {
 			d := sdSegment(x, y, ax, ay, bx, by, r)
 			if d > aa {
@@ -537,10 +491,8 @@ func renderArm() *image.RGBA {
 			t.over(gray(lit.chrome(vec{nx, ny, math.Sqrt(max(0, 1-across*across))})), coverage(d, aa))
 		}
 
-		// The finger lift, out from the headshell's side.
 		solid(inHead(func(hx, hy float64) float64 { return sdSegment(hx, hy, 0.06, -0.022, 0.078, -0.044, 0.003) }), gray(0.75), 0.0032, 0.9)
-		// The headshell, brushed aluminium, and the cartridge's nose
-		// out of its end.
+		// 拉丝铝唱头壳及前端唱头。
 		head := inHead(func(hx, hy float64) float64 { return sdBox(hx, hy, -0.012, -0.025, stylusAt-0.006, 0.025, 0.01) })
 		if d := head(x, y); d < aa {
 			gx, gy := grad(head, x, y, aa)
@@ -561,15 +513,14 @@ func renderArm() *image.RGBA {
 			}
 		}
 
-		// The tube, and the collar where the headshell plugs into it.
 		tube(0, 0, armTube-0.01, 0, 0.0095)
 		tube(armTube-0.024, 0, armTube+0.004, 0, 0.0135)
-		// The counterweight's shaft and the weight on it, knurled.
+		// 配重轴和带滚花的配重。
 		tube(-0.08, 0, 0, 0, 0.006)
 		cw := func(x, y float64) float64 { return sdBox(x, y, -0.162, -0.037, -0.072, 0.037, 0.008) }
 		if d := cw(x, y); d < aa {
 			across := clampF((y+0.037)/0.074)*2 - 1
-			// Knurled in a band around its middle, smooth either side.
+			// 中间环带滚花，两侧光滑。
 			knurl := 0.0
 			if x > -0.135 && x < -0.1 {
 				knurl = 0.12 * math.Sin(x*2*math.Pi*260)
@@ -577,7 +528,6 @@ func renderArm() *image.RGBA {
 			nrm := vec{knurl, across * 0.9, math.Sqrt(max(0.05, 1-across*across))}.norm()
 			t.over(gray(0.35*lit.chrome(nrm)+0.04), coverage(d, aa))
 		}
-		// The gimbal: a dark ring and a chrome dome.
 		solid(func(x, y float64) float64 { return sdCircle(x, y, 0, 0, 0.041) }, gray(0.1), 0.008, 0.4)
 		if r := math.Hypot(x, y); r < 0.029 {
 			nx, ny := x/0.029, y/0.029
@@ -586,28 +536,26 @@ func renderArm() *image.RGBA {
 	})
 }
 
-// The cassette, in units of its width.
+// 磁带以总宽为单位。
 const (
 	tapeHeight  = 0.64
 	tapePixels  = 1024
 	tapeReelY   = 0.315
 	tapeReelL   = 0.2875
 	tapeReelR   = 0.7125
-	tapeHub     = 0.055 // the hub's radius, where the tape starts
-	tapeFull    = 0.19  // a full reel's
+	tapeHub     = 0.055 // 轮毂半径，磁带起始处
+	tapeFull    = 0.19  // 满卷半径
 	tapeCorner  = 0.035
 	tapeLabelY0 = 0.045
 	tapeLabelY1 = 0.445
 )
 
-// tapeWindow is the window over the reels: a rectangle with round ends.
+// tapeWindow 是卷轴上方的两端圆弧窗口。
 func tapeWindow(x, y float64) float64 {
 	return sdBox(x, y, 0.2, 0.24, 0.8, 0.39, 0.075)
 }
 
-// renderCassette is the cassette's shell over its reels: black plastic,
-// its paper label, the window clear, and the openings along its foot
-// where the tape shows.
+// renderCassette 绘制黑塑料壳、纸标签、透明窗口及底部露带开口。
 func renderCassette() *image.RGBA {
 	const n = tapePixels
 	aa := 1.0 / n
@@ -615,7 +563,7 @@ func renderCassette() *image.RGBA {
 	shell := func(x, y float64) float64 { return sdBox(x, y, 0, 0, 1, tapeHeight, tapeCorner) }
 	label := func(x, y float64) float64 { return sdBox(x, y, 0.06, tapeLabelY0, 0.94, tapeLabelY1, 0.018) }
 	foot := func(x, y float64) float64 {
-		// A trapezoid, its top corners rounded.
+		// 上角圆滑的梯形。
 		if y < 0.52 {
 			return math.Max(sdBox(x, y, 0.2, 0.52, 0.8, tapeHeight+0.05, 0.02), 0.52-y)
 		}
@@ -628,8 +576,7 @@ func renderCassette() *image.RGBA {
 		if d > aa {
 			return
 		}
-		// Black plastic, faintly textured, its edges rounded and a seam
-		// just inside them.
+		// 略带纹理的黑塑料，圆角内侧有接缝。
 		grain := (noise(x*300, y*300)-0.5)*0.025 + (hash(int(x*n), int(y*n))-0.5)*0.02
 		gx, gy := grad(shell, x, y, aa)
 		nrm := bevel(d, gx, gy, 0.012)
@@ -639,7 +586,7 @@ func renderCassette() *image.RGBA {
 			t.shade(0.6, 1-s/0.002)
 		}
 
-		// The foot, raised, its openings dark, the tape across them.
+		// 底部凸起，深色开口中露出磁带。
 		if f := foot(x, y); f < aa {
 			gx, gy := grad(foot, x, y, aa)
 			nrm := bevel(f, gx, gy, 0.01)
@@ -659,8 +606,7 @@ func renderCassette() *image.RGBA {
 				gx, gy := grad(hole, x, y, aa)
 				inner := bevel(h, -gx, -gy, 0.005)
 				t.over(gray(0.02*lit.diffuse(inner)+0.01), coverage(h, aa))
-				// The tape, brown, along the bottom, and the felt pad
-				// pressing it in the middle.
+				// 底部棕色磁带与中央压带毡垫。
 				if y > 0.612 && y < 0.626 {
 					t.over(rgb{0.2, 0.12, 0.07}.scale(0.8+0.4*smooth(0.612, 0.62, y)), coverage(h, aa))
 				}
@@ -670,8 +616,7 @@ func renderCassette() *image.RGBA {
 			}
 		}
 
-		// The label: cream paper, its fibers, a ruled frame, and lines
-		// to write on.
+		// 奶油色纸标签，带纤维、边框和书写线。
 		if l := label(x, y); l < aa {
 			paper := rgb{0.93, 0.9, 0.82}
 			fiber := (noise(x*180, y*900)-0.5)*0.03 + (hash(int(x*n), int(y*n))-0.5)*0.025
@@ -689,10 +634,10 @@ func renderCassette() *image.RGBA {
 			t.over(c, coverage(l, aa))
 		}
 
-		// The window: clear plastic, set in, a little light on it.
+		// 内嵌透明塑料窗口带少量反光。
 		if wd := tapeWindow(x, y); wd < aa {
 			gx, gy := grad(tapeWindow, x, y, aa)
-			// Its frame, a step down into the shell.
+			// 窗口边框向壳体内凹一级。
 			if wd > -0.008 {
 				nrm := bevel(wd, -gx, -gy, 0.008)
 				frame := gray(0.06*lit.diffuse(nrm) + 0.2*lit.gloss(nrm, 40))
@@ -701,7 +646,7 @@ func renderCassette() *image.RGBA {
 			} else {
 				t.r, t.g, t.b, t.a = 0, 0, 0, 0
 			}
-			// The glass: a streak of light across it, and its rim.
+			// 玻璃上的条形反光和边沿。
 			streak := math.Exp(-sq((x-0.9*y-0.12)/0.04))*0.12 + math.Exp(-sq((x-0.9*y-0.2)/0.012))*0.1
 			glass := 0.05 + streak
 			if wd < -0.006 {
@@ -709,13 +654,12 @@ func renderCassette() *image.RGBA {
 			}
 		}
 
-		// The screws: domed, a cross in each.
+		// 十字槽圆头螺丝。
 		for _, s := range [][2]float64{{0.04, 0.04}, {0.96, 0.04}, {0.04, 0.6}, {0.96, 0.6}, {0.5, 0.535}} {
 			sr := math.Hypot(x-s[0], y-s[1])
 			if sr > 0.022 {
 				continue
 			}
-			// Its countersink, shadowed.
 			t.shade(0.55, coverage(sr-0.018, aa))
 			if sr < 0.0125+aa {
 				nx, ny := (x-s[0])/0.0125, (y-s[1])/0.0125
@@ -730,9 +674,7 @@ func renderCassette() *image.RGBA {
 	})
 }
 
-// renderHub is a reel's hub, tapeHub across, in its middle: white
-// plastic, toothed inside to drive it, shaded alike all around, as it
-// turns.
+// renderHub 绘制卷轴白色塑料轮毂和内侧六个驱动齿，周向均匀着色以便旋转复用。
 func renderHub() *image.RGBA {
 	const n = tapePixels
 	aa := 1.0 / n
@@ -746,19 +688,17 @@ func renderHub() *image.RGBA {
 			return
 		}
 		plastic := rgb{0.9, 0.88, 0.83}
-		// Lighter on its rim, darker into the hole.
+		// 外沿亮，孔内暗。
 		v := 0.82 + 0.15*smooth(0.034, tapeHub, r) - 0.12*smooth(tapeHub-0.006, tapeHub, r)
 		t.over(plastic.scale(v), coverage(r-tapeHub, aa))
-		// A groove around it.
 		if g := math.Abs(r - 0.047); g < 0.0012 {
 			t.shade(0.75, 1-g/0.0012)
 		}
-		// The hole, and the six teeth into it.
 		hole := r - 0.033
 		for k := range 6 {
 			ta := float64(k)*math.Pi/3 - a
 			ta = math.Atan2(math.Sin(ta), math.Cos(ta))
-			// Across the tooth, in units.
+			// 以逻辑单位计算齿宽。
 			across := math.Abs(ta) * r
 			if across < 0.004 && r > 0.022 {
 				hole = max(hole, 0.004-across)
@@ -770,7 +710,7 @@ func renderHub() *image.RGBA {
 	})
 }
 
-// retroArt is what the players are made of, rendered once.
+// retroArt 保存仅渲染一次的播放器部件。
 type retroArt struct {
 	deck, arm, armShadow, cassette, hub *ui.Bitmap
 }

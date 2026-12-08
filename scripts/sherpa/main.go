@@ -1,16 +1,10 @@
-// Command sherpa packs sherpa-onnx's libraries, which write podcasts'
-// captions on the device, for the app to download with the model: each
-// platform's, signed for macOS with the app's Developer ID so that its
-// hardened runtime loads them, and Silero's voice activity detector, which
-// every platform shares. It writes them, gzipped, into a directory to
-// upload as the assets of the release internal/speech downloads them from,
-// and internal/speech/natives.go, which names them with their digests:
+// Command sherpa 打包各平台的语音库与 Silero 语音活动检测模型，生成下载清单及摘要。
+// macOS 库使用应用的 Developer ID 签名，以满足强化运行时要求。
 //
 //	go run ./scripts/sherpa -sign "Developer ID Application: …" -out build/sherpa
 //	gh release create sherpa-onnx-2.0.1 --prerelease --latest=false build/sherpa/*
 //
-// The upstream archives are checked against their digests, and kept in the
-// user's cache between runs.
+// 上游压缩包校验摘要后保存在用户缓存中。
 package main
 
 import (
@@ -33,17 +27,15 @@ import (
 	"strings"
 )
 
-// version is the sherpa-onnx the app is written for: internal/speech
-// mirrors the structs of its C API.
+// version 须与 internal/speech 中的 C API 结构体布局一致。
 const version = "2.0.1"
 
-// release is the tag of the app's release the files are uploaded to.
+// release 是语音资源发布所用的标签。
 const release = "sherpa-onnx-" + version
 
-const repo = "egoist/mygo-music"
+const repo = "YisuCoder/Lite-Music"
 
-// An archive of sherpa-onnx's release, and the libraries the app takes
-// from it, the C API's first.
+// 各平台压缩包及所需库，C API 库排在首位。
 type archive struct {
 	name, sha256 string
 	files        []string
@@ -58,15 +50,14 @@ var archives = map[string]archive{
 		[]string{"libsherpa-onnx-c-api.so", "libonnxruntime.so"}},
 	"linux-arm64": {"linux-aarch64-shared-cpu-lib", "15bd737eae467da32ec97e3740a329a535fd21e33caca4f327b0081451d11533",
 		[]string{"libsherpa-onnx-c-api.so", "libonnxruntime.so"}},
-	// Linked statically to the C runtime (MT): no Visual C++
-	// Redistributable to install.
+	// 静态链接 C 运行时，无需安装 Visual C++ 运行库。
 	"windows-amd64": {"win-x64-shared-MT-Release-no-tts-lib", "21da6a8b92d63ca02ad41dbfc120012343aaaec2e5e02b14819c6b4f38004509",
 		[]string{"sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll"}},
 	"windows-arm64": {"win-arm64-shared-MT-Release-no-tts-lib", "b3099bec60e6c3958275e90d0803d837cfe3ad6ed08528f29505d713b3a3e1bb",
 		[]string{"sherpa-onnx-c-api.dll", "onnxruntime.dll", "onnxruntime_providers_shared.dll"}},
 }
 
-// The voice activity detector, Silero's, as sherpa-onnx publishes it.
+// sherpa-onnx 发布的 Silero 语音活动检测模型。
 const (
 	vadURL    = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx"
 	vadSHA256 = "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"
@@ -86,7 +77,7 @@ func main() {
 	}
 }
 
-// A packed file: its asset, and the file it unpacks to.
+// 压缩资源及其解压后的文件名。
 type packed struct {
 	name, asset      string
 	size, gzSize     int64
@@ -156,7 +147,7 @@ func run(identity, out string) error {
 	return writeManifest(filepath.Join("internal", "speech", "natives.go"), platforms, libs, vadFile)
 }
 
-// pack gzips b into out as asset.
+// pack 将内容压缩为指定资源文件。
 func pack(out, name, asset string, b []byte) (packed, error) {
 	var gz bytes.Buffer
 	w, _ := gzip.NewWriterLevel(&gz, gzip.BestCompression)
@@ -196,14 +187,13 @@ func writeManifest(file string, platforms []string, libs map[string][]packed, va
 	return os.WriteFile(file, src, 0o644)
 }
 
-// fetch returns the path of url's file in the user's cache, downloading it
-// there first, unless it is there already: what has sha256 as its digest.
+// fetch 复用或下载缓存文件，并校验 SHA256 摘要。
 func fetch(url, sum string) (string, error) {
 	cache, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
 	}
-	file := filepath.Join(cache, "mygo-music", "sherpa-onnx", sum, path.Base(url))
+	file := filepath.Join(cache, "lite-music", "sherpa-onnx", sum, path.Base(url))
 	if digest(file) == sum {
 		return file, nil
 	}
@@ -251,8 +241,7 @@ func digest(file string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// extract writes the files of the archive named, wherever in it they are,
-// into dir.
+// extract 从压缩包任意目录中提取所需文件到 dir。
 func extract(archive, dir string, names []string) error {
 	f, err := os.Open(archive)
 	if err != nil {

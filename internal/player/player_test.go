@@ -14,13 +14,13 @@ import (
 
 func TestPlayEmptyQueue(t *testing.T) {
 	p := &Player{at: -1}
-	p.PlayQueue(nil, 0) // an empty playlist's play button
+	p.PlayQueue(nil, 0) // 空歌单的播放按钮
 	if p.Current() != nil {
 		t.Error("playing from an empty queue")
 	}
 }
 
-// silence is a long song of nothing.
+// silence 是一首长无声歌曲。
 type silence struct{}
 
 func (silence) SampleRate() int               { return 48000 }
@@ -29,8 +29,7 @@ func (silence) Len() int64                    { return 48000 * 600 }
 func (silence) SetPosition(int64) error       { return nil }
 func (silence) Read(b []float32) (int, error) { clear(b); return len(b), nil }
 
-// posted collects what the player posts to the main thread, for the test
-// to run there.
+// posted 收集播放器投递到主线程的任务，供测试在主线程执行。
 func posted() (chan func(), *Player) {
 	ch := make(chan func(), 16)
 	p := New(func(fn func()) { ch <- fn })
@@ -53,7 +52,7 @@ func next(t *testing.T, ch chan func()) {
 	}
 }
 
-// Pausing fades out before the music stops; playing again fades it in.
+// 暂停先淡出再停止音乐；再次播放时淡入。
 func TestPauseFades(t *testing.T) {
 	ch, p := posted()
 	defer p.out.Close()
@@ -81,8 +80,8 @@ func TestPauseFades(t *testing.T) {
 	}
 }
 
-// A seek playing pauses, which fades out over a few milliseconds, and
-// plays again once there, its position the one asked for meanwhile.
+// 播放中跳转会暂停（几毫秒内淡出），到达后继续播放；
+// 此期间位置显示为目标位置。
 func TestSeekWithoutClick(t *testing.T) {
 	ch, p := posted()
 	defer p.out.Close()
@@ -99,8 +98,7 @@ func TestSeekWithoutClick(t *testing.T) {
 	}
 }
 
-// Seeks one after the other, as the progress bar asks when let go, play
-// on from the last.
+// 连续多次跳转（如松开进度条时）会从最后一次继续播放。
 func TestSeekTwicePlaysOn(t *testing.T) {
 	ch, p := posted()
 	defer p.out.Close()
@@ -119,8 +117,7 @@ func TestSeekTwicePlaysOn(t *testing.T) {
 	}
 }
 
-// A radio asks for more as its queue nears its end, and adds what is not
-// in it already.
+// 电台在队列接近末尾时请求更多内容，并只追加尚未在队列中的曲目。
 func TestRadioRefills(t *testing.T) {
 	p := &Player{at: -1}
 	p.Cue([]music.Track{{ID: "1"}, {ID: "2"}})
@@ -135,7 +132,7 @@ func TestRadioRefills(t *testing.T) {
 	if p.Radio() != "station" {
 		t.Errorf("radio %q", p.Radio())
 	}
-	// Playing something else ends the radio.
+	// 播放其他内容会结束电台。
 	p.endRadio()
 	if p.Radio() != "" || p.feed != nil {
 		t.Error("radio still on")
@@ -150,7 +147,7 @@ func TestNormGain(t *testing.T) {
 		{nil, 1},
 		{&music.Stream{}, 1},
 		{&music.Stream{Gain: -6.6, Peak: 1}, math.Pow(10, -2.6/20)},
-		// Quiet, it is lifted, but not past its peak.
+		// 音量较低时会提升，但不超过峰值。
 		{&music.Stream{Gain: 3, Peak: 0.8}, 1.25},
 		{&music.Stream{Gain: -4, Peak: 0}, 1},
 	} {
@@ -160,8 +157,7 @@ func TestNormGain(t *testing.T) {
 	}
 }
 
-// The cache gives back what it kept, at the quality asked for or a better
-// one, and drops what was played longest ago once over its limit.
+// 缓存以请求的音质或更高音质返回已保存歌曲，超过上限时删除最久未播放的。
 func TestCache(t *testing.T) {
 	dir := t.TempDir()
 	c := NewCache(dir, 400)
@@ -206,8 +202,8 @@ func TestCache(t *testing.T) {
 	}
 }
 
-// Leaving a radio keeps the song playing and those before it, drops those
-// it queued after, and asks it for no more.
+// 退出电台时保留当前歌曲及其之前的歌曲，移除电台在其后排入的歌曲，
+// 并不再向其请求更多。
 func TestEndRadio(t *testing.T) {
 	p := &Player{at: -1}
 	p.Cue([]music.Track{{ID: "1"}, {ID: "2"}, {ID: "3"}, {ID: "4"}})
@@ -227,8 +223,7 @@ func TestEndRadio(t *testing.T) {
 	}
 }
 
-// picky plays the songs in ok, from one on disk, and says the rest aren't
-// available.
+// picky 从磁盘播放 ok 中的歌曲，其余曲目报告不可用。
 type picky struct {
 	nothing
 	ok map[string]bool
@@ -242,7 +237,7 @@ func (s picky) Stream(id, _ string) (*music.Stream, error) {
 	return &music.Stream{URL: "file://" + filepath.ToSlash(path), Type: "mp3"}, err
 }
 
-// pickyQueue is a, b and c, of which b can't play.
+// pickyQueue 包含 a、b、c，其中 b 无法播放。
 func pickyQueue() (*Player, chan func(), []music.Track) {
 	ch := make(chan func(), 64)
 	p := New(func(fn func()) { ch <- fn })
@@ -252,7 +247,7 @@ func pickyQueue() (*Player, chan func(), []music.Track) {
 	return p, ch, []music.Track{{ID: "a", Source: "s"}, {ID: "b", Source: "s"}, {ID: "c", Source: "s"}}
 }
 
-// settle runs what the player posts until it loaded what it went on to.
+// settle 运行播放器投递的任务，直到其加载完成。
 func settle(t *testing.T, ch chan func(), p *Player) {
 	t.Helper()
 	deadline := time.After(2 * time.Second)
@@ -266,8 +261,8 @@ func settle(t *testing.T, ch chan func(), p *Player) {
 	}
 }
 
-// A song the listener picks that can't play stays, saying why. Clicking one
-// the source refused for a moment used to play the one after it instead.
+// 听众点选且无法播放的歌曲会停留并说明原因。
+// 此前音源暂时拒绝时，点击会改为播放下一首。
 func TestPickedTrackStays(t *testing.T) {
 	p, ch, q := pickyQueue()
 	defer p.stop()
@@ -285,9 +280,8 @@ func TestPickedTrackStays(t *testing.T) {
 	}
 }
 
-// Previous passes a song that can't play going back, as Next does going
-// forward. It used to skip forward, back onto the song playing, so Previous
-// seemed to do nothing.
+// 上一首会像下一首一样跳过无法播放的歌曲。
+// 此前会向前跳过并回到正在播放的歌曲，使“上一首”看起来无效。
 func TestPrevSkipsBack(t *testing.T) {
 	p, ch, q := pickyQueue()
 	defer p.stop()
@@ -305,8 +299,8 @@ func TestPrevSkipsBack(t *testing.T) {
 	}
 }
 
-// Shuffling a whole list may start on any song, not always its first; a
-// song picked to start stays first.
+// 随机播放整个列表时可能从任意歌曲开始，而非总是第一首；
+// 指定起始歌曲时该曲保持在首位。
 func TestShuffleOrderHead(t *testing.T) {
 	p := &Player{order: make([]int, 10)}
 	heads := map[int]bool{}

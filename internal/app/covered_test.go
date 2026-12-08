@@ -10,8 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The page under Now Playing is not built while Now Playing covers it, and
-// shows again where it was scrolled once Now Playing closes.
+// 正在播放页覆盖底层时不构建底层页面，关闭后恢复原滚动位置。
 func TestCoveredPageKeepsItsPlace(t *testing.T) {
 	a := newTestApp()
 	tracks := make([]music.Track, 200)
@@ -19,7 +18,7 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		tracks[i] = music.Track{ID: fmt.Sprint(i + 1), Name: fmt.Sprintf("曲目%d", i+1)}
 	}
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: tracks}
-	// Home, which scrolls otherwise than a list does.
+	// 首页的滚动方式与列表不同。
 	for i := range 40 {
 		a.mine = append(a.mine, music.Playlist{ID: fmt.Sprint(100 + i), Name: fmt.Sprintf("歌单%d", i+1), Mine: true})
 	}
@@ -56,7 +55,7 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 	}
 }
 
-// shown returns the texts the window shows, each where it is.
+// shown 返回窗口内文本及位置。
 func shown(tt *ui.Tester) string {
 	var s string
 	for _, text := range tt.Texts() {
@@ -67,7 +66,7 @@ func shown(tt *ui.Tester) string {
 	return s
 }
 
-// firstShown returns what a's page shows unscrolled.
+// firstShown 返回页面未滚动时显示的文本。
 func firstShown(a *app) string {
 	b := *a
 	b.trackList, b.pageScroll = ui.ListState{}, ui.ScrollState{}

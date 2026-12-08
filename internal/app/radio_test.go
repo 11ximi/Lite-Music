@@ -10,7 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// sourced is tracks of the source called fake, as the player goes by.
+// sourced 将歌曲标为播放器使用的 fake 音源。
 func sourced(tracks ...music.Track) []music.Track {
 	for i := range tracks {
 		tracks[i].Source = "fake"
@@ -18,8 +18,7 @@ func sourced(tracks ...music.Track) []music.Track {
 	return tracks
 }
 
-// radioApp shows the stations of its source, one of them called Night Drive,
-// signed in and with what the app posts in hand.
+// radioApp 创建已登录电台页，含 Night Drive 电台并收集主线程任务。
 func radioApp() (*app, chan func()) {
 	a := newTestApp()
 	ch := posts(a)
@@ -30,8 +29,7 @@ func radioApp() (*app, chan func()) {
 	return a, ch
 }
 
-// Starting a station plays what its source gives, and it goes on asking for
-// more as the songs near their end, without the songs it has twice.
+// 开启电台播放音源歌曲，接近队尾时继续取歌并去重。
 func TestStationPlaysAndGoesOn(t *testing.T) {
 	asked := make(chan string, 4)
 	a, ch := radioApp()
@@ -63,7 +61,7 @@ func TestStationPlaysAndGoesOn(t *testing.T) {
 	}
 }
 
-// Playing the station playing goes on with it, not starting it again.
+// 再次播放当前电台会继续，不从头开始。
 func TestStationPlayingGoesOn(t *testing.T) {
 	a, _ := radioApp()
 	fake(a).stationNext = func(string) ([]music.Track, error) { t.Error("started it again"); return nil, nil }
@@ -75,8 +73,7 @@ func TestStationPlayingGoesOn(t *testing.T) {
 	}
 }
 
-// A station that only gives what can't be played is asked again a few times,
-// then says it can't play, and one that fails says so too.
+// 仅返回不可播歌曲时有限次重试后提示无法播放，请求失败也应提示。
 func TestStationWithNothingToPlay(t *testing.T) {
 	asked := 0
 	a, ch := radioApp()
@@ -98,7 +95,7 @@ func TestStationWithNothingToPlay(t *testing.T) {
 	}
 }
 
-// A station asked for while signed out asks the listener to sign in, not it.
+// 未登录时开启电台提示登录，不请求电台歌曲。
 func TestStationSignedOut(t *testing.T) {
 	a, _ := radioApp()
 	a.account = nil
@@ -109,8 +106,7 @@ func TestStationSignedOut(t *testing.T) {
 	}
 }
 
-// Now Playing's chip leaves the radio: the song plays on, and those the radio
-// queued after it go.
+// 点击正在播放页的电台标签退出电台，当前曲继续，后续电台歌曲移除。
 func TestLeaveRadio(t *testing.T) {
 	a, _ := radioApp()
 	a.pl.Cue(sourced(song("1", "晚风"), song("2", "推荐的歌"), song("3", "下一首")))
@@ -133,8 +129,7 @@ func TestLeaveRadio(t *testing.T) {
 	}
 }
 
-// A radio's name gives back the source, the station and what it's called, and
-// something else names none.
+// 解析电台名得到音源、标识和名称，其他格式不识别为电台。
 func TestRadioName(t *testing.T) {
 	src, id, label := radioParts(radioName("fake", &music.Station{ID: "st", Name: "Night Drive"}))
 	if src != "fake" || id != "st" || label != "Night Drive" {
@@ -145,8 +140,7 @@ func TestRadioName(t *testing.T) {
 	}
 }
 
-// A few stations are a switch: the one chosen is what Start Listening plays, and
-// with one playing, choosing another changes to it at once.
+// 多个电台通过选择项决定开始收听的目标，播放中改选则立即切换。
 func TestStationSwitch(t *testing.T) {
 	asked := make(chan string, 4)
 	a, ch := radioApp()

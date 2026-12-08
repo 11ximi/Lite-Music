@@ -13,7 +13,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// longHome gives the app enough playlists for its Home to scroll.
+// longHome 为首页提供足够多的歌单以支持滚动。
 func longHome(a *app) {
 	for i := range 40 {
 		a.mine = append(a.mine, music.Playlist{ID: fmt.Sprint(i + 1), Name: "歌单", Mine: true})
@@ -21,8 +21,7 @@ func longHome(a *app) {
 	a.mineCollapsed = true
 }
 
-// The edges over a page show while content is under them: at the foot of a
-// long page at first, and at its top once it has scrolled to its end.
+// 内容延伸到视口外时显示边缘遮罩：初始显示底部，滚到底后显示顶部。
 func TestScrollEdgesFollowContent(t *testing.T) {
 	a := newTestApp()
 	longHome(a)
@@ -46,7 +45,7 @@ func TestScrollEdgesFollowContent(t *testing.T) {
 	}
 }
 
-// A page that fits the window shows neither edge.
+// 内容完全放得下时不显示边缘遮罩。
 func TestShortPageHasNoEdges(t *testing.T) {
 	a := newTestApp()
 	a.mine = []music.Playlist{{ID: "1", Name: "歌单", Mine: true}}
@@ -57,10 +56,7 @@ func TestShortPageHasNoEdges(t *testing.T) {
 	}
 }
 
-// Opening or closing the account menu leaves the player's edge as it was:
-// the content's box had no key, so the menu coming or going made it anew,
-// and the edge faded in again from nothing, showing the page bare under
-// the player until something asked for another frame.
+// 账号菜单开关不应重置播放器边缘；此前无键内容容器被重建，遮罩重新渐入并短暂露出底层页面。
 func TestAccountMenuKeepsPlayerEdge(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "小明"}
@@ -69,7 +65,7 @@ func TestAccountMenuKeepsPlayerEdge(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	// The player's foot, right of where the menu's shadow reaches.
+	// 取播放器底部、菜单阴影右侧的像素。
 	bar := func() *image.RGBA {
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / 1000

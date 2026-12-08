@@ -14,12 +14,8 @@ import (
 
 const sec = time.Second
 
-// Transcribing starts where the listener is, or past what is written down
-// there already, and stops where what was written down before begins.
-// With all from there on written down, it goes back for what is not:
-// an episode played to its end, then given the model, wrote down nothing
-// and said it had no speech.
-// testEpisode is what captionsTestApp's episode is known by.
+// 转写从当前位置或已有记录之后开始，遇到已转写段落即停止，再回补遗漏部分。
+// 此前播完节目后才安装模型会误报没有语音。testEpisode 是测试节目的标识。
 const testEpisode = "fake\x007"
 
 func TestCaptionStart(t *testing.T) {
@@ -51,7 +47,7 @@ func TestCaptionStart(t *testing.T) {
 	}
 }
 
-// Stretches written down merge where they meet, in order.
+// 相接的转写区间按顺序合并。
 func TestAddSpan(t *testing.T) {
 	spans := addSpan(nil, span{100 * sec, 200 * sec})
 	spans = addSpan(spans, span{0, 50 * sec})
@@ -64,8 +60,7 @@ func TestAddSpan(t *testing.T) {
 	}
 }
 
-// A transcription started again where one was stopped writes down again
-// what that one did last: the transcript keeps it once.
+// 重新转写中止位置时，末尾重叠内容只保留一次。
 func TestAddSegmentOnce(t *testing.T) {
 	segs := addSegment(nil, speech.Segment{Start: 10 * sec, End: 20 * sec, Text: "一"})
 	segs = addSegment(segs, speech.Segment{Start: 30 * sec, End: 40 * sec, Text: "三"})
@@ -80,8 +75,7 @@ func TestAddSegmentOnce(t *testing.T) {
 	}
 }
 
-// captionsTestApp plays an episode in Now Playing, with captions turned on
-// and the model installed or not.
+// captionsTestApp 创建启用字幕的节目播放页，可选择是否安装模型。
 func captionsTestApp(t *testing.T, installed bool) *app {
 	oldAvail, oldInstalled := captionsAvailable, modelInstalled
 	t.Cleanup(func() { captionsAvailable, modelInstalled = oldAvail, oldInstalled })
@@ -95,8 +89,7 @@ func captionsTestApp(t *testing.T, installed bool) *app {
 	return a
 }
 
-// Without the model, the episode's captions offer to download it, and
-// Download Model starts the download.
+// 未安装模型时，字幕提供下载入口，点击后开始下载。
 func TestDownloadModelFromCaptions(t *testing.T) {
 	a := captionsTestApp(t, false)
 	started := make(chan struct{}, 1)
@@ -134,8 +127,7 @@ func TestDownloadModelFromCaptions(t *testing.T) {
 	}
 }
 
-// With the model, the episode opens on its captions, and a click on a
-// line seeks to it, as a line of lyrics does.
+// 安装模型后默认显示字幕，点击字幕行跳转到对应时间。
 func TestCaptionClickSeeks(t *testing.T) {
 	a := captionsTestApp(t, true)
 	segs := []speech.Segment{
@@ -159,11 +151,7 @@ func TestCaptionClickSeeks(t *testing.T) {
 	}
 }
 
-// Until an episode's transcription starts, its captions say they are on
-// their way. Its transcript loaded before its audio opened, they said
-// there was no speech, until the transcription started; and before the
-// player told the app the episode changed, they showed the last one's, or
-// after a song, that they had failed.
+// 转写开始前显示等待状态；此前音频尚未打开时误报无语音，切换节目时还会残留旧字幕或失败状态。
 func TestCaptionsOnTheirWay(t *testing.T) {
 	a := captionsTestApp(t, true)
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -183,7 +171,7 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 			t.Errorf("%s: %q", c.name, tt.Texts())
 		}
 	}
-	// Written down whole, with nothing said, there is no speech.
+	// 完整转写没有任何内容时显示无语音。
 	a.captions = captionState{program: testEpisode, tr: &transcript{Spans: []span{{0, 600 * sec}}}, model: modelState{checked: true, installed: true}}
 	tt.Frame()
 	if !tt.HasText("No speech found in this episode") {

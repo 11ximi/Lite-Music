@@ -1,16 +1,10 @@
-// Command icon draws the app icons: the layers of AppIcon.icon, the Icon
-// Composer document that macOS 26 and later render in Liquid Glass, and
-// resources/icon.png, the same icon as macOS draws it, on the grid of older
-// macOS icons, for older macOS and Windows; and from AppIcon-dev.icon, cream
-// where the app's is red, resources/icon-dev.png, the icon of mygo dev
-// builds.
+// Command icon 生成正式版与开发版图标：Icon Composer 图层，以及旧版 macOS 和 Windows 使用的 PNG。
 //
-// Run it from the repository root on a Mac with Xcode 26 or later:
+// 在安装 Xcode 26 或更高版本的 Mac 上，从仓库根目录执行：
 //
 //	go run ./icon
 //
-// The icon.json of each document, its background, glass and dark-mode
-// colors, is edited by hand or in Icon Composer.
+// 背景、玻璃与深色模式配色在 icon.json 或 Icon Composer 中编辑。
 package main
 
 import (
@@ -29,21 +23,18 @@ import (
 
 const ictool = "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
 
-// icons are the documents drawn, with the PNG rendered from each and the
-// colors of its tonearm: the gradient and the cap on its pivot.
+// 图标文档、PNG 输出及唱臂渐变和轴帽配色。
 var icons = []struct {
 	document, output   string
 	top, bottom, pivot string
 }{
-	// Red, with a white tonearm.
+	// 红色唱片，白色唱臂。
 	{"icon/AppIcon.icon", "resources/icon.png", "#FFFFFF", "#E6E3E5", "#D9D5D8"},
-	// Cream, with a red one to match the label.
+	// 奶油色唱片，红色唱臂。
 	{"icon/AppIcon-dev.icon", "resources/icon-dev.png", "#FF5B5B", "#E3122C", "#FFE1DE"},
 }
 
-// A record on Icon Composer's 1024-point full-bleed canvas, seen close up:
-// larger than the canvas, it runs off the left and bottom edges. And the
-// tonearm over it, from its pivot to the headshell resting on the grooves.
+// 在 1024 点画布上绘制超出左下边缘的唱片，以及落在唱槽上的唱臂。
 var (
 	rec   = struct{ cx, cy, r float64 }{330, 712, 560}
 	pivot = image.Pt(820, 214)
@@ -104,7 +95,7 @@ func recordSVG() string {
 <circle cx="%[1]s" cy="%[2]s" r="%[3]s" fill="url(#d)"/>
 <circle cx="%[1]s" cy="%[2]s" r="%[4]s" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
 `, n(rec.cx), n(rec.cy), n(rec.r), n(rec.r-8))
-	// Grooves, unevenly bright like the bands of tracks.
+	// 唱槽明暗交替，模拟音轨纹理。
 	for i, r := 0, rec.r*0.42; r < rec.r-12; i, r = i+1, r+7 {
 		fmt.Fprintf(&b, `<circle cx="%s" cy="%s" r="%s" fill="none" stroke="#FFFFFF" stroke-opacity="%s" stroke-width="1.4"/>`+"\n",
 			n(rec.cx), n(rec.cy), n(r), n([]float64{0.05, 0.08, 0.04, 0.07}[i%4]))
@@ -114,9 +105,7 @@ func recordSVG() string {
 	return svg(strings.TrimSuffix(b.String(), "\n"))
 }
 
-// sheen is a soft band of reflected light across the grooves, centered on
-// the angle mid, in degrees: slices whose opacity falls off smoothly from
-// the band's middle, as SVG has no conic gradient.
+// sheen 以 mid 角度为中心绘制柔和反光；SVG 不支持锥形渐变，改用透明度渐变扇区。
 func sheen(mid, width, peak, r0, r1 float64) string {
 	const slices = 48
 	pt := func(a, r float64) string {
@@ -145,9 +134,7 @@ func labelSVG() string {
 <circle cx="%[1]s" cy="%[2]s" r="%[5]s" fill="#FFF6F2"/>`, n(rec.cx), n(rec.cy), n(rec.r*0.358), n(rec.r*0.247), n(rec.r*0.052)))
 }
 
-// render has ictool draw document as macOS does, and lays it on the
-// 1024-pixel grid of macOS icons at output: an 824-pixel body, centered,
-// over a soft shadow.
+// render 通过 ictool 渲染，在 1024 像素画布中居中放置 824 像素主体及柔和阴影。
 func render(document, output string) error {
 	const canvas, body = 1024, 824
 	dir, err := os.MkdirTemp("", "icon")
@@ -161,8 +148,7 @@ func render(document, output string) error {
 		"--platform", "macOS", "--rendition", "Default", "--width", size, "--height", size, "--scale", "1").CombinedOutput(); err != nil {
 		return fmt.Errorf("ictool (it comes with Xcode 26 or later): %v\n%s", err, out)
 	}
-	// ictool draws in Display P3, and the PNG this writes carries no
-	// profile, which readers take as sRGB: convert, or the reds go dull.
+	// 输出 PNG 不带色彩描述，须从 Display P3 转为 sRGB，避免红色变暗。
 	if out, err := exec.Command("sips", "--matchTo", "/System/Library/ColorSync/Profiles/sRGB Profile.icc", drawn).CombinedOutput(); err != nil {
 		return fmt.Errorf("sips: %v\n%s", err, out)
 	}
@@ -195,8 +181,7 @@ func render(document, output string) error {
 	return out.Close()
 }
 
-// blur approximates a Gaussian blur of the given radius with three box
-// blurs in each direction.
+// blur 在两个方向各做三次盒式模糊，近似高斯模糊。
 func blur(m *image.Alpha, radius int) {
 	w, h := m.Rect.Dx(), m.Rect.Dy()
 	buf := make([]uint8, len(m.Pix))

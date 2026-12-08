@@ -16,8 +16,7 @@ import (
 	"time"
 )
 
-// An animated WebP cover, as some playlists have, shows its first frame,
-// in the bitmap too, which decodes its data again once it drops its pixels.
+// 动态 WebP 封面只显示首帧，位图释放像素后重新解码也保持一致。
 func TestAnimatedWebPCover(t *testing.T) {
 	b, err := os.ReadFile("testdata/animated.webp")
 	if err != nil {
@@ -35,9 +34,7 @@ func TestAnimatedWebPCover(t *testing.T) {
 	}
 }
 
-// A cover much bigger than it shows makes its bitmap of the smaller copy
-// alone. It made one of the whole cover first, then dropped it: a 96-pixel
-// thumbnail of a 4000-pixel cover took some 120 MB to load.
+// 大封面只为缩小后的图像创建位图；此前 4000 像素封面的 96 像素缩略图耗费约 120 MB。
 func TestBigCoverThumbnailSkipsFullBitmap(t *testing.T) {
 	const n = 2000
 	src := image.NewRGBA(image.Rect(0, 0, n, n))
@@ -66,16 +63,13 @@ func TestBigCoverThumbnailSkipsFullBitmap(t *testing.T) {
 	if r := img.Bounds(); r.Dx() != 96 || r.Dy() != 96 {
 		t.Errorf("image is %v, want 96×96", r)
 	}
-	// Decoding the JPEG takes some 1.5 bytes a pixel and scaling it some
-	// 1.5 more; a full RGBA bitmap took 4, and decoding it again 1.5.
+	// JPEG 解码和缩放各约需每像素 1.5 字节；完整 RGBA 位图需 4 字节，重复解码再需 1.5 字节。
 	if got, budget := after.TotalAlloc-before.TotalAlloc, uint64(4*n*n); got > budget {
 		t.Errorf("loading a 96-pixel thumbnail of a %d-pixel cover allocated %d bytes, budget %d", n, got, budget)
 	}
 }
 
-// Once the covers take more than the limit, those asked for least
-// recently go, so that a long session does not keep every cover it
-// showed; one asked for again stays, however long ago it loaded.
+// 封面缓存超限时淘汰最久未使用的项，再次访问会延长保留时间。
 func TestArtCacheDropsLeastRecentCovers(t *testing.T) {
 	now := time.Unix(1e9, 0)
 	c := newArtCache(func(func()) {})
@@ -96,9 +90,7 @@ func TestArtCacheDropsLeastRecentCovers(t *testing.T) {
 	}
 }
 
-// Covers stay under the limit however long since they showed. They went
-// after 5 minutes not asked for: going back to a page after a while on
-// others, or to the window after a while away, loaded them again.
+// 封面仅按容量淘汰；此前五分钟过期会导致返回页面或窗口时重复加载。
 func TestArtCacheKeepsCoversUnderLimit(t *testing.T) {
 	now := time.Unix(1e9, 0)
 	c := newArtCache(func(func()) {})
@@ -114,9 +106,7 @@ func TestArtCacheKeepsCoversUnderLimit(t *testing.T) {
 	}
 }
 
-// A cover dropped while something still holds it comes back as it was.
-// It loaded again: Now Playing's cover went while other pages showed,
-// though Now Playing still held it, and flashed in once it opened again.
+// 缓存淘汰仍被引用的封面后，重新获取应复用原对象；此前正在播放页重新打开会闪烁。
 func TestArtCacheKeepsHeldCovers(t *testing.T) {
 	now := time.Unix(1e9, 0)
 	c := newArtCache(func(func()) {})
@@ -136,10 +126,7 @@ func TestArtCacheKeepsHeldCovers(t *testing.T) {
 	runtime.KeepAlive(held)
 }
 
-// The sizes of a cover asked for at once fetch it once between them, and
-// a backdrop shares the decode of the cover it is of, keeping neither past
-// their loads. Now Playing's cover, its backdrop and the player bar's
-// thumbnail each fetched and decoded the same cover.
+// 并发请求的不同尺寸共享下载，背景共享封面解码，加载后不额外保留原图；此前三处重复下载和解码。
 func TestArtCacheSharesCoverAcrossSizes(t *testing.T) {
 	var data bytes.Buffer
 	if err := jpeg.Encode(&data, image.NewRGBA(image.Rect(0, 0, 800, 800)), nil); err != nil {
@@ -175,10 +162,7 @@ func TestArtCacheSharesCoverAcrossSizes(t *testing.T) {
 	}
 }
 
-// Covers decode while their pixels fit together, and one with more than
-// there are decodes alone rather than waiting for ever: eight covers
-// thousands of pixels across, decoding at once, took hundreds of
-// megabytes before they shrank to a row's.
+// 按像素总量限制并发解码，超限大图单独处理以免永久等待；此前并发解码大图耗费数百 MB。
 func TestCoversDecodeWhileTheirPixelsFit(t *testing.T) {
 	b := newPixelBudget(100)
 	done := make(chan int)
@@ -206,9 +190,7 @@ func TestCoversDecodeWhileTheirPixelsFit(t *testing.T) {
 	}
 }
 
-// A cover whose URL says where its size goes is fetched the size it shows,
-// each size its own: the app fetched a plugin's covers as large as they
-// were made, a few megabytes each, for rows of 40 pixels.
+// 封面按显示尺寸请求，每个尺寸单独缓存，避免为小行下载数兆字节的大图。
 func TestCoverFetchedTheSizeItShows(t *testing.T) {
 	var data bytes.Buffer
 	jpeg.Encode(&data, image.NewRGBA(image.Rect(0, 0, 8, 8)), nil)

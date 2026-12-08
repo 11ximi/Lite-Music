@@ -18,12 +18,9 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/speech"
 )
 
-// An episode's captions are written down on the device, as it plays:
-// from where the listener is, ahead of them, and kept on disk, so that
-// what was written down once is there the next time. A seek past what is
-// written down starts over from there, leaving what was for later.
+// 节目播放时在本机从当前位置向前转写，并将结果存盘复用；跳到未转写位置时从新位置开始，旧空缺稍后回补。
 
-// These find, download and run the model; tests replace them.
+// 模型定位、下载和运行入口可由测试替换。
 var (
 	captionsAvailable = speech.Available
 	modelInstalled    = speech.Installed
@@ -32,38 +29,32 @@ var (
 	newTranscriber    = func(dir string) (transcriber, error) { return speech.NewRecognizer(dir) }
 )
 
-// A transcriber writes down what an episode says (speech.Recognizer).
 type transcriber interface {
 	Transcribe(ctx context.Context, src speech.Source, from, until time.Duration, said func(speech.Segment), heard func(time.Duration)) error
 	Close()
 }
 
-// The model loaded, held while an episode is written down, and the lock
-// that one transcription at a time holds it under: a new one waits for
-// the one it replaces to stop.
+// 转写期间保留模型，并用锁保证同一时刻只有一个转写；新任务等待旧任务停止。
 var recognizer struct {
 	sync.Mutex
 	t transcriber
 }
 
-// captionLead is how far ahead of the listener the transcription may be
-// for a seek to wait for it, rather than start another from there.
+// captionLead 是允许等待现有转写追上的最大领先距离，超过则从跳转位置重启。
 const captionLead = 30 * time.Second
 
-// captionState is what the app has of captions: the model, and the
-// episode playing's transcript.
+// captionState 保存模型状态和当前节目转写结果。
 type captionState struct {
 	model modelState
 
-	program string      // the episode the transcript is of, "" for none
-	tr      *transcript // nil while it loads
+	program string      // 字幕所属节目，无节目时为空
+	tr      *transcript // 加载期间为 nil
 	lines   []lyrics.Line
-	work    *captionWork  // the transcription running, or nil
-	failed  string        // the episode the transcription failed for
-	saved   time.Duration // how far the transcript on disk is written down
+	work    *captionWork  // 正在运行的转写任务，或 nil
+	failed  string        // 转写失败的节目
+	saved   time.Duration // 磁盘上的转写进度
 }
 
-// modelState is the model's: whether it is installed, or downloading.
 type modelState struct {
 	checked, installed bool
 	downloading        bool
@@ -72,19 +63,17 @@ type modelState struct {
 	cancel             context.CancelFunc
 }
 
-// A transcript is what is written down of an episode, and which stretches
-// of it all is written down for.
+// transcript 保存字幕及已完整转写的区间。
 type transcript struct {
 	Model    string           `json:"model"`
 	Segments []speech.Segment `json:"segments"`
 	Spans    []span           `json:"spans"`
 }
 
-// A span is a stretch of an episode, from its first to its second.
+// span 表示节目时间区间。
 type span [2]time.Duration
 
-// captionWork is a transcription running from from up to until, 0 for the
-// episode's end, written down as far as at.
+// captionWork 从 from 转写到 until（0 表示结尾），at 为当前进度。
 type captionWork struct {
 	program     string
 	from, until time.Duration
@@ -92,7 +81,6 @@ type captionWork struct {
 	cancel      context.CancelFunc
 }
 
-// modelDir is where the model and the libraries that run it download to.
 func modelDir() (string, error) {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
@@ -109,8 +97,7 @@ func transcriptPath(program string) (string, error) {
 	return filepath.Join(dir, "transcripts", fmt.Sprintf("%x.json", sha256.Sum256([]byte(program)))), nil
 }
 
-// captionKey names an episode for its transcript: "" for a track that's no
-// episode, or none. IDs mean nothing outside their source.
+// captionKey 用音源和节目 ID 标识字幕，非节目或无曲目时为空；不同音源的 ID 不可混用。
 func captionKey(tr *music.Track) string {
 	if tr == nil || tr.ShowID == "" {
 		return ""
@@ -118,11 +105,10 @@ func captionKey(tr *music.Track) string {
 	return tr.Source + "\x00" + tr.ID
 }
 
-// captionsShown reports whether the app can make captions on this
-// platform. The listener may still have to download the model.
+// captionsShown 检查平台是否支持字幕，使用前仍可能需要下载模型。
 func (a *app) captionsShown() bool { return captionsAvailable() }
 
-// modelReady reports whether the model is installed, looking once.
+// modelReady 只检查一次模型是否已安装。
 func (a *app) modelReady() bool {
 	m := &a.captions.model
 	if !m.checked {
@@ -134,12 +120,10 @@ func (a *app) modelReady() bool {
 	return m.installed
 }
 
-// captionsOn reports whether episodes are written down as they play.
 func (a *app) captionsOn() bool {
 	return a.settings.Captions && a.captionsShown() && a.modelReady()
 }
 
-// startModelDownload downloads the model, its progress shown as it goes.
 func (a *app) startModelDownload() {
 	m := &a.captions.model
 	if m.downloading || m.installed {
@@ -154,8 +138,7 @@ func (a *app) startModelDownload() {
 	m.downloading, m.err, m.cancel = true, "", cancel
 	m.done, m.total = 0, speech.ModelSize()
 	go func() {
-		// Shown in steps of a megabyte: the download reads far smaller
-		// pieces.
+		// 按 MB 更新下载进度，避免每个小数据块都刷新。
 		var shown int64
 		err := downloadModel(ctx, dir, func(done, total int64) {
 			if done-shown < 1<<20 && done < total {
@@ -188,15 +171,14 @@ func (a *app) startModelDownload() {
 	}()
 }
 
-// cancelModelDownload stops the download, keeping what came in for the
-// next.
+// 取消下载时保留已有数据供续传。
 func (a *app) cancelModelDownload() {
 	if m := &a.captions.model; m.cancel != nil {
 		m.cancel()
 	}
 }
 
-// deleteModel stops the transcription, lets the model go and removes it.
+// 删除模型前停止转写并释放模型。
 func (a *app) deleteModel() {
 	m := &a.captions.model
 	if !m.installed {
@@ -219,10 +201,7 @@ func (a *app) deleteModel() {
 	}()
 }
 
-// syncCaptions keeps the episode playing written down ahead of the
-// listener: it loads its transcript, and starts a transcription from the
-// first of what is not written down from where they are, unless one
-// running gets there soon. It runs whenever the player changes.
+// syncCaptions 随播放状态变化加载字幕，从当前位置的首个未转写区间开始；现有任务即将追上时继续等待。
 func (a *app) syncCaptions() {
 	cs := &a.captions
 	program := captionKey(a.pl.Current())
@@ -239,7 +218,7 @@ func (a *app) syncCaptions() {
 		return
 	}
 	if cs.tr == nil || !a.pl.Ready() {
-		// The model stays for once the episode or its transcript loads.
+		// 保留模型，等待节目或已有字幕加载完成。
 		a.pauseCaptions()
 		return
 	}
@@ -258,14 +237,13 @@ func (a *app) syncCaptions() {
 	a.transcribe(program, from, until)
 }
 
-// stopCaptions stops the transcription, if one runs, and lets the model
-// go once it has.
+// stopCaptions 停止转写，等待完成后释放模型。
 func (a *app) stopCaptions() {
 	a.pauseCaptions()
 	releaseRecognizer()
 }
 
-// pauseCaptions stops the transcription, if one runs, keeping the model.
+// pauseCaptions 停止转写但保留模型。
 func (a *app) pauseCaptions() {
 	if w := a.captions.work; w != nil {
 		w.cancel()
@@ -273,7 +251,7 @@ func (a *app) pauseCaptions() {
 	}
 }
 
-// releaseRecognizer lets the model go, once no transcription holds it.
+// releaseRecognizer 等所有转写释放后再释放模型。
 func releaseRecognizer() {
 	go func() {
 		recognizer.Lock()
@@ -285,8 +263,7 @@ func releaseRecognizer() {
 	}()
 }
 
-// transcribe writes down the episode playing from from up to until, on a
-// goroutine.
+// transcribe 在协程中转写指定节目区间。
 func (a *app) transcribe(program string, from, until time.Duration) {
 	src, err := a.pl.OpenAudio()
 	if err != nil {
@@ -324,9 +301,7 @@ func (a *app) transcribe(program string, from, until time.Duration) {
 	}()
 }
 
-// captionSaid adds a segment written down to the transcript of its
-// episode, unless the transcript has it: a transcription started again
-// from where one stopped writes down again what that one did last.
+// captionSaid 按节目接收转写片段并去重，避免重启转写时重复保留最后一段。
 func (a *app) captionSaid(w *captionWork, s speech.Segment) {
 	cs := &a.captions
 	if w.program != cs.program || cs.tr == nil {
@@ -336,7 +311,7 @@ func (a *app) captionSaid(w *captionWork, s speech.Segment) {
 	cs.lines = speech.Lines(cs.tr.Segments)
 }
 
-// captionHeard marks the episode written down from where w started to at.
+// captionHeard 标记从任务起点到 at 的已转写区间。
 func (a *app) captionHeard(w *captionWork, at time.Duration) {
 	cs := &a.captions
 	if w.program != cs.program || cs.tr == nil {
@@ -344,15 +319,14 @@ func (a *app) captionHeard(w *captionWork, at time.Duration) {
 	}
 	w.at = max(w.at, at)
 	cs.tr.Spans = addSpan(cs.tr.Spans, span{w.from, at})
-	// Kept a minute at a time, should the app not quit as it should.
+	// 每分钟保存一次，防止异常退出丢失过多进度。
 	if at > cs.saved+time.Minute || at < cs.saved {
 		cs.saved = at
 		a.saveTranscript()
 	}
 }
 
-// captionDone ends w: all it was to write down is, unless it was stopped
-// or failed. Then the next of what is not written down follows.
+// captionDone 结束任务，除非取消或失败，否则标记区间完成，再处理下一个空缺。
 func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 	cs := &a.captions
 	if cs.work == w {
@@ -375,8 +349,6 @@ func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 	a.syncCaptions()
 }
 
-// captionsWritten reports whether all of the episode playing is written
-// down.
 func (a *app) captionsWritten() bool {
 	cs := &a.captions
 	if cs.tr == nil {
@@ -386,8 +358,7 @@ func (a *app) captionsWritten() bool {
 	return !ok
 }
 
-// captionsWriting reports whether what is at pos is being written down
-// and not yet there.
+// captionsWriting 判断 pos 是否正在转写且尚无结果。
 func (a *app) captionsWriting(pos time.Duration) bool {
 	cs := &a.captions
 	if cs.tr == nil {
@@ -399,8 +370,7 @@ func (a *app) captionsWriting(pos time.Duration) bool {
 	return cs.work != nil
 }
 
-// loadTranscript reads the transcript of an episode on a goroutine, or
-// starts one with nothing in it.
+// loadTranscript 在协程中读取字幕，无记录时创建空字幕。
 func (a *app) loadTranscript(program string) {
 	path, err := transcriptPath(program)
 	if err != nil {
@@ -423,16 +393,14 @@ func (a *app) loadTranscript(program string) {
 	}()
 }
 
-// saveTranscript keeps the transcript of the episode on disk, on a
-// goroutine.
+// saveTranscript 在协程中保存字幕。
 func (a *app) saveTranscript() {
 	if write := a.transcriptWrite(); write != nil {
 		go write()
 	}
 }
 
-// transcriptWrite returns what writes the transcript of the episode as
-// it is now, or nil with nothing to write.
+// transcriptWrite 返回当前字幕快照的写入任务，无内容则返回 nil。
 func (a *app) transcriptWrite() func() {
 	cs := &a.captions
 	if cs.program == "" || cs.tr == nil || len(cs.tr.Spans) == 0 {
@@ -456,12 +424,8 @@ func (a *app) transcriptWrite() func() {
 	}
 }
 
-// captionStart returns where to write down from for a listener at pos of
-// an episode length long, of which spans are written down: pos, or the
-// end of the span it is in, or once all from there on is written down,
-// the first of what is not before it; and up to where: the start of the
-// next span, or 0 for the end. It reports false once all of it is
-// written down.
+// captionStart 从 pos 或所在已完成区间末尾开始，截止下一已完成区间（0 表示结尾）；
+// 后方全部完成时回补前方首个空缺，全部完成则返回 false。
 func captionStart(spans []span, pos, length time.Duration) (from, until time.Duration, ok bool) {
 	if from, until, ok = captionAfter(spans, pos, length); ok || pos == 0 {
 		return from, until, ok
@@ -469,7 +433,7 @@ func captionStart(spans []span, pos, length time.Duration) (from, until time.Dur
 	return captionAfter(spans, 0, length)
 }
 
-// captionAfter is captionStart for what is from pos on alone.
+// captionAfter 仅查找 pos 之后的待转写区间。
 func captionAfter(spans []span, pos, length time.Duration) (from, until time.Duration, ok bool) {
 	from = pos
 	if end, in := covered(spans, pos); in {
@@ -486,7 +450,7 @@ func captionAfter(spans []span, pos, length time.Duration) (from, until time.Dur
 	return from, 0, true
 }
 
-// covered returns the end of the span holding t, if one does.
+// covered 返回包含 t 的区间终点。
 func covered(spans []span, t time.Duration) (time.Duration, bool) {
 	for _, s := range spans {
 		if s[0] <= t && t < s[1] {
@@ -496,7 +460,7 @@ func covered(spans []span, t time.Duration) (time.Duration, bool) {
 	return 0, false
 }
 
-// addSpan adds s to spans, sorted, merging those it meets.
+// addSpan 按顺序插入并合并相接区间。
 func addSpan(spans []span, s span) []span {
 	if s[1] <= s[0] {
 		return spans
@@ -514,7 +478,7 @@ func addSpan(spans []span, s span) []span {
 	return out
 }
 
-// addSegment adds s to segs, sorted, unless it is mostly over one there.
+// addSegment 按顺序插入片段，跳过与已有片段大幅重叠的内容。
 func addSegment(segs []speech.Segment, s speech.Segment) []speech.Segment {
 	i, _ := slices.BinarySearchFunc(segs, s.Start, func(x speech.Segment, t time.Duration) int { return int(x.Start - t) })
 	for _, o := range segs[max(i-1, 0):min(i+1, len(segs))] {

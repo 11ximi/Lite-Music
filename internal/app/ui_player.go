@@ -10,24 +10,19 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// scrubState is a progress bar's own: the value dragged, while it is, and
-// the levels of the music its smoke follows.
+// scrubState 保存拖动中的进度值及烟雾使用的音乐强度。
 type scrubState struct {
 	v float64
-	// held is set while the pointer pressed on the bar is down, wherever
-	// it has gone since: Pressed is false off the bar, which is thin.
+	// held 从按下持续到松手，不受指针移出细轨道后 Pressed 变 false 的影响。
 	held   bool
-	active bool // dragged since the last frame, to seek once let go
+	active bool // 上一帧以来已拖动，松手时跳转一次
 	level  barState
 }
 
 func secs(s float64) time.Duration { return time.Duration(s * float64(time.Second)) }
 
-// scrubber shows how far the track is, and seeks where it is dragged or
-// clicked: the bar thickens under the pointer, and its knob shows. With a
-// smoke color, the bar is a comet while music plays: what has played is a
-// streak brightening to the playhead, which glows and trails smoke that
-// rises and fades, thicker as the music is louder.
+// scrubber 显示播放进度，悬停时加粗并显示滑块，点击或拖动松手时跳转。
+// 启用烟雾时显示随音量增强的彗星光迹、发光头部和上升烟雾。
 func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, height float32, smoke ui.Color) ui.Element {
 	pl := a.pl
 	dur := pl.Duration().Seconds()
@@ -35,8 +30,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		st.v = pl.Position().Seconds()
 	}
 	s := ui.SliderBase(c, &st.v, 0, max(dur, 1)).Height(height).FocusRing(false).Label(T("Progress")).Cursor(ui.CursorPointer)
-	// The press and its release come to the bar wherever the pointer is,
-	// and go on to the slider, which follows the pointer.
+	// 按下和松手事件无论指针位置都交给轨道，并继续传递到跟随指针的滑块。
 	s.HandleInput(func(ev ui.InputEvent) bool {
 		switch ev.Kind {
 		case ui.InputPointerDown:
@@ -51,8 +45,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	case pressed:
 		st.active = true
 	case st.active:
-		// Let go: there, but not right at the end, which would end the
-		// song as it begins to play.
+		// 松手后跳转，但避开精确末尾，防止刚恢复播放就切歌。
 		st.active = false
 		pl.Seek(secs(min(st.v, max(0, dur-1))))
 	case s.Changed():
@@ -69,7 +62,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		knob = 1
 	}
 	knob = s.AnimateTo("knob", knob, ui.Snappy)
-	// The smoke settles away as the music pauses, and while dragging.
+	// 暂停和拖动期间让烟雾逐渐消散。
 	smoking := float32(0)
 	if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !st.active {
 		smoking = 1
@@ -87,20 +80,19 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		y := r.Y + (r.H-thick)/2
 		head, cy := r.X+r.W*frac, r.Y+r.H/2
 		p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: thick}, track, thick/2)
-		// What has downloaded, a shade lighter.
+		// 已下载部分使用稍浅颜色。
 		if got, ok := pl.Downloaded(); ok && float32(got) < 1 {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * float32(got), H: thick}, track, thick/2)
 		}
 		played := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
 		if smoking > 0.01 {
-			// A streak of light, brightest at the head.
 			p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
 				From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
 			lv, live := pl.Levels()
 			st.level.step(p.Now(), lv, live)
 			bass := st.level.group(0, 6)
 			drawSmoke(p, head, cy, p.Now(), bass, smoke, smoking)
-			// The glow of the head, swelling with the bass, and its core.
+			// 头部光晕随低音增强。
 			glow := 9 + 8*bass
 			p.Shadow(ui.Rect{X: head, Y: cy}, 0, 0, 0, glow, 2.5+2.5*bass, smoke.Alpha(0.95*smoking))
 			core := thick * (1 + 0.25*bass)
@@ -115,13 +107,10 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		}
 		switch {
 		case smoking > 0.01 && (pl.Playing() || smoking < 1):
-			// The smoke drifts slowly, under a point a frame at 30 frames
-			// a second, which show it smooth for a quarter of what a 120 Hz
-			// display would draw.
+			// 烟雾每秒绘制 30 帧已足够平滑，相比 120 Hz 屏幕全速绘制仅需四分之一开销。
 			p.After(time.Second / 30)
 		case pl.Playing() && !st.active && dur > 0:
-			// Again when the fill has moved a pixel of the screen, which
-			// takes a good part of a second, rather than every frame.
+			// 进度填充移动一个屏幕像素后才重绘，不必每帧更新。
 			perPixel := dur / float64(r.W*p.Scale())
 			p.After(max(16*time.Millisecond, secs(perPixel)))
 		}
@@ -129,16 +118,13 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 	return s
 }
 
-// Smoke from the playhead: wisps shed one after another, each drifting
-// back along the bar and rising, growing and fading over its life. Where a
-// wisp is follows from the time alone, so nothing is kept between frames.
+// 烟丝依次从播放头产生，向后上方漂移并放大淡出；位置仅由时间计算，无需保存跨帧状态。
 const (
-	smokeLife  = 1.4 // seconds
-	smokeWisps = 36  // alive at once, at most
+	smokeLife  = 1.4 // 秒
+	smokeWisps = 36  // 最多立即调整的音量
 )
 
-// drawSmoke draws the smoke of a playhead at (x, y) at now, thicker as
-// loud (0 to 1) is higher, at opacity shown.
+// drawSmoke 按 loud（0 到 1）调整烟雾密度，shown 控制整体透明度。
 func drawSmoke(p *ui.Painter, x, y float32, now time.Time, loud float32, color ui.Color, shown float32) {
 	t := float64(now.UnixMilli()) / 1000
 	interval := smokeLife / smokeWisps
@@ -149,8 +135,7 @@ func drawSmoke(p *ui.Painter, x, y float32, now time.Time, loud float32, color u
 		if age < 0 || age > smokeLife {
 			continue
 		}
-		// A wisp of its own: how fast it drifts and rises, how it curls,
-		// how large it grows. Quiet music sheds fewer of them.
+		// 每缕烟有独立漂移、上升、卷曲和生长参数，安静时减少数量。
 		r := func(o float64) float32 { return lineRandom(k, o) }
 		if r(5) > 0.6+0.4*loud {
 			continue
@@ -164,8 +149,7 @@ func drawSmoke(p *ui.Painter, x, y float32, now time.Time, loud float32, color u
 	}
 }
 
-// tickTimes redraws the view as the next second of the track begins, for
-// the times shown.
+// tickTimes 在播放进入下一秒时刷新时间显示。
 func (a *app) tickTimes(c *ui.Context) {
 	if a.pl.Playing() && a.pl.Ready() {
 		pos := a.pl.Position()
@@ -173,10 +157,7 @@ func (a *app) tickTimes(c *ui.Context) {
 	}
 }
 
-// volumeButton is the speaker, which opens the volume in a popover above
-// it, as an AppKit popover: a native slider standing up, the volume in
-// percent over it. The wheel over the speaker turns it up and down
-// without opening it.
+// volumeButton 点击展开竖直音量弹窗，悬停滚动可直接调音量。
 func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, T("Volume"))
 	if b.Clicked() {
@@ -190,8 +171,7 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
 			AlignItems(ui.Center).Gap(8).Label(T("Volume"))
 		panel.Draw(func(p *ui.Painter, r ui.Rect) {
-			// The arrow pointing at the speaker, its sides edged as the
-			// panel is, over the panel's border.
+			// 箭头覆盖面板边框，两侧延续边框描边。
 			cx, foot := r.X+r.W/2, r.Y+r.H
 			tip := (&ui.Path{}).MoveTo(cx-arrow-1, foot-0.75).LineTo(cx-1.2, foot+arrow-1.2).
 				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot-0.75).Close()
@@ -205,7 +185,6 @@ func (a *app) volumeButton(c *ui.Context, color ui.Color) {
 	})
 }
 
-// popover holds the colors of a popover as AppKit draws them.
 type popover struct {
 	fill, edge, track, knob ui.Color
 }
@@ -217,8 +196,6 @@ func popoverColors(dark bool) popover {
 	return popover{fill: ui.Hex("#f6f6f6"), edge: ui.RGBA(0, 0, 0, 0.12), track: ui.RGBA(0, 0, 0, 0.12), knob: ui.Hex("#ffffff")}
 }
 
-// nativeVolumeSlider is a vertical slider as AppKit draws one: a thin
-// track, filled with the accent from the foot to a round knob.
 func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	const knob, track = 20, 4
 	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
@@ -248,14 +225,9 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	})
 }
 
-// wheelVolumeStep is how much one mouse-wheel event turns the volume.
 const wheelVolumeStep = 0.03
 
-// scrollVolume turns the volume up as the wheel or the fingers scroll up.
-// Fingers on a touchpad turn it as far as they scroll; a mouse wheel turns
-// it a fixed step per event, as how far a notch scrolls depends on the
-// system's lines-per-notch setting, so a notch was a third of the volume
-// on some machines.
+// scrollVolume 向上滚动增大音量；触控板按距离，鼠标滚轮按事件固定步长，避免系统滚动行数使单格改变三分之一音量。
 func (a *app) scrollVolume(ev ui.InputEvent) bool {
 	if ev.Kind != ui.InputScroll {
 		return false
@@ -265,7 +237,7 @@ func (a *app) scrollVolume(ev ui.InputEvent) bool {
 	return true
 }
 
-// volumeScroll is how much a scroll turns the volume down.
+// volumeScroll 返回向下调节的音量变化量。
 func volumeScroll(ev ui.InputEvent) float64 {
 	if ev.Precise {
 		return float64(ev.DY) / 400
@@ -279,7 +251,6 @@ func volumeScroll(ev ui.InputEvent) float64 {
 	return 0
 }
 
-// volumeIcon is the speaker for volume v: silent, or with one or two waves.
 func volumeIcon(v float64) *ui.SVG {
 	switch {
 	case v == 0:
@@ -291,7 +262,6 @@ func volumeIcon(v float64) *ui.SVG {
 	}
 }
 
-// muteButton is the speaker, which mutes and unmutes.
 func (a *app) muteButton(c *ui.Context, color ui.Color) {
 	icon := iconVolume
 	if a.volume == 0 {
@@ -307,7 +277,6 @@ func (a *app) muteButton(c *ui.Context, color ui.Color) {
 	}
 }
 
-// volumeSlider is a slim slider with the speaker before it, which mutes.
 func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) {
 	ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 		a.muteButton(c, color)
@@ -330,7 +299,6 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 	})
 }
 
-// transport is the row of controls: shuffle, previous, play, next, repeat.
 func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 	pl := a.pl
 	ui.Row(c).Gap(size * 0.5).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
@@ -363,24 +331,19 @@ func (a *app) transport(c *ui.Context, color, dim, on ui.Color, size float32) {
 	})
 }
 
-// playerBar runs along the foot of the content: what plays, its controls
-// and its progress, and the volume.
+// playerBar 在内容底部显示曲目信息、控制、进度和音量。
 func (a *app) playerBar(c *ui.Context) {
 	p := a.pal
 	pl := a.pl
 	tr := pl.Current()
 	a.tickTimes(c)
-	// Over the foot of the page: while content is under it, its edge frosts
-	// it, with a hairline along the top.
+	// 底层有内容时显示磨砂边缘及顶部细线。
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
 		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg})
 	edge.Opacity(edgeShown(edge, a.underBottom))
-	// The controls keep the middle, between sides that share what is left:
-	// narrower, the middle gives up to 140 DIPs, and what plays keeps room
-	// for its cover, some of its title and its heart.
-	const controls = 3*32 + 2*4 // lyrics, queue and the speaker
+	// 控制区保持居中，两侧平分剩余空间；窄屏中控制区可缩到 140 逻辑像素，歌曲区仍保留封面、部分标题和心形按钮。
+	const controls = 3*32 + 2*4 // 歌词、队列和扬声器
 	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
-		// What plays.
 		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
 			if tr == nil {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -394,8 +357,7 @@ func (a *app) playerBar(c *ui.Context) {
 			info := ui.ButtonBase(c.Key("info")).Gap(12).AlignItems(ui.Center).FocusRing(false).Shrink(1).MinWidth(0).Label(T("Open Now Playing"))
 			hovered := info.Hovered()
 			info.Children(func() {
-				// Now Playing grows out of the cover, which is gone from the
-				// bar while it shows.
+				// 播放页从封面展开时，播放器隐藏自己的封面。
 				mini := ui.Box(c.Key("mini-cover")).Size(48, 48).Shrink(0)
 				if b := mini.LayoutBounds(); b.W > 0 {
 					a.npFrom = b
@@ -414,7 +376,7 @@ func (a *app) playerBar(c *ui.Context) {
 				})
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 					ui.Text(c, tr.Name).FontSize(13.5).FontWeight(600).SingleLine()
-					// What it is waiting on shows in place of the artists.
+					// 等待原因替代歌手名显示。
 					var sub string
 					color := p.muted
 					switch {
@@ -436,7 +398,6 @@ func (a *app) playerBar(c *ui.Context) {
 			a.likeButton(c.Key("like"), tr, 16, p.muted).Margin(0, 0, 0, 4).Shrink(0)
 		})
 
-		// Controls over the progress.
 		ui.Column(c).Width(440).Shrink(1).MinWidth(300).Gap(0).AlignItems(ui.Stretch).Children(func() {
 			a.transport(c, p.text, p.muted, p.accent, 18)
 			ui.Row(c).Gap(10).AlignItems(ui.Center).Margin(-4, 0, 0, 0).Children(func() {
@@ -446,7 +407,6 @@ func (a *app) playerBar(c *ui.Context) {
 			})
 		})
 
-		// Lyrics and volume.
 		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
 			lyr := p.muted
 			if a.nowPlaying {

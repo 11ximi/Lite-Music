@@ -9,9 +9,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Opening a playlist again, a while after it loaded, shows it as it was and
-// then as the source has it now: songs added on its website show up
-// (issue #9).
+// 歌单加载一段时间后重新打开，先显示缓存再刷新音源内容，以显示站外新增歌曲（issue #9）。
 func TestReopenedPlaylistLoadsAnew(t *testing.T) {
 	a := editTestApp()
 	ch := posts(a)
@@ -39,15 +37,14 @@ func TestReopenedPlaylistLoadsAnew(t *testing.T) {
 	if id := <-asked; id != "10" {
 		t.Fatalf("asked for playlist %q", id)
 	}
-	// Opening it also asks which of its songs are liked, whose answer can
-	// land first, so run what's posted until the playlist's has.
+	// 打开时还会查询喜欢状态，结果可能先到；执行投递任务直到收到歌单结果。
 	until(t, ch, func() bool { return !a.freshPl["10"] })
 	tt.Frame()
 	if _, ok := tt.Find("新歌"); !ok {
 		t.Error("the song added elsewhere didn't show")
 	}
 
-	// Opened again at once, it isn't asked for again.
+	// 立即重新打开不会重复请求。
 	if err := tt.Click("睡前"); err != nil {
 		t.Fatal(err)
 	}
@@ -65,8 +62,7 @@ func TestReopenedPlaylistLoadsAnew(t *testing.T) {
 	}
 }
 
-// Coming back to the window asks the source again for the listener's
-// playlists and the one showing, so that what changed elsewhere shows.
+// 窗口重新激活后刷新用户歌单和当前歌单，反映站外变化。
 func TestRefocusLoadsPlaylistsAnew(t *testing.T) {
 	a := editTestApp()
 	ch := posts(a)
@@ -96,8 +92,7 @@ func TestRefocusLoadsPlaylistsAnew(t *testing.T) {
 	}
 }
 
-// A playlist's songs loaded anew don't undo the app's own change to them
-// made meanwhile, which the source's answer may be from before of.
+// 歌单刷新结果不能覆盖请求期间的本地修改，因为结果可能来自修改前。
 func TestFreshPlaylistKeepsChangeMadeMeanwhile(t *testing.T) {
 	a := editTestApp()
 	ch := posts(a)
@@ -112,7 +107,7 @@ func TestFreshPlaylistKeepsChangeMadeMeanwhile(t *testing.T) {
 	a.loadPlaylist(a.library, "10", false)
 	tr := a.playlists["10"].Tracks[1]
 	a.removeFrom(a.library, "10", &tr)
-	// Whichever answers first, the song stays out.
+	// 无论请求返回顺序如何，删除的歌曲都不能回来。
 	runPost(t, ch)
 	runPost(t, ch)
 	if got := len(a.playlists["10"].Tracks); got != 1 {
@@ -120,8 +115,7 @@ func TestFreshPlaylistKeepsChangeMadeMeanwhile(t *testing.T) {
 	}
 }
 
-// Liked Songs opened again loads anew: a song liked elsewhere shows, and one
-// unliked elsewhere goes, its heart asked about again.
+// 重新打开喜欢列表会刷新歌曲和喜欢状态，反映站外增删。
 func TestReopenedLikedLoadsAnew(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -146,7 +140,7 @@ func TestReopenedLikedLoadsAnew(t *testing.T) {
 	}
 }
 
-// runPosts runs what's posted until nothing more comes for a while.
+// runPosts 持续执行投递任务，直到一段时间没有新任务。
 func runPosts(ch chan func()) {
 	for {
 		select {

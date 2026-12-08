@@ -6,24 +6,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Skeletons stand in for what is loading: gray blocks in its shape, which
-// it takes the place of without moving anything, and over them a lighter
-// band sweeping, across all the blocks of a view in step.
+// 骨架按最终内容尺寸占位，加载完成后替换而不移动布局；同一视图的浅色微光同步扫过所有块。
 
-// shimmer is how the blocks of a skeleton look.
 type shimmer struct {
 	base, sheen ui.Color
-	span        float32 // the width the band crosses: the window's
-	still       bool    // the desktop asks for less motion: no band
+	span        float32 // 微光带扫过的宽度：窗口宽度
+	still       bool    // 减少动态效果：不绘制微光带
 }
 
 const (
 	shimmerPeriod = 1600 * time.Millisecond
-	shimmerSweep  = 1100 * time.Millisecond // of the period, the band crossing; then it rests
-	shimmerBand   = 260                     // DIPs
+	shimmerSweep  = 1100 * time.Millisecond // 周期内的微光带位置；之后静止
+	shimmerBand   = 260                     // 逻辑像素
 )
 
-// pageShimmer is the shimmer of the pages, on their background.
 func (a *app) pageShimmer(c *ui.Context) shimmer {
 	s := shimmer{base: ui.RGBA(0, 0, 0, 0.06), sheen: ui.RGBA(0, 0, 0, 0.022)}
 	if a.pal.dark {
@@ -32,7 +28,6 @@ func (a *app) pageShimmer(c *ui.Context) shimmer {
 	return s.in(c)
 }
 
-// npShimmer is the shimmer over the now playing view's backdrop.
 func npShimmer(c *ui.Context) shimmer {
 	return shimmer{base: white.Alpha(0.1), sheen: white.Alpha(0.2)}.in(c)
 }
@@ -43,7 +38,7 @@ func (s shimmer) in(c *ui.Context) shimmer {
 	return s
 }
 
-// paint fills r, its corners rounded by radius, as a block of the skeleton.
+// paint 按圆角绘制骨架块。
 func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
 	if s.still || r.W <= 0 {
 		p.Fill(r, s.base, radius)
@@ -62,7 +57,7 @@ func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
 		p.Fill(r, s.base, radius)
 		return
 	}
-	// The band's place along the block, which it may lie partly beyond.
+	// 微光带可以部分位于块外。
 	along := func(x float32) float32 { return (x - r.X) / r.W }
 	p.FillGradient(r, ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
 		{Color: s.base, At: along(x - shimmerBand/2)},
@@ -71,13 +66,11 @@ func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
 	}}, radius)
 }
 
-// bone is a block of the skeleton, as big as it is laid out.
 func (s shimmer) bone(c *ui.Context, radius float32) ui.Element {
 	return ui.Box(c).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { s.paint(p, r, radius) })
 }
 
-// text is a line of text at size, as tall as the line and as wide as it
-// is laid out, its block the height of the letters.
+// text 骨架沿用文本行高和宽度，仅字形高度区域着色。
 func (s shimmer) text(c *ui.Context, size, lineHeight float32) ui.Element {
 	return ui.Box(c).Shrink(0).Height(size * lineHeight).Draw(func(p *ui.Painter, r ui.Rect) {
 		h := size * 0.78
@@ -85,18 +78,12 @@ func (s shimmer) text(c *ui.Context, size, lineHeight float32) ui.Element {
 	})
 }
 
-// boneWidths vary the lines of a skeleton, as the lengths of what they
-// stand for do, as percentages.
+// boneWidths 以百分比变化模拟不同行长。
 var boneWidths = [...]float32{62, 44, 78, 53, 70, 38, 66, 49, 82, 57, 41, 73}
 
 func boneWidth(i int) float32 { return boneWidths[i%len(boneWidths)] }
 
-// Skeletons of the pages, shaped as homePage, trackRows and the cards they
-// show.
-
-// homeSkeleton is homePage's cards while they load, or with feature, as
-// browseRows starts a source's own Home: the card of its first songs, then a
-// row of cards under a title.
+// homeSkeleton 支持普通卡片首页及推荐卡片开头的自定义首页。
 func (a *app) homeSkeleton(c *ui.Context, s shimmer, feature bool) {
 	ui.Column(c.Key("home-skeleton")).PaddingX(12).Children(func() {
 		if !feature {
@@ -109,8 +96,7 @@ func (a *app) homeSkeleton(c *ui.Context, s shimmer, feature bool) {
 	})
 }
 
-// playlistCardsSkeleton is n of playlistCard's cards, in columns at least
-// min DIPs wide, with a line for how often they update if freq.
+// playlistCardsSkeleton 按最小列宽绘制 n 张歌单骨架，freq 控制更新频率行。
 func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32, freq bool) {
 	ui.Grid(c).Columns(a.columns(c, min)).GapX(20).GapY(28).Children(func() {
 		for i := range n {
@@ -128,8 +114,7 @@ func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32
 	})
 }
 
-// trackSkeleton is trackRows while its tracks load: rows of blocks under
-// the header, which may hold blocks of its own.
+// trackSkeleton 显示可带骨架页头的歌曲行占位。
 func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c *ui.Context)) {
 	w, h := c.Size()
 	wide := w-sidebarWidth > 820
@@ -160,7 +145,6 @@ func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c
 	})
 }
 
-// playlistHeaderSkeleton is playlistHeader while the playlist loads.
 func (a *app) playlistHeaderSkeleton(c *ui.Context, s shimmer) {
 	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
 		s.bone(c, 14).Size(212, 212)
@@ -180,9 +164,6 @@ func (a *app) playlistHeaderSkeleton(c *ui.Context, s shimmer) {
 	})
 }
 
-// Skeletons of the now playing view.
-
-// commentSkeleton is n of commentRow's comments.
 func commentSkeleton(c *ui.Context, s shimmer, n int) {
 	for i := range n {
 		ui.Row(c.Key(i)).Padding(12).Gap(12).AlignItems(ui.Start).Children(func() {
@@ -201,7 +182,6 @@ func commentSkeleton(c *ui.Context, s shimmer, n int) {
 	}
 }
 
-// lyricsSkeleton is lyricsPane's lines while they load.
 func lyricsSkeleton(c *ui.Context, s shimmer) {
 	ui.Column(c).Gap(6).Padding(0, 8, 0, 0).Children(func() {
 		for i := range 7 {
@@ -212,7 +192,6 @@ func lyricsSkeleton(c *ui.Context, s shimmer) {
 	})
 }
 
-// stageSkeleton is stageLine's words while the lyrics load.
 func stageSkeleton(c *ui.Context, s shimmer, f, w float32) {
 	ui.Row(c).Wrap().Justify(ui.Center).AlignItems(ui.Center).Padding(0, w*0.1).Gap(f * 0.35).Children(func() {
 		for i, n := range []float32{2.2, 1.3, 3.1, 1.8} {

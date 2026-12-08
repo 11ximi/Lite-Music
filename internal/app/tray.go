@@ -8,40 +8,30 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// The app's icon in the menu bar on macOS, as the settings choose
-// (appIcons), and always in the notification area on Windows and Linux.
-// While it shows, closing the window leaves the music playing there, until
-// the listener quits; the icon opens the window again.
+// macOS 按设置显示菜单栏图标，Windows 和 Linux 固定显示托盘图标；图标存在时关闭窗口仍播放，点击图标可恢复窗口。
 
-// trayTemplate is the record and tonearm of the app's icon, black on
-// transparent for macOS to tint: 15.6 points tall in the menu bar's 18, at
-// 2×, as icon/tray draws it.
+// macOS 模板图标使用透明底黑色唱片和唱针，15.6 点高、2 倍像素，供系统着色。
 //
 //go:embed tray/tray-template.png
 var trayTemplate []byte
 
-// trayColor is the app's icon, for the notification area.
+// 通知区域使用彩色应用图标。
 //
 //go:embed tray/tray.png
 var trayColor []byte
 
-// appIcons are where the app's icon shows on macOS, with their names: the
-// Dock and the menu bar, the Dock alone, or the menu bar alone.
+// appIcons 提供 macOS 的 Dock 与菜单栏、仅 Dock、仅菜单栏三种位置。
 var appIcons = []struct{ id, label string }{
 	{"dock-and-menubar", N("Dock and Menu Bar")},
 	{"dock", N("Dock Only")},
 	{"menubar", N("Menu Bar Only")},
 }
 
-// showsTray tells whether the app's icon shows in the menu bar or the
-// notification area.
 func showsTray(s settings) bool {
 	return runtime.GOOS != "darwin" || s.AppIcon != "dock"
 }
 
-// activationPolicy is macOS's for the settings: no Dock icon for the menu
-// bar alone, unless a window is open, so the listener can switch to it
-// with Command-Tab and the app's menu shows.
+// 仅菜单栏模式通常隐藏 Dock 图标，窗口打开时恢复，以支持 Command-Tab 和应用菜单。
 func activationPolicy(s settings, windowOpen bool) mygo.ActivationPolicy {
 	if s.AppIcon == "menubar" && !windowOpen {
 		return mygo.ActivationPolicyAccessory
@@ -49,8 +39,7 @@ func activationPolicy(s settings, windowOpen bool) mygo.ActivationPolicy {
 	return mygo.ActivationPolicyRegular
 }
 
-// windowOpen tells whether the main window or the settings window is
-// open: shown or minimized, as the notch player doesn't count.
+// windowOpen 包含显示或最小化的主窗口和设置窗口，不计灵动岛。
 func (a *app) windowOpen() bool {
 	if a.settingsWin != nil {
 		return true
@@ -58,23 +47,20 @@ func (a *app) windowOpen() bool {
 	return a.win != nil && (a.win.IsVisible() || a.win.IsMinimized())
 }
 
-// syncDock shows or hides the Dock icon, as the settings and the open
-// windows say.
+// syncDock 按设置和窗口状态同步 Dock 图标。
 func (a *app) syncDock() {
 	if runtime.GOOS == "darwin" {
 		mygo.App.SetActivationPolicy(activationPolicy(a.settings, a.windowOpen()))
 	}
 }
 
-// changeAppIcon shows the app's icon where the settings now say, as the
-// listener chose another place for it.
+// changeAppIcon 应用用户选择的图标位置。
 func (a *app) changeAppIcon() {
 	a.syncDock()
 	a.applyTray()
 }
 
-// applyTray adds or removes the icon in the menu bar or notification area,
-// as the settings say.
+// applyTray 按设置添加或移除菜单栏或托盘图标。
 func (a *app) applyTray() {
 	switch show := showsTray(a.settings); {
 	case show && a.tray == nil:
@@ -87,7 +73,7 @@ func (a *app) applyTray() {
 			log.Println("tray:", err)
 			return
 		}
-		// Windows' left click, where the right one opens the menu.
+		// Windows 左键打开窗口，右键打开菜单。
 		t.OnClick(a.showMain)
 		a.tray = t
 	case !show && a.tray != nil:
@@ -96,15 +82,13 @@ func (a *app) applyTray() {
 	}
 }
 
-// refreshTray gives the icon its menu anew, as in another language.
+// refreshTray 重建菜单以应用语言变化。
 func (a *app) refreshTray() {
 	if a.tray != nil {
 		a.tray.SetMenu(a.trayMenu())
 	}
 }
 
-// trayMenu is the icon's menu: the window, the player's controls,
-// settings, updates, and quitting.
 func (a *app) trayMenu() *mygo.Menu {
 	run := func(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 		return func(*mygo.MenuItem, *mygo.Window) {
@@ -112,7 +96,7 @@ func (a *app) trayMenu() *mygo.Menu {
 			a.redraw()
 		}
 	}
-	// In front, as from the menu bar alone, where the app may not be.
+	// 仅菜单栏模式下应用可能未激活，需置于前台。
 	front := func(fn func()) func() {
 		return func() {
 			mygo.App.Focus()
@@ -129,7 +113,6 @@ func (a *app) trayMenu() *mygo.Menu {
 		{Label: T("Like/Unlike"), Click: run(a.likeCurrent)},
 		mygo.Separator(),
 		{Label: T("Settings…"), Click: run(front(a.openSettings))},
-		{Label: T("Check for Updates…"), Click: run(front(checkForUpdates))},
 		mygo.Separator(),
 		{Label: Tf("Quit %s", name), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	})

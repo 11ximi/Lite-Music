@@ -12,19 +12,14 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 )
 
-// The stage sets its lyrics in one of the styles of Folia's visualizers
-// (github.com/chthollyphile/folia-major): Flow, its classic (ui_stage.go);
-// Steps, which stacks a line in staggered rows, each springing in as it is
-// sung; and Tilt, which breaks a line into a few large lines, one of them
-// leaning, its characters swelling as they are sung.
+// 舞台提供 Folia（github.com/chthollyphile/folia-major）样式：Flow 经典逐词布局、Steps 错落堆叠、Tilt 分段倾斜并逐字放大。
 var stageStyles = []struct{ id, label string }{
 	{"", N("Flow")},
 	{"partita", N("Steps")},
 	{"tilt", N("Tilt")},
 }
 
-// stageStyleButton names the stage's style, and opens the menu of the
-// others.
+// stageStyleButton 显示当前样式并打开切换菜单。
 func (a *app) stageStyleButton(c *ui.Context) {
 	label := stageStyles[0].label
 	for _, s := range stageStyles {
@@ -58,14 +53,9 @@ func (a *app) stageStyleButton(c *ui.Context) {
 	})
 }
 
-// sparkTime is how long a word's sparks fly.
 const sparkTime = 0.6
 
-// stageSparks throws sparks off e as a word lands, since seconds after it
-// is sung, seed telling one word's from another's: short streaks of the
-// accent, white-hot at first, fly out from its edge, slowing, shortening
-// and fading; more and farther off a line's last word. They are drawn only
-// while they fly, in frames the stage draws for the word anyway.
+// stageSparks 在单词落位时按固定种子产生火花，行末更多更远；只在舞台本就需要的动画帧中绘制。
 func stageSparks(e ui.Element, since float32, seed float64, last bool, accent ui.Color) {
 	if since < 0 || since >= sparkTime {
 		return
@@ -83,7 +73,7 @@ func stageSparks(e ui.Element, since float32, seed float64, last bool, accent ui
 		for i := range n {
 			angle := 2 * math.Pi * (float64(i) + float64(lineRandom(seed, float64(i)))*0.7) / float64(n)
 			dx, dy := float32(math.Cos(angle)), float32(math.Sin(angle))
-			// From the word's edge, each at its own speed.
+			// 火花从词语边缘以不同速度射出。
 			edge := r.W/2*0.7*abs32(dx) + r.H/2*0.7*abs32(dy)
 			head := edge + reach*(0.55+0.45*lineRandom(seed, float64(i)+50))*out
 			tail := max(edge, head-reach*0.3*(1-t))
@@ -94,15 +84,11 @@ func stageSparks(e ui.Element, since float32, seed float64, last bool, accent ui
 
 func abs32(v float32) float32 { return max(v, -v) }
 
-// stageUnits splits words into the units 云阶 and 倾诉 break a line
-// between, as spans [from, to) of its words: a word of a language spaced
-// into words, or a phrase of Chinese or Japanese up to its space or
-// punctuation, cut in fours when long. Punctuation stays with the word
-// before it, and a contraction is one word.
+// stageUnits 将词拆成云阶和倾诉的断行单元 [from, to)：西文按词，中日文按空格和标点，过长时约四字一组；标点随前词，缩写不拆。
 func stageUnits(words []lyrics.Word) [][2]int {
 	var units [][2]int
 	phrase := func(from, to int) {
-		// A long run of characters, in pieces of about four.
+		// 过长连续字符按约四字拆分。
 		n := (to - from + 3) / 4
 		if to-from <= 6 {
 			n = 1
@@ -114,12 +100,12 @@ func stageUnits(words []lyrics.Word) [][2]int {
 	from := 0
 	for i, w := range words {
 		if i == from && len(units) > 0 && strings.TrimFunc(w.Text, isMark) == "" {
-			// Punctuation alone, after a break: onto the unit before.
+			// 独立标点并入前一单元。
 			units[len(units)-1][1] = i + 1
 			from = i + 1
 			continue
 		}
-		// An apostrophe or hyphen joins the word to the next, as in It’s.
+		// 撇号或连字符连接前后单词，如 It’s。
 		last, _ := utf8.DecodeLastRuneInString(w.Text)
 		if i+1 == len(words) || isMark(last) && !strings.ContainsRune("'’-", last) {
 			phrase(from, i+1)
@@ -129,10 +115,10 @@ func stageUnits(words []lyrics.Word) [][2]int {
 	return units
 }
 
-// isMark says r breaks a line: a space or punctuation.
+// isMark 判断空格或标点断点。
 func isMark(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) }
 
-// wordsLength is how many characters words have, not counting spaces.
+// wordsLength 统计非空格字符数。
 func wordsLength(words []lyrics.Word) int {
 	n := 0
 	for _, w := range words {
@@ -141,16 +127,14 @@ func wordsLength(words []lyrics.Word) int {
 	return n
 }
 
-// partitaRow is a row of a line on 云阶: its words, [from, to), and where
-// it sits, its guide on its left or right.
+// partitaRow 保存云阶一行的单词区间及位置，指示角位于左侧或右侧。
 type partitaRow struct {
 	from, to    int
 	x, y, scale float32
 	left        bool
 }
 
-// partitaRows breaks l into rows as 云阶 does, unevenly, as a hand would:
-// as many as the units of its words, up to as many as fit in h.
+// partitaRows 按单元数和可用高度将歌词不均匀拆行，模拟手工排布。
 func partitaRows(l *lyrics.Line, h float32) []partitaRow {
 	units := stageUnits(l.Words)
 	if len(units) == 0 {
@@ -187,10 +171,7 @@ func partitaRows(l *lyrics.Line, h float32) []partitaRow {
 	return rows
 }
 
-// partitaLine shows l on 云阶 as it is at pos: its rows stacked in the
-// middle, each sliding in from the side of its guide as its first word is
-// due, the words in it springing in as classic's do. The whole line is at
-// opacity fade, swelling a little as it goes.
+// partitaLine 居中堆叠云阶各行，在首词开始时从指示角一侧滑入，词语沿用经典弹入，整行随退出略放大。
 func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h, fade float32, accent ui.Color) {
 	const lookahead = 80 * time.Millisecond
 	rows := partitaRows(l, h)
@@ -214,8 +195,7 @@ func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h
 				e := springStep(since)
 				x, scale, opacity = lerp(row.x+side, row.x, e), lerp(0.85, 1, e), clamp01(since/0.1)
 			}
-			// The guide, a corner under the row's end, drawn in as it
-			// comes, lit while it is sung.
+			// 行末下方的指示角随进入绘出，演唱时点亮。
 			guide, color, alpha := easeOutCubic(since/0.4), white, float32(0.14)
 			switch {
 			case end > 0:
@@ -268,21 +248,16 @@ func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h
 	})
 }
 
-// tiltLead is how long before its first word 倾诉 shows a part of a line.
+// tiltLead 控制倾诉片段在首词前提前显示的时间。
 const tiltLead = 250 * time.Millisecond
 
-// tiltPart is a part of a line on 倾诉, its words [from, to): set
-// upright, or leaning, larger when it is a short end of a line.
+// tiltPart 保存倾诉片段的单词区间和倾斜状态，较短尾段使用更大字号。
 type tiltPart struct {
 	from, to   int
 	lean, tail bool
 }
 
-// tiltParts breaks l into the parts 倾诉 sets it in: from one to four,
-// more the longer it is, splitting it where its words break nearest an
-// even share of its characters, and one part in about three leaning.
-// fits says whether the widest of some parts is as wide as can show:
-// while it is not, the line breaks into more, up to four.
+// tiltParts 按字符数均衡拆为一到四段，约三分之一倾斜；最宽片段放不下时继续拆分，最多四段。
 func tiltParts(l *lyrics.Line, fits func([]tiltPart) bool) []tiltPart {
 	units := stageUnits(l.Words)
 	if len(units) == 0 {
@@ -322,17 +297,15 @@ func tiltParts(l *lyrics.Line, fits func([]tiltPart) bool) []tiltPart {
 	return parts
 }
 
-// splitParts splits words into n parts at the ends of units, each break
-// where the share of characters before it is nearest k/n, rather after
-// punctuation than a space.
+// splitParts 按单元边界均衡拆为 n 段，优先选标点后断点。
 func splitParts(words []lyrics.Word, units [][2]int, n int) []tiltPart {
 	total := float32(wordsLength(words))
-	before := make([]float32, len(units)+1) // characters before each unit
+	before := make([]float32, len(units)+1) // 每个单元前的字符数
 	for i, u := range units {
 		before[i+1] = before[i] + float32(wordsLength(words[u[0]:u[1]]))
 	}
 	parts := make([]tiltPart, 0, n)
-	from := 0 // the unit the next part starts at
+	from := 0 // 下一片段起始单元
 	for k := 1; k < n; k++ {
 		at, best := -1, float32(0)
 		for cut := from + 1; cut <= len(units)-(n-k); cut++ {
@@ -350,13 +323,7 @@ func splitParts(words []lyrics.Word, units [][2]int, n int) []tiltPart {
 	return append(parts, tiltPart{from: units[from][0], to: units[len(units)-1][1]})
 }
 
-// tiltLine shows l on 倾诉 as it is at pos, its parts one under another in
-// the middle of the stage, w wide: each rises in as it is due, its
-// characters fading in one after another, swelling as each is sung and
-// staying a little larger. The leaning part is lighter, spaced wider, in
-// the accent, its characters up and down by turns. The whole line is at
-// opacity fade, rising a little as it goes; with sparks, each word throws
-// them as it is sung.
+// tiltLine 将片段竖向居中，依次上移并逐字淡入、放大；倾斜段用强调色、更宽字距和交错高度，按需逐词发射火花。
 func tiltLine(c *ui.Context, l *lyrics.Line, pos time.Duration, w, fade float32, accent ui.Color, sparks bool) {
 	size := min(w*0.06875, 90)
 	avail := w * 0.85
@@ -396,8 +363,7 @@ func tiltLine(c *ui.Context, l *lyrics.Line, pos time.Duration, w, fade float32,
 	})
 }
 
-// tiltPartView shows a part of a line on 倾诉, its words, as they are at
-// pos, last when the part ends the line.
+// tiltPartView 按播放位置绘制片段，last 标记行末片段。
 func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Duration, size float32, accent ui.Color, sparks, last bool) {
 	ease := func(t float32) float32 { t = clamp01(t); return 1 - (1-t)*(1-t) }
 	since := float32((pos - (words[0].Start - tiltLead)).Seconds())
@@ -413,7 +379,7 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 	}
 	row := ui.Row(c).AlignItems(ui.Center).Translate(0, rise).Scale(scale, scale).Opacity(in)
 	row.Children(func() {
-		k := 0 // characters so far, not counting spaces
+		k := 0 // 累计字符数，不计空格
 		for wi, word := range words {
 			text := strings.TrimRightFunc(word.Text, unicode.IsSpace)
 			n := utf8.RuneCountInString(text)
@@ -425,8 +391,7 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 					i++
 					continue
 				}
-				// Swelling as it is sung, for at least a fifth of a second
-				// and at most nine tenths, then settling a little larger.
+				// 放大持续至少 0.2 秒、最多 0.9 秒，之后停留在略大的尺寸。
 				start := word.Start + time.Duration(i)*each
 				d := float32(min(max(each.Seconds(), 0.2), 0.9))
 				t := float32((pos - start).Seconds())
@@ -443,7 +408,7 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 				ch := ui.Text(c.Key([2]int{wi, i}), string(r)).FontSize(size).FontWeight(weight).NoWrap().
 					TextColor(color).MarginEnd(size*spacing).Opacity(shown).Scale(s, s)
 				if part.lean {
-					// Up and down by turns, from twice as far.
+					// 高低交错，从两倍位移处进入。
 					y := size / 6 * (2 - shown)
 					if k%2 == 0 {
 						y = -y

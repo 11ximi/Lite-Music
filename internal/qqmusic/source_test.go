@@ -56,7 +56,7 @@ func loginAs(t *testing.T, s *Source, cookie string) {
 	}
 }
 func TestHashAndCookies(t *testing.T) {
-	// Hashing and cookie decoding preserve QQ's authentication parameters.
+	// 哈希及 Cookie 解码保留认证参数。
 	if hash33("") != 5381 || hash33("abc") != 193485963 || hash33("😀") != 7743522 {
 		t.Fatal("hash33 mismatch")
 	}
@@ -71,7 +71,7 @@ func TestHashAndCookies(t *testing.T) {
 	}
 }
 func TestLoginPersistenceAndFailure(t *testing.T) {
-	// Validated login persists privately, while failed replacement preserves the previous account.
+	// 验证后安全保存登录状态，切换失败保留原账号。
 	reject := false
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		if reject {
@@ -115,7 +115,7 @@ func TestLoginPersistenceAndFailure(t *testing.T) {
 	}
 }
 func TestSignOutDiscardsLateLogin(t *testing.T) {
-	// A canceled page cannot restore an account after sign-out, and Close allows reuse.
+	// 退出后迟到的登录页面结果不能恢复账号，关闭后实例可复用。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, object{"code": 0, "data": object{"creator": object{"nick": "Listener"}}})
 	})
@@ -144,7 +144,7 @@ func TestSignOutDiscardsLateLogin(t *testing.T) {
 	}
 }
 func TestCloseCancelsRequests(t *testing.T) {
-	// Close cancels an active request and prevents its response from reaching the caller.
+	// 关闭取消在途请求并丢弃其响应。
 	entered := make(chan struct{})
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) { close(entered); <-r.Context().Done() })
 	done := make(chan error, 1)
@@ -233,7 +233,7 @@ func TestStreamLooksUpMissingMediaMid(t *testing.T) {
 	}
 }
 func TestStreamFallsBackTo128k(t *testing.T) {
-	// A rights-limited high or lossless request falls back to RS02, reporting the actual 128k quality.
+	// 高音质或无损受限时回退 RS02，并报告实际 128k 音质。
 	cases := []struct {
 		name, quality, firstPrefix, firstPurl string
 	}{
@@ -257,7 +257,7 @@ func TestStreamFallsBackTo128k(t *testing.T) {
 				moduleReply(w, k, object{"midurlinfo": []any{object{"purl": purl}}, "sip": []string{"https://audio.example/"}})
 			})
 			stream, e := s.Stream("song", c.quality)
-			if e != nil || stream.Quality != "standard" || stream.BitRate != 128000 || stream.URL != "https://audio.example/RS02song.mp3?vkey=private" {
+			if e != nil || stream.Quality != "standard" || stream.URL != "https://audio.example/RS02song.mp3?vkey=private" {
 				t.Fatal("fallback failed", e)
 			}
 			if len(requests) != 2 || requests[1] != "RS02song.mp3" {
@@ -267,7 +267,7 @@ func TestStreamFallsBackTo128k(t *testing.T) {
 	}
 }
 func TestStreamRejectsTrialsAndUnsafeURLs(t *testing.T) {
-	// Preview metadata, substituted files and unsafe CDN URLs never become playable full tracks.
+	// 拒绝试听标记、替换文件及危险 CDN 地址。
 	cases := []struct {
 		purl, sip string
 		meta      object
@@ -293,7 +293,7 @@ func TestStreamRejectsTrialsAndUnsafeURLs(t *testing.T) {
 	}
 }
 func TestLyricsTranslationAndFallback(t *testing.T) {
-	// Lyrics preserve translated LRC and fall back to the public CGI when the module has no words.
+	// 保留翻译歌词，模块无歌词时改用公开 CGI。
 	for _, fallback := range []bool{false, true} {
 		t.Run(fmt.Sprint(fallback), func(t *testing.T) {
 			encode := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
@@ -318,7 +318,7 @@ func TestLyricsTranslationAndFallback(t *testing.T) {
 	}
 }
 func TestLikedAndPlaylistPages(t *testing.T) {
-	// Liked and playlist reads preserve numeric IDs, server offsets and nested song information.
+	// 收藏和歌单保留数字 ID、分页偏移及嵌套歌曲信息。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "profile") {
 			reply(w, object{"code": 0, "data": object{"creator": object{"nick": "Listener"}, "mymusic": []any{object{"title": "I Like", "jumpurl": "https://y.qq.com/taoge.html?id=9007199254740993"}}}})

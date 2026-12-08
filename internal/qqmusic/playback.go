@@ -50,7 +50,7 @@ func secureURL(raw string) bool {
 	return e == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Fragment == "" && !strings.ContainsAny(raw, "\r\n\\")
 }
 
-// Trials can be advertised in metadata or in the returned CDN path/query.
+// 试听标记可能出现在元数据或 CDN 地址中。
 func trial(m object, purl string) bool {
 	for _, k := range []string{"is_trial", "isTrial", "trial", "is_preview", "preview", "isTry", "tryplay"} {
 		if v := m[k]; v == true || number(v) > 0 || str(v) == "true" {
@@ -82,7 +82,6 @@ func trial(m object, purl string) bool {
 type streamQuality struct {
 	prefix  string
 	quality string
-	bitrate int
 }
 
 // 搜索结果可能缺少文件的 media mid，播放前从曲目信息接口补全。
@@ -117,7 +116,7 @@ func (s *Source) streamAttempt(o operation, id, media, prefix string) (string, b
 	if purl == "" {
 		return "", false, failure(music.ErrUnavailable, "This track is unavailable with your QQ Music account or in your region")
 	}
-	// A returned file with another quality prefix may be a substituted preview.
+	// 文件音质前缀不符时，可能返回了试听片段。
 	path, _ := url.Parse(purl)
 	if path != nil {
 		file := path.Path
@@ -157,9 +156,9 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 	if e := checkID(id, false); e != nil {
 		return nil, e
 	}
-	standard := streamQuality{prefix: "RS02", quality: "standard", bitrate: 128000}
-	high := streamQuality{prefix: "RS03", quality: "high", bitrate: 320000}
-	lossless := streamQuality{prefix: "RS01", quality: "lossless", bitrate: 0}
+	standard := streamQuality{prefix: "RS02", quality: "standard"}
+	high := streamQuality{prefix: "RS03", quality: "high"}
+	lossless := streamQuality{prefix: "RS01", quality: "lossless"}
 	var chain []streamQuality
 	switch quality {
 	case "", "standard":
@@ -217,12 +216,9 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 		if trialSeen {
 			return nil, failure(music.ErrUnavailable, "QQ Music only provided a preview. Full playback requires the appropriate account, copyright and regional permissions")
 		}
-		if last != nil {
-			return nil, last
-		}
-		return nil, failure(music.ErrUnavailable, "QQ Music did not provide playable audio")
+		return nil, last
 	}
-	// Persist the per-install GUID before returning a stream bound to it.
+	// 返回音频前保存绑定的设备 GUID。
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.generation != o.gen || o.ctx.Err() != nil {
@@ -231,5 +227,5 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 	if e = s.saveLocked(s.state); e != nil {
 		return nil, e
 	}
-	return &music.Stream{URL: address, Type: "mp3", Quality: actual.quality, BitRate: actual.bitrate}, nil
+	return &music.Stream{URL: address, Type: "mp3", Quality: actual.quality}, nil
 }

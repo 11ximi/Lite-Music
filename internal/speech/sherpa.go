@@ -12,10 +12,8 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// The structs of sherpa-onnx's C API (sherpa-onnx/c-api/c-api.h) that the
-// app fills, field for field, as of the version it ships (scripts/sherpa).
-// A field the app leaves zero is still there: C reads the structs by their
-// layout, which Go's matches on the 64-bit systems the app is built for.
+// 以下结构体逐字段对应随应用分发版本的 sherpa-onnx C API（sherpa-onnx/c-api/c-api.h）。
+// 未使用的零值字段也必须保留，C 按 ABI 布局读取；Go 布局与目标 64 位平台匹配。
 
 type cFeatureConfig struct {
 	sampleRate, featureDim int32
@@ -116,8 +114,7 @@ type cOfflineRecognizerConfig struct {
 	ctcFst         cCtcFstDecoder
 }
 
-// cOfflineResult is the head of SherpaOnnxOfflineRecognizerResult: the
-// app reads its text only.
+// cOfflineResult 仅映射 SherpaOnnxOfflineRecognizerResult 的首字段 text。
 type cOfflineResult struct {
 	text *byte
 }
@@ -135,7 +132,7 @@ type cVadModelConfig struct {
 	numThreads int32
 	provider   *byte
 	debug      int32
-	tenVad     cSileroVad // the same fields as Silero's
+	tenVad     cSileroVad // 字段布局与 Silero 相同
 }
 
 type cSpeechSegment struct {
@@ -144,7 +141,6 @@ type cSpeechSegment struct {
 	n       int32
 }
 
-// The functions of the C API the app calls.
 var sherpa struct {
 	createRecognizer  func(*cOfflineRecognizerConfig) uintptr
 	destroyRecognizer func(uintptr)
@@ -167,9 +163,8 @@ var sherpa struct {
 	destroySeg  func(*cSpeechSegment)
 }
 
-// libNames are sherpa-onnx's C API and the ONNX Runtime it links, as they
-// are named on each system. The runtime loads first, from the same
-// directory, so that the API finds it there.
+// libNames 返回各平台的 C API 和 ONNX Runtime 库名。
+// 先从同目录加载 Runtime，供 C API 链接。
 func libNames() (api, runtimeLib string) {
 	switch runtime.GOOS {
 	case "darwin":
@@ -181,11 +176,10 @@ func libNames() (api, runtimeLib string) {
 	}
 }
 
-// ErrUnavailable says there is no speech recognition for this platform.
+// ErrUnavailable 表示当前平台不支持语音识别。
 var ErrUnavailable = errors.New("speech: no sherpa-onnx for this platform")
 
-// libDir returns the directory holding the libraries and the VAD:
-// SHERPA_ONNX_DIR, as tests set it, else where Download puts them in root.
+// libDir 优先使用测试指定的 SHERPA_ONNX_DIR，否则使用 root 下的下载目录。
 func libDir(root string) string {
 	if dir := os.Getenv("SHERPA_ONNX_DIR"); dir != "" {
 		return dir
@@ -193,17 +187,15 @@ func libDir(root string) string {
 	return filepath.Join(root, "sherpa-onnx-"+libVersion)
 }
 
-// Available reports whether there is speech recognition for this
-// platform, to download.
+// Available 判断当前平台是否可下载语音识别库，或已指定自定义库目录。
 func Available() bool {
 	return len(libFiles[platform()]) > 0 || os.Getenv("SHERPA_ONNX_DIR") != ""
 }
 
 func platform() string { return runtime.GOOS + "-" + runtime.GOARCH }
 
-// verifyLibs checks the libraries in dir are those downloaded. They run in
-// the app, with what it may reach, as the login in the Keychain: one
-// changed since, by whatever could write there, is not loaded.
+// verifyLibs 校验动态库摘要，拒绝加载下载后被修改的库。
+// 动态库在应用进程内运行，可访问钥匙串登录信息等资源。
 func verifyLibs(dir string) error {
 	for _, f := range natives() {
 		if digest(filepath.Join(dir, f.name)) != f.sha256 {
@@ -218,7 +210,7 @@ var loaded struct {
 	err  error
 }
 
-// load loads sherpa-onnx's libraries in dir once.
+// load 仅加载一次动态库，后续调用复用结果。
 func load(dir string) error {
 	loaded.once.Do(func() { loaded.err = loadLibs(dir) })
 	return loaded.err
@@ -270,7 +262,7 @@ func loadLibs(dir string) error {
 	return nil
 }
 
-// cstrings holds C strings for a call, alive until it returns.
+// cstrings 保持 C 字符串存活，直到调用返回。
 type cstrings [][]byte
 
 func (cs *cstrings) of(s string) *byte {
@@ -282,7 +274,6 @@ func (cs *cstrings) of(s string) *byte {
 	return &b[0]
 }
 
-// goString copies the C string at p.
 func goString(p *byte) string {
 	if p == nil {
 		return ""

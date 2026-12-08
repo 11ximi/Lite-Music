@@ -41,8 +41,7 @@ func TestSpreadWords(t *testing.T) {
 	}
 }
 
-// A source's own timed lines keep the times of their words, and a line given
-// without words or an end still gets both.
+// 保留音源提供的逐字时间，并补全缺少的结束时间和逐字信息。
 func TestFromSourceLines(t *testing.T) {
 	lines := FromSource(&music.Lyrics{Lines: []music.LyricLine{
 		{Start: 13010, End: 17790, Translation: "Never", Words: []music.LyricWord{
@@ -67,7 +66,7 @@ func TestFromSourceLines(t *testing.T) {
 	}
 }
 
-// With no lines of its own, a source's LRC is used.
+// 音源未提供逐字歌词时使用 LRC。
 func TestFromSourceLRC(t *testing.T) {
 	lines := FromSource(&music.Lyrics{LRC: "[00:01.00]One", Translation: "[00:01.00]Uno"})
 	if len(lines) != 1 || lines[0].Translation != "Uno" {

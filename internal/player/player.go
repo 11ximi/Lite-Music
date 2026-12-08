@@ -23,92 +23,76 @@ const (
 	RepeatOne
 )
 
-// Player plays a queue of tracks, from whichever source each is of. Its
-// methods run on the main thread; loading happens on goroutines, whose results
-// post brings back there.
+// Player 播放队列中的曲目，每首可来自不同音源。其方法在主线程运行；
+// 加载在 goroutine 中进行，结果通过 post 送回主线程。
 type Player struct {
 	post func(func())
-	// Quiet is post without a redraw, for what mostly changes nothing, if set.
-	Quiet func(func())
-	// Source finds the source of an ID, or nil if it's gone.
+	// Source 按 ID 查找音源；不存在时为 nil。
 	Source func(id string) music.Source
-	// Failed, if set, hears that a source said the listener has something to
-	// do first: ErrSignIn or ErrSetup.
+	// Failed 若设置，会在音源要求听众先完成操作
+	// （ErrSignIn 或 ErrSetup）时收到通知。
 	Failed func(source string, err error)
-	// Quality returns the quality to ask sources for, as the settings say.
+	// Quality 按设置返回向音源请求的音质。
 	Quality func() string
-	// Normalize reports whether to even out the loudness of tracks, as
-	// the settings say.
+	// Normalize 按设置报告是否统一曲目响度。
 	Normalize func() bool
-	// Cache keeps the songs played, if set.
+	// Cache 若设置，用于保存播放过的歌曲。
 	Cache *Cache
-	// Changed, if set, hears that what plays, where it is or whether it
-	// plays changed.
+	// Changed 若设置，在播放内容、位置或播放状态变化时收到通知。
 	Changed func()
 
 	queue   []music.Track
-	order   []int // the queue's indices in play order: shuffled or not
-	at      int   // where in order the current track is, -1 for none
+	order   []int // 播放顺序中的队列下标（是否随机均可）
+	at      int   // 当前曲目在 order 中的位置，-1 表示无
 	shuffle bool
 	repeat  RepeatMode
 	volume  float64
 
-	// A radio goes on with the tracks its feed gives, as the queue nears
-	// its end, for as long as nothing else is played.
+	// 电台在队列接近末尾时继续追加 feed 给出的曲目，直到播放其他内容。
 	radio    string
 	feed     func(got func([]music.Track))
-	radioGen int  // counts radios, to drop what an old one gives
-	feeding  bool // the feed is asked
-	awaiting bool // at the queue's end, for what the feed gives
+	radioGen int  // 电台计数，用于丢弃旧电台的结果
+	feeding  bool // 已向 feed 发出请求
+	awaiting bool // 已在队列末尾等待 feed
 
 	track   *music.Track
 	out     *audio.Player
 	stream  stream
-	watch   *watched      // stream, as out plays it
-	info    *music.Stream // what the current track streams
+	watch   *watched      // out 播放时包装的流
+	info    *music.Stream // 当前曲目的流信息
 	fade    fader
-	gain    float64 // the current track's normalizing gain
+	gain    float64 // 当前曲目的归一化增益
 	loading bool
-	playing bool // what the listener wants: false while paused
+	playing bool // 听众意图：暂停时为 false
 	err     string
-	gen     int // counts loads, to drop the results of stale ones
+	gen     int // 加载计数，用于丢弃过期结果
 
 	lyrics       []lyrics.Line
 	lyricsLoaded bool
 
-	// pending holds a seek asked for while the track loads.
+	// pending 保存曲目加载期间请求的跳转位置。
 	pending time.Duration
-	// A seek playing fades out, then lands, then fades in: meanwhile the
-	// position is where it goes.
+	// 播放中跳转会先淡出、再定位、后淡入；此期间位置显示为目标位置。
 	seeking bool
 	seekTo  time.Duration
 	seekGen int
 
-	// remote is set while the current track is a PlaybackRemote source's,
-	// which plays it elsewhere: see remote.go.
-	remote *remote
-	// after runs fn after d, on another goroutine; tests replace it.
+	// after 在另一个 goroutine 上于 d 后运行 fn；测试会替换它。
 	after func(d time.Duration, fn func())
 	now   func() time.Time
-	cmds  commands
-	// The volume last asked of a remote source, and whether that's on its
-	// way: guarded by cmds.mu.
-	volumeAsked  int
-	volumeQueued bool
 
-	recorded string // the track last told its source it played
+	recorded string // 最近一次告知音源已播放的曲目
 
-	ahead *ahead // the next track's audio, asked for before its turn
+	ahead *ahead // 提前请求的下一曲音频
 }
 
 func New(post func(func())) *Player {
 	p := &Player{post: post, at: -1, volume: 0.8, gain: 1}
 	p.after = func(d time.Duration, fn func()) { time.AfterFunc(d, fn) }
 	p.now = time.Now
-	// Music, mixed far enough ahead to play on while macOS keeps the app
-	// waiting, as it does while its appearance changes.
+	// 音乐会提前混合，以便 macOS 让应用等待时（如外观切换）仍能继续播放。
 	audio.SetLatency(audio.LatencyPlayback)
-	// The media keys, and the controls of Control Center.
+	// 媒体键和控制中心的控制。
 	mygo.NowPlaying.OnCommand(func(cmd mygo.MediaCommand, pos time.Duration) {
 		switch cmd {
 		case mygo.MediaPlay, mygo.MediaPause:
@@ -127,7 +111,7 @@ func New(post func(func())) *Player {
 	return p
 }
 
-// sync shows the system, and Changed, where playback is.
+// sync 把播放位置同步到系统和 Changed。
 func (p *Player) sync() {
 	if p.Changed != nil {
 		defer p.Changed()
@@ -143,7 +127,7 @@ func (p *Player) sync() {
 	mygo.NowPlaying.SetPlayback(state, p.Position())
 }
 
-// announce shows the system the track, and its cover once loaded.
+// announce 把曲目及其封面（加载后）同步到系统。
 func (p *Player) announce(t *music.Track, artwork []byte) {
 	state := mygo.PlaybackPaused
 	if p.playing {
@@ -179,28 +163,25 @@ func (p *Player) ended() {
 	p.Next()
 }
 
-// PlayQueue replaces the queue with tracks and plays the one at start, or the
-// first after it that can play.
+// PlayQueue 用 tracks 替换队列，播放 start 处的曲目；
+// 若不能播放则继续播放其后的第一首可播放曲目。
 func (p *Player) PlayQueue(tracks []music.Track, start int) {
 	p.playQueue(tracks, start, forward)
 }
 
-// PlayTrack replaces the queue with tracks and plays the one at i, the
-// listener's pick: one that can't play stays, saying why, rather than another
-// playing in its place.
+// PlayTrack 用 tracks 替换队列并播放听众点选的第 i 首；不能播放时停留在该曲
+// 并说明原因，而不是改播其他曲目。
 func (p *Player) PlayTrack(tracks []music.Track, i int) {
 	p.playQueue(tracks, i, stay)
 }
 
-// PlayShuffled replaces the queue with tracks in a random order, any of them
-// first, and plays it with shuffle on.
+// PlayShuffled 以随机顺序替换队列（任意一首可排第一），并开启随机播放。
 func (p *Player) PlayShuffled(tracks []music.Track) {
 	p.shuffle = true
 	p.playQueue(tracks, -1, forward)
 }
 
-// playQueue plays tracks from start; a start below 0, when shuffled, lets
-// any track come first.
+// playQueue 从 start 开始播放 tracks；随机模式下 start 小于 0 表示任意曲目可排第一。
 func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 	if len(tracks) == 0 {
 		return
@@ -219,9 +200,8 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 	p.loadSkipping(max(start, 0), 0, dir, true, 0)
 }
 
-// PlayRadio plays tracks in their order, then goes on with those feed
-// gives as the queue nears its end, until something else is played. The
-// radio's name says which it is. feed calls got on the main thread.
+// PlayRadio 按顺序播放 tracks，并在队列接近末尾时继续追加 feed 给出的曲目，
+// 直到播放其他内容。name 标识电台；feed 在主线程调用 got。
 func (p *Player) PlayRadio(name string, tracks []music.Track, feed func(got func([]music.Track))) {
 	if len(tracks) == 0 {
 		return
@@ -233,16 +213,16 @@ func (p *Player) PlayRadio(name string, tracks []music.Track, feed func(got func
 	p.AttachRadio(name, feed)
 }
 
-// AttachRadio makes the queue the radio name's, which feed goes on with,
-// as after restoring a session that played it.
+// AttachRadio 把队列设为电台 name 的队列，由 feed 继续追加；
+// 用于恢复播放过电台的会话。
 func (p *Player) AttachRadio(name string, feed func(got func([]music.Track))) {
 	p.endRadio()
 	p.radio, p.feed = name, feed
 	p.refill()
 }
 
-// EndRadio stops the radio playing: the song playing plays on, but the
-// songs the radio queued after it go, and it adds no more.
+// EndRadio 停止电台：当前歌曲继续播放，但电台在其后排入的歌曲会被移除，
+// 且不再追加。
 func (p *Player) EndRadio() {
 	if p.radio == "" && p.feed == nil {
 		return
@@ -260,7 +240,7 @@ func (p *Player) EndRadio() {
 		}
 	}
 	if awaiting {
-		// At its end, waiting for more: nothing plays on.
+		// 已在末尾等待更多内容：不再继续播放。
 		p.playing = false
 		p.sync()
 	}
@@ -271,10 +251,10 @@ func (p *Player) endRadio() {
 	p.radio, p.feed, p.feeding, p.awaiting = "", nil, false, false
 }
 
-// Radio returns the name of the radio playing, or "".
+// Radio 返回正在播放的电台名称，没有则为 ""。
 func (p *Player) Radio() string { return p.radio }
 
-// refill asks the radio for more once the queue is near its end.
+// refill 在队列接近末尾时向电台请求更多曲目。
 func (p *Player) refill() {
 	if p.feed == nil || p.feeding || p.at < len(p.order)-2 {
 		return
@@ -293,7 +273,7 @@ func (p *Player) refill() {
 			p.awaiting = false
 			p.load(p.at + 1)
 		default:
-			// The radio has nothing more: it stops at its end.
+			// 电台没有更多内容：在末尾停止。
 			p.awaiting, p.playing = false, false
 			p.err = i18n.T("The station has nothing more right now")
 			p.sync()
@@ -301,13 +281,13 @@ func (p *Player) refill() {
 	})
 }
 
-// awaitFeed waits at the end of a radio's queue for what its feed gives.
+// awaitFeed 在电台队列末尾等待 feed 返回内容。
 func (p *Player) awaitFeed() {
 	p.awaiting = true
 	p.refill()
 }
 
-// appendTracks adds tracks to the end of the queue, but those in it.
+// appendTracks 把曲目追加到队尾，跳过已在队列中的曲目。
 func (p *Player) appendTracks(tracks []music.Track) {
 	type key struct{ source, id string }
 	in := make(map[key]bool, len(p.queue))
@@ -323,8 +303,7 @@ func (p *Player) appendTracks(tracks []music.Track) {
 	}
 }
 
-// shuffleOrder puts the order in a random one with first at its head, or
-// with any at its head when first is below 0.
+// shuffleOrder 随机排列顺序并把 first 放到队首；first 小于 0 时任意曲目可在队首。
 func (p *Player) shuffleOrder(first int) {
 	rand.Shuffle(len(p.order), func(i, j int) { p.order[i], p.order[j] = p.order[j], p.order[i] })
 	for i, v := range p.order {
@@ -353,39 +332,37 @@ func (p *Player) ToggleShuffle() {
 
 func (p *Player) CycleRepeat() { p.repeat = (p.repeat + 1) % 3 }
 
-// Current returns the track playing or loading, or nil.
+// Current 返回正在播放或加载的曲目，没有则为 nil。
 func (p *Player) Current() *music.Track { return p.track }
 
-// Queue returns the tracks queued, in the order they were given.
+// Queue 按给定顺序返回队列中的曲目。
 func (p *Player) Queue() []music.Track { return p.queue }
 
-// Playing reports what the listener wants: false while paused.
+// Playing 报告听众意图：暂停时为 false。
 func (p *Player) Playing() bool { return p.playing }
 
-// Loading reports whether the current track is still loading.
-// Loading reports whether the current track is on its way: loading, or
-// waiting for the next of its bytes, after a seek past what has come in.
+// Loading 报告当前曲目是否仍在加载：正在加载，或跳转到已下载位置之后
+// 正在等待后续字节。
 func (p *Player) Loading() bool {
 	return p.loading || p.awaiting || p.watch != nil && p.watch.starved()
 }
 
-// Ready reports whether the current track has loaded, to play.
-func (p *Player) Ready() bool { return p.out != nil || p.remote != nil && p.remote.started }
+// Ready 报告当前曲目是否已加载可播放。
+func (p *Player) Ready() bool { return p.out != nil }
 
-// Err returns why the current track did not play, or "".
+// Err 返回当前曲目未能播放的原因，没有则为 ""。
 func (p *Player) Err() string { return p.err }
 
-// Stream returns what the current track streams, once loaded, or nil.
+// Stream 返回当前曲目的流信息（加载后），没有则为 nil。
 func (p *Player) Stream() *music.Stream { return p.info }
 
 func (p *Player) Shuffle() bool      { return p.shuffle }
 func (p *Player) Repeat() RepeatMode { return p.repeat }
 
-// Lyrics returns the current track's lyrics, and whether they have loaded.
+// Lyrics 返回当前曲目的歌词及是否已加载。
 func (p *Player) Lyrics() ([]lyrics.Line, bool) { return p.lyrics, p.lyricsLoaded }
 
-// Downloaded returns the share of the current track downloaded so far, or
-// false before it has started to.
+// Downloaded 返回当前曲目的下载进度；尚未开始下载时为 false。
 func (p *Player) Downloaded() (float64, bool) {
 	if p.stream == nil {
 		return 0, false
@@ -394,8 +371,7 @@ func (p *Player) Downloaded() (float64, bool) {
 	return dl.Progress(), true
 }
 
-// PlayOrder returns the queue's indices in play order, and where the
-// current track is among them, -1 for none.
+// PlayOrder 返回按播放顺序排列的队列下标，以及当前曲目在其中的位置（无则为 -1）。
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
 
 func (p *Player) Next() {
@@ -405,7 +381,7 @@ func (p *Player) Next() {
 	at := p.at + 1
 	if at >= len(p.order) {
 		if p.feed != nil {
-			p.stopForFeed()
+			p.stop()
 			p.awaitFeed()
 			return
 		}
@@ -414,9 +390,8 @@ func (p *Player) Next() {
 	p.load(at)
 }
 
-// Prev plays the track before this one, however far this one has played:
-// once a few seconds in, going back to its start only kept the listener
-// pressing twice.
+// Prev 播放上一首，无论当前曲目已播放多久：此前播放几秒后按上一首只会回到开头，
+// 听众不得不按两次。
 func (p *Player) Prev() {
 	if len(p.order) == 0 {
 		return
@@ -425,12 +400,11 @@ func (p *Player) Prev() {
 	if at < 0 {
 		at = len(p.order) - 1
 	}
-	// One that can't play is passed going back, as going forward.
+	// 向后查找时同样跳过不能播放的曲目，与向前一致。
 	p.loadSkipping(at, 0, back, true, 0)
 }
 
-// Jump plays the queue's track i, the listener's pick: one that can't play
-// stays, saying why.
+// Jump 播放队列中的第 i 首（听众点选）；不能播放时停留在该曲并说明原因。
 func (p *Player) Jump(i int) {
 	for k, v := range p.order {
 		if v == i {
@@ -440,20 +414,16 @@ func (p *Player) Jump(i int) {
 	}
 }
 
-// TogglePlay pauses, fading out, or plays, fading in.
+// TogglePlay 暂停（淡出）或播放（淡入）。
 func (p *Player) TogglePlay() {
-	if p.remote != nil && p.remote.started {
-		p.remoteToggle()
-		return
-	}
 	if p.out == nil {
 		switch {
 		case p.loading:
-			// It plays once loaded, or not.
+			// 加载完成后按当前状态播放或不播放。
 			p.playing = !p.playing
 			p.sync()
 		case len(p.order) > 0:
-			// Again, as for a track that couldn't play.
+			// 重试，例如曲目此前无法播放。
 			p.loadSkipping(max(p.at, 0), 0, stay, true, p.pending)
 		}
 		return
@@ -484,28 +454,22 @@ func (p *Player) TogglePlay() {
 	p.sync()
 }
 
-// seekGap is how long a seek waits for what plays to fade out, which the
-// audio player does over 5 ms, as it pauses: within the next buffer or
-// two it sends the system.
+// seekGap 是跳转等待播放淡出的时长。audio 播放器暂停时约 5 毫秒完成淡出，
+// 即随接下来的一两个缓冲区发出。
 const seekGap = 30 * time.Millisecond
 
-// Seek moves to t. Playing, it pauses and plays again around the jump,
-// which the audio player fades over a few milliseconds, rather than
-// cutting from one sound to the other with a click.
+// Seek 跳到 t。播放中会在跳转前后暂停再播放，由 audio 播放器用几毫秒淡变衔接，
+// 避免声音切换时产生爆音。
 func (p *Player) Seek(t time.Duration) {
-	if p.remote != nil && p.remote.started {
-		p.remoteSeek(t)
-		return
-	}
 	if p.out == nil {
 		p.pending = t
 		return
 	}
 	out := p.out
-	// One past what has come in waits for it: a frame once that would show.
+	// 跳到已下载位置之后会等待数据：数据到达后再刷新一帧。
 	p.after(seekGap+starvedAfter+20*time.Millisecond, func() { p.post(func() {}) })
-	// Paused, it jumps at once; but a seek on its way paused it only for
-	// the jump, and this one takes its place, playing on from there.
+	// 暂停状态下立即跳转；但若已有跳转正在进行（它只是为了跳转而暂停），
+	// 本次会取代它并从中继续播放。
 	if !out.Playing() && !p.seeking {
 		out.Seek(t)
 		p.sync()
@@ -534,13 +498,9 @@ func (p *Player) Seek(t time.Duration) {
 func (p *Player) SetVolume(v float64) {
 	p.volume = v
 	p.applyGain()
-	if p.remote != nil {
-		p.remoteVolume(v)
-	}
 }
 
-// applyGain sets the volume of what plays: the listener's, which the ear
-// hears in powers, and the track's gain, if normalizing.
+// applyGain 设置播放音量：听众音量（人耳感知为幂次关系）与归一化时的曲目增益。
 func (p *Player) applyGain() {
 	g := p.volume * p.volume
 	if p.Normalize != nil && p.Normalize() {
@@ -549,12 +509,12 @@ func (p *Player) applyGain() {
 	p.fade.setGain(g)
 }
 
-// normPreamp lifts normalized tracks, which their gains bring to the quiet
-// loudness of ReplayGain, nearer to how loud music plays elsewhere.
+// normPreamp 提升归一化曲目的音量：增益会将其压到 ReplayGain 的较低响度，
+// 这里拉近到其他音乐的常见音量。
 const normPreamp = 4
 
-// normGain is the gain that brings a track as loud as others, as its source
-// measured it, but never so loud that its peaks would clip.
+// normGain 返回让曲目响度与其他曲目一致的增益（按音源测量值），
+// 且不会高到使峰值削波。
 func normGain(st *music.Stream) float64 {
 	if st == nil || st.Gain == 0 && st.Peak == 0 {
 		return 1
@@ -568,8 +528,6 @@ func normGain(st *music.Stream) float64 {
 
 func (p *Player) Position() time.Duration {
 	switch {
-	case p.remote != nil && p.remote.started:
-		return p.remotePosition()
 	case p.out == nil:
 		return p.pending
 	case p.seeking:
@@ -582,15 +540,13 @@ func (p *Player) Duration() time.Duration {
 	switch {
 	case p.track == nil:
 		return 0
-	case p.remote != nil && p.remote.duration > 0:
-		return p.remote.duration
 	case p.track.Duration > 0 || p.out == nil:
 		return p.track.Length()
 	}
-	return p.out.Duration() // a source that didn't say
+	return p.out.Duration() // 音源未声明时
 }
 
-// Levels returns the spectrum of what plays now.
+// Levels 返回当前播放音频的频谱。
 func (p *Player) Levels() ([Bands]float32, bool) {
 	if p.stream == nil || p.out == nil || !p.playing {
 		return [Bands]float32{}, false
@@ -602,39 +558,29 @@ func (p *Player) Levels() ([Bands]float32, bool) {
 
 func (p *Player) stop() {
 	if out := p.out; out != nil {
-		// Paused first, it fades out over a few milliseconds, rather than
-		// stopping with a click.
+		// 先暂停，让音频在几毫秒内淡出，避免停止时产生爆音。
 		out.Pause()
 		time.AfterFunc(100*time.Millisecond, out.Close)
 	}
-	p.out, p.stream, p.watch, p.info, p.remote = nil, nil, nil, nil, nil
+	p.out, p.stream, p.watch, p.info = nil, nil, nil, nil
 	p.seeking = false
 	p.fade.attach(nil, 1)
 }
 
-// Which way a load goes past a track that can't play: on to the next, back to
-// the one before, or nowhere, staying on it to say why.
+// 加载遇到无法播放的曲目时的方向：继续下一首、回到上一首，
+// 或停在原处并说明原因。
 const (
 	forward = 1
 	back    = -1
 	stay    = 0
 )
 
-// load plays the track at order[at], skipping those that cannot play.
+// load 播放 order[at] 处的曲目，跳过无法播放的曲目。
 func (p *Player) load(at int) {
 	p.loadSkipping(at, 0, forward, true, 0)
 }
 
-// stopForFeed stops what plays, at the end of a radio's queue, while its feed
-// gives more.
-func (p *Player) stopForFeed() {
-	if was := p.remote; was != nil && was.started && p.playing {
-		p.command(was.src, was.src.RemotePause)
-	}
-	p.stop()
-}
-
-// sourceOf returns the source of track t, or nil if it's gone.
+// sourceOf 返回曲目 t 的音源；不存在时为 nil。
 func (p *Player) sourceOf(t *music.Track) music.Source {
 	if p.Source == nil {
 		return nil
@@ -642,8 +588,7 @@ func (p *Player) sourceOf(t *music.Track) music.Source {
 	return p.Source(t.Source)
 }
 
-// record tells the source of the current track, if it wants to know, that it
-// plays, once for each time it's played.
+// record 在当前曲目每次播放时通知其音源（若音源需要）；同一曲目只通知一次。
 func (p *Player) record() {
 	if p.track == nil || !p.playing {
 		return
@@ -658,15 +603,11 @@ func (p *Player) record() {
 	go src.Played(t)
 }
 
-// loadSkipping loads the track at order[at], to play or not, from from,
-// skipping those that cannot play the way dir goes: skipped of them so far.
+// loadSkipping 加载 order[at] 处的曲目（from 为起始位置），按 dir 方向跳过
+// 无法播放的曲目；skipped 是已跳过数量。
 func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duration) {
 	t := p.queue[p.order[at]]
 	src := p.sourceOf(&t)
-	if was := p.remote; was != nil && was.started && p.playing && (src == nil || src.Info().ID != was.src.Info().ID) {
-		// Whatever plays next isn't its to play.
-		p.command(was.src, was.src.RemotePause)
-	}
 	p.stop()
 	p.gen++
 	gen := p.gen
@@ -682,10 +623,6 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 
 	p.loadCover(gen, &t)
 	p.loadLyrics(gen, src, t)
-	if src != nil && src.Info().Playback == music.PlaybackRemote {
-		p.loadRemote(gen, src, at, skipped, dir, play, from)
-		return
-	}
 	quality := music.Qualities[len(music.Qualities)/2]
 	if p.Quality != nil {
 		quality = p.Quality()
@@ -709,7 +646,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 			p.gain = normGain(info)
 			p.watch = &watched{stream: s, now: p.now, ended: func() { p.post(func() {}) }}
 			p.out = audio.NewPlayer(p.watch)
-			// From its middle, as a session picked up again, it fades in.
+			// 从中间位置恢复（如续播会话）时淡入。
 			level := 1.0
 			if p.pending > 0 {
 				level = 0
@@ -738,14 +675,14 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	}()
 }
 
-// loadCover shows the system the cover of t, once it has it.
+// loadCover 在取得封面后同步到系统。
 func (p *Player) loadCover(gen int, t *music.Track) {
 	url := t.Album.ImageURL
 	if url == "" {
 		return
 	}
 	go func() {
-		// The system shows it small, as Now Playing does.
+		// 系统以小图显示，如“正在播放”所示。
 		cover, err := music.Fetch(music.SizedImage(url, 600))
 		if err == nil {
 			p.post(func() {
@@ -757,7 +694,7 @@ func (p *Player) loadCover(gen int, t *music.Track) {
 	}()
 }
 
-// loadLyrics asks the source of t for its lyrics, if it has any.
+// loadLyrics 向 t 的音源请求歌词（若有）。
 func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 	go func() {
 		var lines []lyrics.Line
@@ -775,9 +712,8 @@ func (p *Player) loadLyrics(gen int, src music.Source, t music.Track) {
 	}()
 }
 
-// loadFailed says why the track at order[at] can't play, and skips it the way
-// dir goes, unless it stays, nothing in the queue can play, or the listener has
-// to do something first, which would stop the next track too.
+// loadFailed 说明 order[at] 无法播放的原因，并按 dir 方向跳过；但方向为停留、
+// 队列中无曲可播，或听众需先完成操作（否则下一首也无法播放）时不跳过。
 func (p *Player) loadFailed(source string, err error, at, skipped, dir int) {
 	p.err = errorText(err)
 	if errors.Is(err, music.ErrSignIn) || errors.Is(err, music.ErrSetup) {
@@ -797,12 +733,12 @@ func (p *Player) loadFailed(source string, err error, at, skipped, dir int) {
 	p.sync()
 }
 
-// errorText says what went wrong with a track, in the listener's terms where
-// the source's error is one the app knows.
+// errorText 把曲目错误转换为面向听众的说明；音源错误属于已知类型时
+// 使用本地化文案。
 func errorText(err error) string {
 	switch {
 	case errors.Is(err, errNoSource):
-		return i18n.T("The plugin of this song is gone")
+		return i18n.T("The source of this song is unavailable")
 	case errors.Is(err, music.ErrUnavailable):
 		return i18n.T("This song isn't available")
 	case errors.Is(err, music.ErrSignIn):
@@ -811,17 +747,16 @@ func errorText(err error) string {
 		if reason := music.Reason(err); reason != "" {
 			return reason
 		}
-		return i18n.T("The plugin needs setting up")
+		return i18n.T("The source needs setting up")
 	}
 	return err.Error()
 }
 
 var errNoSource = errors.New("player: no such source")
 
-// open opens track t's audio at quality: what was asked for ahead of it, if
-// that worked; or kept in the cache, or else a file on disk, played from
-// there, or else streamed into the cache, and kept once it has all come in.
-// What failed ahead is asked for again: it may have been a moment's.
+// open 打开 t 在 quality 下的音频：优先使用提前请求成功的结果；否则用缓存、
+// 磁盘文件，或流入缓存并在下载完成后保留。提前请求失败的会重新请求，
+// 可能只是暂时失败。
 func (p *Player) open(src music.Source, t music.Track, quality string, pre *ahead) (*music.Stream, stream, error) {
 	if src == nil {
 		if pre != nil {
@@ -874,7 +809,7 @@ func (p *Player) open(src music.Source, t music.Track, quality string, pre *ahea
 	return info, s, nil
 }
 
-// openFile opens a song on disk as a download that has all of it in.
+// openFile 把磁盘上的歌曲打开为已全部就绪的下载。
 func openFile(path string) (*download, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -888,18 +823,18 @@ func openFile(path string) (*download, error) {
 	return opened(f, info.Size()), nil
 }
 
-// Session is where playback was left, to pick up again.
+// Session 是上次离开时的播放状态，用于续播。
 type Session struct {
 	Queue    []music.Track `json:"queue"`
 	Order    []int         `json:"order"`
 	At       int           `json:"at"`
 	Shuffle  bool          `json:"shuffle"`
 	Repeat   RepeatMode    `json:"repeat"`
-	Position int64         `json:"position"` // milliseconds
+	Position int64         `json:"position"` // 毫秒
 	Radio    string        `json:"radio,omitempty"`
 }
 
-// Session returns where playback is, or false with nothing queued.
+// Session 返回当前播放状态；没有排队内容时返回 false。
 func (p *Player) Session() (Session, bool) {
 	if p.track == nil || p.at < 0 {
 		return Session{}, false
@@ -915,8 +850,7 @@ func (p *Player) Session() (Session, bool) {
 	}, true
 }
 
-// Restore picks up a session where it was left, paused, and loads its
-// track to play at once when asked.
+// Restore 恢复上次的播放会话（暂停状态），并加载其曲目，在请求时立即播放。
 func (p *Player) Restore(s Session) {
 	n := len(s.Queue)
 	if n == 0 || len(s.Order) != n || s.At < 0 || s.At >= n {
@@ -934,21 +868,20 @@ func (p *Player) Restore(s Session) {
 	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
 }
 
-// Audio is the current track's sound, opened apart from what plays by OpenAudio:
-// interleaved stereo at its rate, read as it downloads.
+// Audio 是当前曲目的音频，由 OpenAudio 独立于播放打开：
+// 按原始采样率的交错立体声，边下载边读取。
 type Audio interface {
 	SampleRate() int
 	Channels() int
 	Read(dst []float32) (int, error)
-	// SetPosition goes to a frame, of SampleRate a second.
+	// SetPosition 跳到某一帧，每秒 SampleRate 帧。
 	SetPosition(frame int64) error
 	Close() error
 }
 
-// OpenAudio opens the current track's sound again, for decoding apart from what
-// plays, as for transcribing an episode. It reads the same download, waiting for
-// what has not come in, and fails once the track changes, or for a track that
-// plays elsewhere. It works on any goroutine once opened; close it when done.
+// OpenAudio 再次打开当前曲目的音频，用于独立于播放进行解码，例如转写播客。
+// 它读取同一个下载，未到达的数据会等待；曲目切换时会失败。
+// 打开后可在任意 goroutine 使用，用毕关闭。
 func (p *Player) OpenAudio() (Audio, error) {
 	if p.stream == nil || p.track == nil {
 		return nil, errors.New("player: nothing loaded")

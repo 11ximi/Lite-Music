@@ -9,18 +9,14 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 )
 
-// How long a caption's line is, in characters: it ends at a sentence's
-// end, or at a comma once it is long enough, and at most so long, at a
-// space if it can.
+// 字幕按字符数限制长度：句末换行，足够长时可在逗号处断行，超长时优先在空格处断行。
 const (
 	lineMin  = 12
 	lineMax  = 32
-	lineTiny = 4 // a line shorter goes onto the one before
+	lineTiny = 4 // 更短的行尝试并入前行
 )
 
-// Lines turns segments into captions' lines, shown as lyrics are: each
-// sentence of a segment a line, long ones cut at their commas, and timed
-// by their share of what the segment says.
+// Lines 将语音片段切成字幕行，长句按逗号拆分，按估算音节数分配时间。
 func Lines(segs []Segment) []lyrics.Line {
 	var out []lyrics.Line
 	for _, s := range segs {
@@ -43,17 +39,15 @@ func Lines(segs []Segment) []lyrics.Line {
 	return out
 }
 
-// What ends a sentence, and what closes a quote or brackets.
 const (
 	enders  = "。！？!?…；;"
 	closers = "”’」』）)"
 )
 
-// split cuts text into lines.
 func split(text string) []string {
 	var parts []string
 	var cur strings.Builder
-	n := 0 // the runes in cur
+	n := 0 // cur 中的字符数
 	cut := func() {
 		if p := strings.TrimSpace(cur.String()); p != "" {
 			if k := len(parts); k > 0 && spoken(p) < lineTiny && utf8.RuneCountInString(parts[k-1])+n <= lineMax {
@@ -75,7 +69,7 @@ func split(text string) []string {
 		}
 		switch {
 		case strings.ContainsRune(closers, next):
-			// The quote or bracket goes with what it closes.
+			// 右引号或右括号留在当前句末。
 		case strings.ContainsRune(enders, r) && (r != '…' || next != '…'),
 			strings.ContainsRune(closers, r) && i > 0 && strings.ContainsRune(enders, runes[i-1]):
 			cut()
@@ -89,9 +83,7 @@ func split(text string) []string {
 	return parts
 }
 
-// spoken counts about how many syllables of text are said: one for each
-// Chinese character, one for each three letters of a word in English,
-// none for punctuation and spaces.
+// spoken 估算音节数：中日韩文字每字一个，其余单词约每三个字母一个；忽略标点和空格。
 func spoken(text string) int {
 	n, word := 0, 0
 	for _, r := range text + " " {
