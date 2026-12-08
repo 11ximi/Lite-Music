@@ -1,57 +1,49 @@
-# Releasing
+# 发布
 
-Releases are built by [`.github/workflows/release.yml`](.github/workflows/release.yml). Installed apps update to a release once it's published.
+发布由 [`.github/workflows/release.yml`](.github/workflows/release.yml) 构建。推送 `v*` 标签或手动运行工作流会创建草稿 Release，包含 macOS、Windows 和 Linux 的构建与安装包；检查后手动发布。
 
-## Cut a release
+Lite 当前未配置自动更新源，Release 只提供下载，已安装的应用不会自动更新。
 
-1. Make sure `main` is clean and the tests pass:
+## 发布步骤
+
+1. 确认 `main` 干净且测试通过：
 
    ```bash
    go test ./internal/...
    ```
 
-2. Add a section for the new version at the top of [`CHANGELOG.md`](CHANGELOG.md), in the same style as the ones below it, and add its compare link at the bottom. Leave out website and test-only changes.
+2. 在 [`CHANGELOG.md`](CHANGELOG.md) 顶部添加新版本一节，并在末尾补上比较链接。只记录用户可见的变更。
 
-3. Bump `version` in [`mygo.config.ts`](mygo.config.ts).
+3. 修改 [`mygo.config.ts`](mygo.config.ts) 中的 `version`。
 
-4. Commit with the bare version as the message, tag it, and push both:
-
-   ```bash
-   git commit -am "0.1.6"
-   git tag v0.1.6
-   git push origin main v0.1.6
-   ```
-
-   The tag must match the version in `mygo.config.ts`, or the workflow stops. You can also run the workflow by hand (`gh workflow run release.yml`) instead of pushing a tag. It then tags the version in `mygo.config.ts` itself.
-
-5. Wait for the workflow (`gh run watch`). It creates a **draft** release, using the version's `CHANGELOG.md` section as the notes, and uploads the macOS, Windows and Linux builds, their installers, the update manifests and the deltas from earlier versions.
-
-6. Check the draft's notes and assets, then publish it:
+4. 提交、打标签并推送：
 
    ```bash
-   gh release edit v0.1.6 --draft=false --latest
+   git commit -am "0.2.0"
+   git tag v0.2.0
+   git push origin main v0.2.0
    ```
 
-   Installed apps only pick up the update once it's published.
+   标签必须与 `mygo.config.ts` 中的版本一致，否则工作流会停止。也可以手动运行 `gh workflow run release.yml`，工作流会按配置中的版本补打标签。
 
-7. Deploy the website. Its download pages read the latest release when it's built, so they show the old version until it's deployed again:
+5. 等待工作流完成（`gh run watch`）。它创建**草稿** Release，说明取自 `CHANGELOG.md` 对应版本的一节，并上传各平台构建与安装包。
+
+6. 检查草稿的说明和附件，然后发布：
 
    ```bash
-   bun run deploy
+   gh release edit v0.2.0 --draft=false --latest
    ```
-
-   This runs `vite build && wrangler deploy` in `website/`, and needs Wrangler signed in to the Cloudflare account (`bunx wrangler login`).
 
 ## Secrets
 
-The workflow needs these repository secrets:
+工作流使用以下仓库 secrets：
 
-| Secret | Used for |
+| Secret | 用途 |
 | --- | --- |
-| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | The Developer ID certificate (base64 `.p12`) that signs the macOS app |
-| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | Notarizing the macOS disk images |
-| `MYGO_UPDATER_PRIVATE_KEY` | Signing the updates; its public key is `updates.publicKey` in `mygo.config.ts` |
+| `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | Developer ID 证书（base64 编码的 `.p12`），用于签名 macOS 应用 |
+| `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | 公证 macOS 磁盘镜像 |
+| `MYGO_UPDATER_PRIVATE_KEY` | 签名自动更新；仅在启用更新源后使用，当前 `mygo.config.ts` 未配置 |
 
-## Podcast caption libraries
+## 字幕库
 
-The sherpa-onnx libraries are released separately, as the `sherpa-onnx-<version>` prerelease, and only change when that version changes. See the README.
+sherpa-onnx 字幕库单独发布为 `sherpa-onnx-<version>` prerelease，只在版本变化时更新。构建方法见 README。
