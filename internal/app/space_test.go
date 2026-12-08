@@ -10,7 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// silence is a song of silence, to play without a stream.
+// silence 提供无需音频流的静音曲目。
 type silence struct{ pos int64 }
 
 func (s *silence) SampleRate() int           { return 48000 }
@@ -23,8 +23,7 @@ func (s *silence) Read(buf []float32) (int, error) {
 	return len(buf), nil
 }
 
-// Space pauses right after a click opened Now Playing: the button clicked
-// has the focus then, and would take Space as another click.
+// 点击打开播放页后空格仍暂停播放；此前焦点按钮将空格当成再次点击。
 func TestSpaceAfterOpeningNowPlaying(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})

@@ -11,15 +11,15 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// served answers each track as a song of its own address on a server, as a
-// plugin does, counting what its source and the server are asked.
+// served 把每首曲目当作服务器上各自地址的歌曲返回（类似插件），
+// 并统计音源与服务器的请求次数。
 type served struct {
 	nothing
 	url string
 
 	mu      sync.Mutex
-	asked   map[string]int // streams, by track
-	fetched map[string]int // requests, by path
+	asked   map[string]int // 各曲目的 Stream 请求数
+	fetched map[string]int // 各路径的请求数
 }
 
 func (s *served) Stream(id, _ string) (*music.Stream, error) {
@@ -71,9 +71,8 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// The next song is asked for once the current one plays, and comes in
-// meanwhile: it then plays from that, its source asked for it once and its
-// address fetched once, as a plugin's may answer only one request.
+// 当前歌曲开始播放后即请求下一首并在此期间下载；轮到它时直接播放，
+// 音源只请求一次、地址只获取一次（插件的地址可能只允许请求一次）。
 func TestNextSongComesInAhead(t *testing.T) {
 	p, ch, src, q := servedQueue(t, "a", "b")
 	p.PlayQueue(q, 0)
@@ -89,8 +88,8 @@ func TestNextSongComesInAhead(t *testing.T) {
 	}
 }
 
-// What was asked for ahead goes once it isn't next: the last song has nothing
-// after it, and the first again only with the queue repeating.
+// 提前请求的音频在不再是下一曲时释放：最后一首之后没有下一曲；
+// 只有列表循环时最后一首的下一曲才是第一首。
 func TestAheadFollowsWhatsNext(t *testing.T) {
 	p, ch, src, q := servedQueue(t, "a", "b", "c")
 	p.PlayQueue(q, 0)
@@ -100,7 +99,7 @@ func TestAheadFollowsWhatsNext(t *testing.T) {
 	if p.ahead != nil {
 		t.Errorf("still has %s ahead, after the last song", p.ahead.id)
 	}
-	p.CycleRepeat() // to RepeatAll
+	p.CycleRepeat() // 切换到 RepeatAll
 	p.Jump(1)
 	settle(t, ch, p)
 	p.Jump(2)
@@ -108,7 +107,7 @@ func TestAheadFollowsWhatsNext(t *testing.T) {
 	if p.ahead == nil || p.ahead.id != "a" {
 		t.Errorf("repeating, has %+v ahead", p.ahead)
 	}
-	// Once as it was picked, and once ahead of its turn after b, which played.
+	// 一次是点选 c 时，另一次是 b 播放后提前请求 c。
 	if src.count(src.asked, "c") != 2 {
 		t.Errorf("c was asked for %d times", src.count(src.asked, "c"))
 	}

@@ -156,8 +156,7 @@ func TestShortcutDoesNotInterruptSearch(t *testing.T) {
 	}
 }
 
-// fakeGlobalShortcuts records registrations instead of claiming keys from the
-// desktop, and restores the real ones after the test.
+// fakeGlobalShortcuts 记录注册请求，不占用系统按键，测试结束后恢复真实实现。
 func fakeGlobalShortcuts(t *testing.T) (map[string]func(), *[]string) {
 	t.Helper()
 	register, unregister := registerGlobalShortcut, unregisterGlobalShortcut

@@ -11,30 +11,26 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// notch is the quick player around the camera housing at the top of the
-// screen: black like the housing, it grows out of it as music plays (the
-// cover on the left, the music's levels on the right) and opens into the
-// player under the pointer. On a display without a notch it hangs from the
-// top of the screen all the same.
+// notch 在屏幕顶部刘海周围显示快捷播放器，播放时两侧显示封面和音量，悬停后展开；无刘海屏幕也可从顶部展开。
 type notch struct {
 	a   *app
 	win *mygo.Window
 
-	w0, h0     float32 // the housing's size
-	real       bool    // the display has one: else the notch hides until wanted
+	w0, h0     float32 // 刘海尺寸
+	real       bool    // 屏幕是否有刘海；否则隐藏灵动岛直到需要
 	winW, winH float32
-	screenX    float32 // the window's left on the screen
+	screenX    float32 // 窗口在屏幕上的水平位置
 	screenY    float32
 
-	open       bool // the pointer is over it: it shows the player
-	hello      bool // it shows itself, turned off, with a way to keep it
+	open       bool // 指针是否悬停；悬停时展开播放器
+	hello      bool // 关闭时仍显示自身，并提供常驻入口
 	enteredAt  time.Time
 	lastInside time.Time
-	passing    bool   // clicks pass through to what is under the window
-	watched    bool   // the pointer's moves poll
-	unwatch    func() // stops them polling, nil while they don't
-	active     bool   // the app is active, when they go unseen over the menu bar
-	polling    bool   // a poll is due
+	passing    bool   // 点击穿透窗口下方内容
+	watched    bool   // 指针移动时轮询
+	unwatch    func() // 停止轮询，未轮询时为 nil
+	active     bool   // 应用处于活动状态，但菜单栏上的指针移动不可见
+	polling    bool   // 轮询即将到期
 
 	bars  barState
 	scrub scrubState
@@ -65,7 +61,7 @@ func newNotch(a *app) *notch {
 		Height:        int(n.winH),
 		Content:       ui.View(n.view),
 	})
-	// Escape and the like close a panel: this one stays, until the app quits.
+	// 忽略 Escape 等关闭面板操作，保持窗口直到应用退出。
 	n.win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {
 			e.PreventDefault()
@@ -83,8 +79,7 @@ func newNotch(a *app) *notch {
 		n.place()
 		pinToTop(n.win.NativeHandle(), float64(n.winW), float64(n.winH))
 	})
-	// The pointer's moves wake the notch: it polls only while one may
-	// soon open or close it, and costs nothing at rest.
+	// 指针移动时唤醒，仅在可能即将展开或收起时轮询，静止时不消耗帧。
 	n.active = true
 	mygo.App.OnDidBecomeActive(func() { n.active = true; n.poll() })
 	mygo.App.OnDidResignActive(func() { n.active = false })
@@ -93,9 +88,7 @@ func newNotch(a *app) *notch {
 	return n
 }
 
-// watch follows the pointer's moves while the notch shows, turned on or
-// greeting. Otherwise it lets them be: each, anywhere on the screen, would
-// wake the app for nothing.
+// watch 仅在启用或欢迎提示期间监听指针，避免全屏移动都无谓唤醒应用。
 func (n *notch) watch() {
 	on := n.a.settings.Notch || n.hello
 	switch {
@@ -107,13 +100,13 @@ func (n *notch) watch() {
 	}
 }
 
-// measure finds the housing of the display with the menu bar.
+// measure 查询菜单栏所在屏幕的刘海尺寸。
 func (n *notch) measure() {
 	n.w0, n.h0, n.real = 200, 32, false
 	if w, h, ok := notchSize(); ok {
 		n.w0, n.h0, n.real = float32(w), float32(h), true
 	} else if h := menuBarHeight(); h > 0 {
-		// A notch of its own, as high as the menu bar it hangs over.
+		// 无物理刘海时使用菜单栏高度的虚拟刘海。
 		n.h0 = float32(h)
 	}
 	if n.win != nil {
@@ -121,19 +114,17 @@ func (n *notch) measure() {
 	}
 }
 
-// place centers the window at the top of the display with the menu bar,
-// where the pointer finds it.
+// place 将窗口放在菜单栏屏幕的顶部中央。
 func (n *notch) place() {
 	d := mygo.Screen.PrimaryDisplay()
 	n.screenX = float32(d.Bounds.X) + (float32(d.Bounds.Width)-n.winW)/2
 	n.screenY = float32(d.Bounds.Y)
 }
 
-// setEnabled shows the notch player, or hides it for good, as the
-// settings say.
+// setEnabled 按设置显示或彻底隐藏灵动岛。
 func (n *notch) setEnabled(on bool) {
 	if n.win == nil {
-		return // as in tests
+		return // 如测试中
 	}
 	if on == n.win.IsVisible() {
 		n.win.Invalidate()
@@ -152,9 +143,7 @@ func (n *notch) setEnabled(on bool) {
 	n.watch()
 }
 
-// greet shows the notch once, as the first song plays, to a listener who
-// never turned it on: it grows out of the housing, or the top of a screen
-// without one, with the song and a way to keep it, and goes back in.
+// greet 仅在首次播放且从未启用时展示欢迎提示，提供常驻按钮，之后自动收回。
 func (n *notch) greet() {
 	s := &n.a.settings
 	if runtime.GOOS != "darwin" || s.Notch || s.NotchGreeted {
@@ -164,7 +153,7 @@ func (n *notch) greet() {
 	s.save()
 	n.hello = true
 	if n.win == nil {
-		return // as in tests
+		return // 如测试中
 	}
 	n.win.ShowInactive()
 	pinToTop(n.win.NativeHandle(), float64(n.winW), float64(n.winH))
@@ -173,7 +162,7 @@ func (n *notch) greet() {
 	n.byeSoon(7 * time.Second)
 }
 
-// byeSoon ends the greeting after d, unless the pointer is on it then.
+// byeSoon 在 d 后结束欢迎提示，指针悬停时延后。
 func (n *notch) byeSoon(d time.Duration) {
 	time.AfterFunc(d, func() {
 		mygo.RunOnMain(func() {
@@ -188,8 +177,7 @@ func (n *notch) byeSoon(d time.Duration) {
 	})
 }
 
-// bye ends the greeting: the notch goes back into the housing and, still
-// turned off, hides there.
+// bye 收回欢迎提示，未启用时隐藏。
 func (n *notch) bye() {
 	n.hello = false
 	n.win.Invalidate()
@@ -209,7 +197,7 @@ func (n *notch) bye() {
 	})
 }
 
-// keep turns the notch player on, from its greeting.
+// keep 从欢迎提示启用灵动岛。
 func (n *notch) keep() {
 	n.hello = false
 	n.a.settings.Notch = true
@@ -217,7 +205,7 @@ func (n *notch) keep() {
 	n.setEnabled(true)
 }
 
-// target returns the size the shape goes to.
+// target 返回目标外形尺寸。
 func (n *notch) target() (w, h float32) {
 	tr := n.a.pl.Current()
 	s := n.a.settings
@@ -229,23 +217,19 @@ func (n *notch) target() (w, h float32) {
 	case n.hello && tr != nil:
 		return notchHelloW, n.h0 + 58
 	case !n.real && !s.NotchVirtual:
-		// Over a menu bar without a notch, it would hide the menus and
-		// icons there: nothing shows until the pointer asks for it.
+		// 无刘海屏幕默认不显示，避免挡住菜单和图标，靠近指针后再展开。
 		return 0, 0
 	case tr != nil && s.NotchActivity && s.Notch:
-		// Wings just wide enough for the cover and the levels, so they
-		// hide no more of the menu bar than they must.
+		// 两翼只留封面和均衡条所需宽度，尽量少遮挡菜单栏。
 		return n.w0 + 2*max(0, n.h0-12) + 20, n.h0
 	default:
 		return n.w0, n.h0
 	}
 }
 
-// cursorPoint is where the pointer is on the screen.
 var cursorPoint = func() mygo.Point { return mygo.Screen.CursorScreenPoint() }
 
-// poll follows the pointer, which the window cannot always see: it lets
-// clicks through where it draws nothing, and opens while over it.
+// poll 跟踪指针；窗口透明区穿透点击，不能总靠窗口自身事件获知悬停。
 func (n *notch) poll() {
 	if !n.a.settings.Notch && !n.hello {
 		return
@@ -257,8 +241,7 @@ func (n *notch) poll() {
 	slack := float32(6)
 	inside := px >= x-slack && px <= x+w+slack && py >= n.screenY-slack && py <= n.screenY+h+slack
 	if !n.real && !n.a.settings.NotchVirtual && !n.open && !n.hello {
-		// Without a notch, the pointer pressed against the top edge of
-		// the screen, about its middle, opens it.
+		// 无刘海时指针抵住屏幕顶部中央即可展开。
 		cx := n.screenX + n.winW/2
 		inside = px >= cx-n.w0/2 && px <= cx+n.w0/2 && py <= n.screenY+1
 	}
@@ -269,9 +252,7 @@ func (n *notch) poll() {
 			n.enteredAt = now
 		}
 		n.lastInside = now
-		// A pointer passing by to the menu bar does not open it: one that
-		// rests there does. While it greets it stays as it is, the pointer
-		// on its button.
+		// 短暂经过菜单栏不展开，停留才展开；欢迎期间保持按钮可点。
 		if !n.open && !n.hello && now.Sub(n.enteredAt) >= 300*time.Millisecond {
 			n.open, changed = true, true
 		}
@@ -281,7 +262,7 @@ func (n *notch) poll() {
 	pass := !inside
 	if n.win == nil {
 		n.passing = pass
-		return // as in tests
+		return // 如测试中
 	}
 	if pass != n.passing {
 		n.passing = pass
@@ -293,10 +274,7 @@ func (n *notch) poll() {
 	n.pollAgain(inside)
 }
 
-// pollAgain polls again soon while the pointer is over the notch or it is
-// open, for the times it rests and leaves; and, more slowly, while the app
-// is active, when the pointer's moves outside its windows go unseen, or
-// when they are never seen. Otherwise the next move polls.
+// pollAgain 在指针悬停或已展开时短间隔轮询；应用活动却看不到窗外移动时慢速轮询，其他情况等待移动事件。
 func (n *notch) pollAgain(inside bool) {
 	var d time.Duration
 	switch {
@@ -317,10 +295,9 @@ func (n *notch) pollAgain(inside bool) {
 	})
 }
 
-// shape returns the outline of the housing grown to w×h: straight sides
-// that flare into the top edge, and a rounded foot.
+// shape 生成顶部外扩、底部圆角的刘海外形。
 func shape(cx, w, h, flare, foot float32) *ui.Path {
-	const k = 0.5523 // a quarter circle's control points
+	const k = 0.5523 // 四分之一圆的控制点
 	l, r := cx-w/2, cx+w/2
 	p := &ui.Path{}
 	p.MoveTo(l-flare, 0)
@@ -347,7 +324,7 @@ func (n *notch) view(c *ui.Context) {
 		spring.Spring.Bounce = 0.12
 	}
 	stage := ui.Box(c).Fill()
-	// A spring overshoots: never below nothing.
+	// 弹簧可能越界，尺寸不能小于零。
 	w := max(0, stage.AnimateTo("w", tw, spring))
 	h := max(0, stage.AnimateTo("h", th, spring))
 	opened := float32(0)
@@ -389,7 +366,6 @@ func (n *notch) view(c *ui.Context) {
 	a.syncWindows()
 }
 
-// compact shows the cover on the housing's left and the levels on its right.
 func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 	if shown < 0.02 {
 		return
@@ -408,7 +384,6 @@ func (n *notch) compact(c *ui.Context, tr *music.Track, shown float32) {
 	})
 }
 
-// levels draws the music's levels in the cover's color.
 func (n *notch) levels(c *ui.Context, tr *music.Track, w, h float32, count int) {
 	a := n.a
 	color := ui.RGB(255, 255, 255)
@@ -472,7 +447,6 @@ func (n *notch) expanded(c *ui.Context, tr *music.Track, open, left float32) {
 	})
 }
 
-// helloRow says, under the housing, what the notch is, while it greets.
 func (n *notch) helloRow(c *ui.Context, shown, left float32) {
 	if shown < 0.02 {
 		return
@@ -498,7 +472,7 @@ func (n *notch) helloRow(c *ui.Context, shown, left float32) {
 	})
 }
 
-// idle is the notch with nothing to play: it opens on a way to the app.
+// idle 在无歌曲时提供打开应用的入口。
 func (n *notch) idle(c *ui.Context, open, left float32) {
 	if open < 0.02 {
 		return
@@ -521,8 +495,7 @@ func (n *notch) idle(c *ui.Context, open, left float32) {
 	})
 }
 
-// syncWindows redraws both windows when what plays changed in one of
-// them, so the other shows it too.
+// syncWindows 在任一窗口播放变化后同步重绘两个窗口。
 func (a *app) syncWindows() {
 	pl := a.pl
 	var id string

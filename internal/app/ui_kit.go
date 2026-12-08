@@ -9,11 +9,10 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// palette holds the app's colors, for the light and the dark appearance.
 type palette struct {
 	dark      bool
-	bg        ui.Color // the content's background
-	sidebar   ui.Color // under the sidebar where no material shows
+	bg        ui.Color // 内容背景
+	sidebar   ui.Color // 侧栏下方无材质区域
 	text      ui.Color
 	muted     ui.Color
 	faint     ui.Color
@@ -25,9 +24,8 @@ type palette struct {
 	cardShade ui.Color
 }
 
-// useAccent makes the app's accent the theme's, with its hover and press: left
-// alone, those stay MyGo's blue, which primary buttons turned under the pointer.
-// They go darker in light mode; in dark mode hover goes lighter, as MyGo's do.
+// useAccent 同步主题悬停和按下颜色；此前主按钮悬停会变回框架蓝色。
+// 浅色主题加深，深色主题悬停时变亮。
 func useAccent(t *ui.Theme, p palette) {
 	black, white := ui.Hex("#000000"), ui.Hex("#ffffff")
 	t.Accent, t.AccentText = p.accent, p.onAccent
@@ -69,25 +67,21 @@ func paletteFor(t *ui.Theme) palette {
 	}
 }
 
-// iconButton is a borderless button showing an icon, which a soft circle
-// marks under the pointer and which gives a little as it is pressed.
+// iconButton 无边框，悬停显示柔和圆底，按下时轻微缩小。
 func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string) ui.Element {
 	b := roundButton(c, size, color, label)
 	b.Children(func() { ui.Icon(c, icon).Size(size, size) })
 	return b
 }
 
-// playButton is the icon button that plays and pauses, its icon turning
-// from one into the other.
+// playButton 的图标在播放和暂停间切换。
 func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
 	b := roundButton(c, size, color, T("Play/Pause"))
 	b.Children(func() { playPause(c, b, playing, size) })
 	return b
 }
 
-// playPause draws the icon of b, a button that plays and pauses: as it
-// goes from one to the other, the icon going shrinks and fades as the one
-// coming grows in, with a little spring.
+// playPause 用缩放、淡入淡出和轻微弹性过渡播放与暂停图标。
 func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 	to := float32(0)
 	if playing {
@@ -108,7 +102,6 @@ func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
 	})
 }
 
-// roundButton is the button of iconButton, without its icon.
 func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
 	b := ui.ButtonBase(c).Size(size+16, size+16).Center().Radius(999).Label(label).TextColor(color)
 	bg := ui.Transparent
@@ -124,7 +117,6 @@ func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.E
 	return b
 }
 
-// pillButton is a rounded button with an icon and a label.
 func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
 	b := ui.ButtonBase(c).Height(36).PaddingX(18).Gap(8).Radius(999).AlignItems(ui.Center).TextColor(fg)
 	fill := bg
@@ -146,7 +138,7 @@ func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.E
 	return b
 }
 
-// cover shows an artwork, or a placeholder of the same size while it loads.
+// cover 加载时保留同尺寸占位。
 func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.Element {
 	p := a.pal
 	box := ui.Box(c).Size(size, size).Radius(radius).Center()
@@ -164,7 +156,7 @@ func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.
 	return box
 }
 
-// bitmap returns the cover of art, nil while it loads.
+// bitmap 在封面加载期间返回 nil。
 func bitmap(art *artwork) *ui.Bitmap {
 	if art == nil {
 		return nil
@@ -172,7 +164,7 @@ func bitmap(art *artwork) *ui.Bitmap {
 	return art.bmp
 }
 
-// backdrop returns the blurred cover of art, nil while it loads.
+// backdrop 在封面加载期间返回 nil。
 func backdrop(art *artwork) *ui.Bitmap {
 	if art == nil {
 		return nil
@@ -180,12 +172,9 @@ func backdrop(art *artwork) *ui.Bitmap {
 	return art.backdrop
 }
 
-// artFade is how an artwork fades in over its placeholder.
 var artFade = ui.Animation{Duration: 320 * time.Millisecond}
 
-// artIn returns how far bmp has faded in on el, the element that shows it
-// or its placeholder: over a moment once it loads while el shows, and at
-// once if it was ready as el first showed.
+// artIn 仅在显示期间加载完成时淡入，首次显示前已就绪则直接显示。
 func artIn(el ui.Element, bmp *ui.Bitmap) float32 {
 	if bmp == nil {
 		return el.Jump("art", 0)
@@ -193,8 +182,7 @@ func artIn(el ui.Element, bmp *ui.Bitmap) float32 {
 	return el.AnimateTo("art", 1, artFade)
 }
 
-// artImage fills its parent with bmp, its corners rounded by radius, as
-// far faded in as in.
+// artImage 按圆角半径和淡入进度铺满父元素。
 func artImage(c *ui.Context, bmp *ui.Bitmap, radius, in float32) {
 	if bmp == nil || in <= 0 {
 		return
@@ -205,7 +193,6 @@ func artImage(c *ui.Context, bmp *ui.Bitmap, radius, in float32) {
 	}
 }
 
-// clock formats a duration as minutes and seconds.
 func clock(d time.Duration) string {
 	if d < 0 {
 		d = 0
@@ -214,7 +201,6 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
-// greeting returns what to say at this hour.
 func greeting(now time.Time) string {
 	switch h := now.Hour(); {
 	case h < 5:
@@ -228,8 +214,7 @@ func greeting(now time.Time) string {
 	}
 }
 
-// bars draws n bars of an equalizer in r, from the levels of what plays,
-// smoothed in st between frames; idle bars rest low.
+// bars 按帧平滑频段值，空闲时均衡条保持低位。
 type barState struct {
 	h    [player.Bands]float32
 	last time.Time
@@ -246,15 +231,15 @@ func (st *barState) step(now time.Time, target [player.Bands]float32, live bool)
 		if !live {
 			tg = 0
 		}
-		k := float32(18) // rises fast
+		k := float32(18) // 快速上升
 		if tg < st.h[i] {
-			k = 6 // falls slowly
+			k = 6 // 缓慢下降
 		}
 		st.h[i] += (tg - st.h[i]) * min(1, k*dt)
 	}
 }
 
-// group returns the mean of bands [from, to).
+// group 返回频段区间 [from, to) 的均值。
 func (st *barState) group(from, to int) float32 {
 	var s float32
 	for i := from; i < to; i++ {
@@ -268,7 +253,7 @@ func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, min
 	w := (r.W - gap*float32(n-1)) / float32(n)
 	per := player.Bands / n
 	for i := range n {
-		// Shape the response: low bands are loud already.
+		// 低频本身较强，调整响应以平衡显示。
 		v := st.group(i*per, (i+1)*per)
 		v = v * v * 1.15
 		h := max(minH, min(r.H, r.H*v))
@@ -277,10 +262,7 @@ func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, min
 	}
 }
 
-// segmented is a segmented control as AppKit draws one: segments of one
-// width in a small gray track, divided by hairlines, the one chosen raised
-// on a capsule that slides to the next as it changes. It reports whether
-// the user chose another.
+// segmented 使用等宽分段与滑动胶囊表示选择，返回用户是否改选。
 func segmented(c *ui.Context, selected *int, labels ...string) bool {
 	t := c.Theme()
 	const height, inset, radius = 24, 2, 6
@@ -299,7 +281,7 @@ func segmented(c *ui.Context, selected *int, labels ...string) bool {
 	n := len(labels)
 	dark := t.Dark
 	parts.Track.Height(height).Padding(inset).Radius(radius).Background(track).Draw(func(p *ui.Painter, r ui.Rect) {
-		// Hairlines between segments, but beside the capsule.
+		// 分隔线避开当前胶囊两侧。
 		for i := 1; i < n; i++ {
 			if d := float32(i) - at; d > -1 && d < 2 {
 				continue
@@ -325,17 +307,15 @@ func segmented(c *ui.Context, selected *int, labels ...string) bool {
 	return *selected != before
 }
 
-// paged is how a list loaded a page at a time is coming along.
+// paged 保存分页加载状态。
 type paged struct {
-	loaded  bool // whether the first page came
+	loaded  bool // 首页是否已加载
 	loading bool
-	more    bool   // whether there is a page after those loaded
-	err     string // why the last page didn't load
+	more    bool   // 已加载页面之后是否还有下一页
+	err     string // 上一页失败原因
 }
 
-// pageFoot ends a list loaded a page at a time, asking next for the next
-// page once it is within a screen of coming into view: where the last
-// failed, it says so, with a button to try again.
+// pageFoot 在列表底部距视口一屏内时请求下一页，失败时提供重试。
 func (a *app) pageFoot(c *ui.Context, pg *paged, next func()) {
 	foot := ui.Row(c.Key("foot")).Height(56).Gap(12).Center()
 	foot.Children(func() {

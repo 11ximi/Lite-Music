@@ -1,4 +1,4 @@
-// Package kugou provides KuGou's native music protocol.
+// kugou 通过酷狗原生协议提供音乐。
 package kugou
 
 import (
@@ -157,7 +157,7 @@ func (s *Source) Account() (*music.Account, error) {
 }
 func (s *Source) OnSignInPrompt(f func(music.SignInPrompt)) { s.mu.Lock(); s.prompt = f; s.mu.Unlock() }
 func (*Source) Info() music.Info {
-	return music.Info{ID: ID, Name: i18n.T("KuGou Music"), Playback: music.PlaybackStream, Navigation: []music.NavItem{{Title: i18n.T("Home"), Builtin: "home", Icon: "home"}, {Title: i18n.T("Charts"), Page: "charts", Icon: "chart"}, {Title: i18n.T("Playlists"), Page: "playlists", Icon: "playlist"}, {Title: i18n.T("Liked Songs"), Builtin: "liked", Icon: "heart"}, {Title: i18n.T("Saved Albums"), Builtin: "savedAlbums", Icon: "album"}}}
+	return music.Info{ID: ID, Name: i18n.T("KuGou Music"), Navigation: []music.NavItem{{Title: i18n.T("Home"), Builtin: "home", Icon: "home"}, {Title: i18n.T("Charts"), Page: "charts", Icon: "chart"}, {Title: i18n.T("Playlists"), Page: "playlists", Icon: "playlist"}, {Title: i18n.T("Liked Songs"), Builtin: "liked", Icon: "heart"}, {Title: i18n.T("Saved Albums"), Builtin: "savedAlbums", Icon: "album"}}}
 }
 func (*Source) Can(what string) bool {
 	switch what {
@@ -166,8 +166,6 @@ func (*Source) Can(what string) bool {
 	}
 	return false
 }
-func (*Source) Setting(string) string           { return "" }
-func (*Source) SetSetting(string, string) error { return music.ErrUnsupported }
 
 var _ music.Source = (*Source)(nil)
 var _ music.Prompter = (*Source)(nil)

@@ -19,38 +19,33 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// A download fetches a song as it plays: readers wait for the bytes they
-// need, so playback starts with the first ones. The song comes into a file
-// of the cache, which keeps it once it has all come in, and is read from
-// there: the system holds what of it was read lately, rather than the
-// app's memory, as much again as the song. Songs the cache would not keep
-// come into memory.
+// download 边播放边获取歌曲：读取者等待所需字节，因此首批数据到达即可播放。
+// 歌曲写入缓存文件，全部到达后由缓存保留并从该文件读取：近期读取的内容由系统
+// 缓存，避免应用内存再占用一份歌曲大小。缓存不保留的歌曲则下载到内存。
 type download struct {
 	mu     sync.Mutex
 	cond   sync.Cond
-	file   *os.File // where the song is, or nil: then data
+	file   *os.File // 歌曲所在文件；nil 时数据在 data
 	data   []byte
-	n      int64 // the bytes in so far
-	size   int64 // expected, or 0 if unknown
+	n      int64 // 已到达的字节数
+	size   int64 // 预期大小；未知时为 0
 	done   bool
 	err    error
 	cancel context.CancelFunc
-	// part is the file's path until the cache keeps it, which keep does
-	// once the song has all come in: the path it is at then.
+	// part 是缓存保留前的文件路径；歌曲全部到达后 keep 保留它，
+	// 此处变为其最终路径。
 	part string
 	keep func(part string, n int64) (string, bool)
-	// users counts what reads or writes the song: the stream decoding it,
-	// until it closes, and the goroutine fetching it. The last to go
-	// closes the file, and removes it unless the cache kept it.
+	// users 统计歌曲的读取者/写入者：解码它的流（直到关闭）和获取它的 goroutine。
+	// 最后一个释放者关闭文件；若缓存未保留则删除。
 	users  int
 	closed bool
-	// onDisk says the song is a whole file, to walk through at will.
+	// onDisk 表示歌曲是完整文件，可任意遍历。
 	onDisk bool
 }
 
-// startDownload fetches url, of size bytes if known and with headers, into
-// part, a file that keep keeps once it has all come in: or into memory,
-// without one.
+// startDownload 获取 url（已知大小则按 size 字节，并带上 headers），写入 part；
+// 全部到达后由 keep 保留。没有 part 时写入内存。
 func startDownload(url string, size int64, headers map[string]string, part *os.File, keep func(string, int64) (string, bool)) *download {
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &download{size: size, cancel: cancel, users: 2}
@@ -65,22 +60,13 @@ func startDownload(url string, size int64, headers map[string]string, part *os.F
 	return d
 }
 
-// maxPrealloc is the most memory set aside for a song before its bytes
-// come in: the size it is said to be is the API's word, which a song that
-// turns out longer only outgrows.
+// maxPrealloc 是字节到达前为歌曲预留的最大内存：API 声明的大小未必准确，
+// 歌曲实际可能更大。
 const maxPrealloc = 32 << 20
 
 func prealloc(size int64) int64 { return min(size, maxPrealloc) }
 
-// downloaded returns a download that has all of b in already.
-func downloaded(b []byte) *download {
-	d := &download{data: b, n: int64(len(b)), size: int64(len(b)), done: true, cancel: func() {}, users: 1}
-	d.cond.L = &d.mu
-	return d
-}
-
-// opened returns a download that has all of the file f in already, of
-// size bytes, as a song from the cache or from disk.
+// opened 返回已包含文件 f 全部内容的下载（size 字节），用于缓存或磁盘歌曲。
 func opened(f *os.File, size int64) *download {
 	d := &download{file: f, n: size, size: size, done: true, cancel: func() {}, users: 1, onDisk: true}
 	d.cond.L = &d.mu
@@ -121,7 +107,7 @@ func (d *download) run(ctx context.Context, url string, headers map[string]strin
 			d.write(buf[:n])
 		}
 		if err == io.EOF {
-			// Whole if as long as promised: the cache's.
+			// 长度与声明一致才算完整：可交由缓存保留。
 			if d.part != "" && (d.size <= 0 || d.n == d.size) {
 				d.hand()
 			}
@@ -135,8 +121,8 @@ func (d *download) run(ctx context.Context, url string, headers map[string]strin
 	}
 }
 
-// write adds b to what is in. Only run writes, so it reads the file and
-// what is in without the lock, which guards them from readers.
+// write 追加 b。只有 run 会写入，因此无需加锁读取文件和已到达数据；
+// 锁只用于防止读者并发访问。
 func (d *download) write(b []byte) {
 	if d.file != nil {
 		if _, err := d.file.Write(b); err != nil {
@@ -152,8 +138,8 @@ func (d *download) write(b []byte) {
 	d.mu.Unlock()
 }
 
-// toMemory moves the song into memory from a file that takes no more, as
-// on a full disk: it plays on, but is not kept.
+// toMemory 在文件无法继续写入（如磁盘已满）时把歌曲转入内存：
+// 仍可播放，但不保留。
 func (d *download) toMemory() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -166,9 +152,8 @@ func (d *download) toMemory() {
 	d.file, d.part = nil, ""
 }
 
-// hand gives the song, all in, to the cache, and reads it from where it
-// is kept. Windows moves no file that is open: it closes the file first,
-// and opens it again where it went, while no one reads it.
+// hand 在歌曲全部到达后交给缓存，并从保留位置读取。Windows 无法移动已打开的
+// 文件：先关闭文件，在无人读取时于新位置重新打开。
 func (d *download) hand() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -185,8 +170,7 @@ func (d *download) hand() {
 	}
 }
 
-// Close stops the download and wakes its readers: the stream lets the
-// song go.
+// Close 停止下载并唤醒读取者：流释放歌曲。
 func (d *download) Close() {
 	d.cancel()
 	d.mu.Lock()
@@ -202,8 +186,7 @@ func (d *download) Close() {
 	}
 }
 
-// share counts one more user of the song, as a second stream decoding it, unless
-// it is gone already.
+// share 为歌曲增加一个使用者（如第二个解码流）；歌曲已释放时返回 false。
 func (d *download) share() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -214,8 +197,8 @@ func (d *download) share() bool {
 	return true
 }
 
-// release lets the song go for one of its users. With none left, nothing
-// reads it any more: its file closes, and goes unless the cache kept it.
+// release 释放一个使用者。若无剩余使用者，则无人再读取：
+// 关闭文件；缓存未保留时删除。
 func (d *download) release() {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -231,7 +214,7 @@ func (d *download) release() {
 	d.file, d.data, d.n, d.part = nil, nil, 0, ""
 }
 
-// Progress returns the share of the song downloaded so far.
+// Progress 返回歌曲已下载比例。
 func (d *download) Progress() float64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -244,8 +227,7 @@ func (d *download) Progress() float64 {
 	return float64(d.n) / float64(d.size)
 }
 
-// waitFor waits until n bytes are in, or the download ended, and returns
-// how many there are.
+// waitFor 等待直到 n 字节到达或下载结束，返回已到达字节数。
 func (d *download) waitFor(n int64) int64 {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -255,8 +237,7 @@ func (d *download) waitFor(n int64) int64 {
 	return d.n
 }
 
-// readAt reads into b what is in from off, as much as fits. Its caller
-// holds the lock.
+// readAt 从 off 读取已到达数据到 b，尽可能填满。调用方需持有锁。
 func (d *download) readAt(b []byte, off int64) (int, error) {
 	n := min(int64(len(b)), d.n-off)
 	if n <= 0 {
@@ -268,7 +249,7 @@ func (d *download) readAt(b []byte, off int64) (int, error) {
 	return d.file.ReadAt(b[:n], off)
 }
 
-// peek returns up to n bytes from off, as far as they are in.
+// peek 返回从 off 起最多 n 个已到达字节。
 func (d *download) peek(off int64, n int) []byte {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -277,15 +258,14 @@ func (d *download) peek(off int64, n int) []byte {
 	return b[:got]
 }
 
-// A window reads a download a piece at a time, for scanning it byte by
-// byte without reading the file for each.
+// window 分片读取下载，便于逐字节扫描而不必每次都读文件。
 type window struct {
 	dl  *download
 	off int64
 	b   []byte
 }
 
-// at returns up to n bytes from off, as far as they are in.
+// at 返回从 off 起最多 n 个已到达字节。
 func (w *window) at(off int64, n int) []byte {
 	if off < w.off || off+int64(n) > w.off+int64(len(w.b)) {
 		w.off, w.b = off, w.dl.peek(off, max(n, 32<<10))
@@ -293,9 +273,8 @@ func (w *window) at(off int64, n int) []byte {
 	return w.b[off-w.off : min(int64(len(w.b)), off-w.off+int64(n))]
 }
 
-// A downloadReader reads a download from an offset, waiting for its bytes.
-// It is no io.Seeker, so go-mp3 does not read the whole file up front to
-// find where each frame starts.
+// downloadReader 从指定偏移读取下载内容，未到达的字节会等待。它不实现
+// io.Seeker，避免 go-mp3 为定位帧而预先读取整个文件。
 type downloadReader struct {
 	d   *download
 	pos int64
@@ -322,18 +301,17 @@ func (r *downloadReader) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// A stream decodes a download for package audio, and measures the
-// spectrum of what it decodes, for the visualizers: an MP3's or a FLAC's.
+// stream 为 audio 包解码下载，并测量解码音频的频谱供可视化器使用
+// （如 MP3 或 FLAC）。
 type stream interface {
 	audio.Decoder
 	Close() error
-	// source returns the download decoded, and its spectrum.
+	// source 返回解码的下载及其频谱。
 	source() (*download, *spectrum)
 }
 
-// openStream opens the song dl fetches, MP3, FLAC, Ogg Vorbis, WAV, AAC, or
-// ALAC or AAC in an MP4, as its first bytes say. An MP3 says nothing of its
-// length, nor does AAC still coming in: durationMs is it.
+// openStream 根据开头字节打开 dl 获取的歌曲：MP3、FLAC、Ogg Vorbis、WAV、AAC，
+// 或 MP4 中的 ALAC/AAC。MP3 及仍在下载的 AAC 不提供时长，由 durationMs 指定。
 func openStream(dl *download, durationMs int64) (stream, error) {
 	dl.waitFor(12)
 	if head := dl.peek(0, 12); len(head) == 12 {
@@ -360,9 +338,8 @@ func openStream(dl *download, durationMs int64) (stream, error) {
 	return openMP3Stream(dl, durationMs)
 }
 
-// openShared opens a second stream of what dl fetches, for decoding apart
-// from what plays: it measures no spectrum, and closing it lets the song
-// go for it alone, leaving the download to the stream that plays.
+// openShared 为 dl 打开第二个解码流，独立于播放：它不测量频谱；
+// 关闭时只释放自己，下载仍归播放流所有。
 func openShared(dl *download, durationMs int64) (stream, error) {
 	if !dl.share() {
 		return nil, errors.New("player: the song is gone")
@@ -387,25 +364,23 @@ func openShared(dl *download, durationMs int64) (stream, error) {
 	return s, nil
 }
 
-// mp3Stream decodes a download for package audio. Coming in, it seeks by
-// bytes, as if time and bytes were in proportion, as they are at a constant
-// bit rate. A whole file it walks through once, for where each frame starts,
-// so that a variable bit rate seeks true too. It also measures the spectrum
-// of what it decodes, for the visualizers.
+// mp3Stream 为 audio 包解码下载。边下边播时按字节比例跳转，适用于恒定比特率；
+// 完整文件会遍历一次记录各帧起始位置，使可变比特率也能准确跳转。
+// 它还测量解码音频的频谱供可视化器使用。
 type mp3Stream struct {
 	dl      *download
 	dec     *gomp3.Decoder
 	rate    int
-	frames  int64 // the song's length in frames, from its duration
-	start   int64 // the first audio frame's byte, after the ID3 tag
-	pos     int64 // the frame decoded next
-	skip    int   // bytes of decoded audio to drop after a seek
+	frames  int64 // 歌曲总帧数（由时长得出）
+	start   int64 // 第一个音频帧的字节位置（ID3 标签之后）
+	pos     int64 // 下一个要解码的帧
+	skip    int   // 跳转后要丢弃的解码字节数
 	buf     []byte
 	spec    *spectrum
-	drop    func() // lets the download go, as the stream closes
+	drop    func() // 关闭流时释放下载
 	closeMu sync.Once
-	// starts holds where each MP3 frame starts, of a file on disk, once a
-	// seek asked; perFrame is how many frames of sound each holds.
+	// starts 是磁盘文件各 MP3 帧的起始位置（首次跳转时建立）；
+	// perFrame 是每帧包含的声音帧数。
 	starts   []int64
 	perFrame int64
 }
@@ -420,17 +395,16 @@ func openMP3Stream(dl *download, durationMs int64) (*mp3Stream, error) {
 	s.frames = durationMs * int64(s.rate) / 1000
 	s.start = id3Size(dl)
 	if s.frames <= 0 {
-		// A source that doesn't say how long it is.
+		// 音源未声明时长。
 		s.frames = s.estimateFrames()
 	}
 	s.spec = newSpectrum(s.rate)
 	return s, nil
 }
 
-// estimateSize is how long a song of no known size is, to seek in it before
-// all of it is in: as long as its first frame's bit rate makes its length, as
-// a source converting a song as it's fetched writes it at one bit rate. With
-// all of it in, or no frame to go by, it's what came.
+// estimateSize 估算未知大小歌曲的长度，以便在全部下载前跳转：按第一帧的
+// 比特率推算，因为边获取边转换的音源通常以固定比特率写出。全部到达或
+// 无法识别帧时，返回实际大小。
 func (s *mp3Stream) estimateSize() int64 {
 	s.dl.waitFor(s.start + 4)
 	s.dl.mu.Lock()
@@ -442,7 +416,7 @@ func (s *mp3Stream) estimateSize() int64 {
 	return s.dl.waitFor(math.MaxInt64)
 }
 
-// id3Size returns the length of the ID3v2 tag at the start of the file.
+// id3Size 返回文件开头 ID3v2 标签的长度。
 func id3Size(dl *download) int64 {
 	dl.waitFor(10)
 	b := dl.peek(0, 10)
@@ -488,11 +462,9 @@ func (s *mp3Stream) Read(dst []float32) (int, error) {
 	return 0, err
 }
 
-// preroll is how many frames of sound a seek decodes before the one asked
-// for, and drops. An MP3 frame borrows bits from the frames before it, up
-// to 511 bytes back, which at 128 kbps is two frames, and its sound
-// overlaps theirs: the first few decoded from the middle of a file are
-// noise, as loud as the loudest sound.
+// preroll 是跳转时目标帧之前预解码并丢弃的声音帧数。MP3 帧会借用前至多
+// 511 字节的数据（128 kbps 下约两帧），声音也与其重叠：从文件中间直接解码的
+// 前几帧会是噪声，响度可达最大。
 const preroll = 4 * 1152
 
 func (s *mp3Stream) SetPosition(frame int64) error {
@@ -513,13 +485,12 @@ func (s *mp3Stream) SetPosition(frame int64) error {
 		return err
 	}
 	s.dec, s.pos = dec, frame
-	// Drop what comes before frame: the preroll, or near the start, all
-	// of it from there.
+	// 丢弃目标帧之前的数据：预解码部分；靠近开头时全部丢弃。
 	s.skip = int(min(frame, preroll)) * 4
 	return nil
 }
 
-// seekFile goes to frame of a file on disk, by where its frames start.
+// seekFile 按各帧起始位置跳到磁盘文件的指定帧。
 func (s *mp3Stream) seekFile(frame int64) error {
 	if s.starts == nil {
 		s.indexFrames()
@@ -538,8 +509,7 @@ func (s *mp3Stream) seekFile(frame int64) error {
 	return nil
 }
 
-// indexFrames walks through the frames of the file, which also tells its
-// length to the frame.
+// indexFrames 遍历文件各帧，同时确定总帧数。
 func (s *mp3Stream) indexFrames() {
 	w := window{dl: s.dl}
 	s.starts, s.perFrame = []int64{}, 1152
@@ -551,7 +521,7 @@ func (s *mp3Stream) indexFrames() {
 			break
 		}
 		if len(s.starts) == 0 && b[1]>>3&3 != 3 {
-			s.perFrame = 576 // MPEG 2 and 2.5
+			s.perFrame = 576 // MPEG 2 和 2.5
 		}
 		s.starts = append(s.starts, off)
 		off += int64(size)
@@ -561,8 +531,7 @@ func (s *mp3Stream) indexFrames() {
 	}
 }
 
-// estimateFrames says how long the song is from its size and the bit rate of
-// its first frame, or 0 when it can't.
+// estimateFrames 根据文件大小和第一帧比特率估算总帧数；无法估算时返回 0。
 func (s *mp3Stream) estimateFrames() int64 {
 	size := s.dl.size
 	if size <= 0 {
@@ -574,7 +543,7 @@ func (s *mp3Stream) estimateFrames() int64 {
 	if n == 0 {
 		return 0
 	}
-	// A frame of n bytes holds a set number of frames of sound.
+	// n 字节的一帧包含固定数量的声音帧。
 	perFrame := int64(1152)
 	if b[1]>>3&3 != 3 {
 		perFrame = 576
@@ -589,9 +558,8 @@ func (s *mp3Stream) Close() error {
 	return nil
 }
 
-// findFrame returns the start of the first MP3 frame at or after off whose
-// header the next frame's confirms, so that bytes that only look like one
-// within the audio do not count.
+// findFrame 返回 off 处或之后第一个帧头能被下一帧确认的 MP3 帧起始位置，
+// 避免把音频中偶然相似的字节当作帧。
 func findFrame(dl *download, off int64) int64 {
 	w := window{dl: dl}
 	for tries := 0; tries < 64<<10; tries++ {
@@ -618,8 +586,8 @@ var (
 	rates      = [4]int{44100, 48000, 32000, 0}
 )
 
-// frameBitRate returns the bit rate in kbps of the MPEG layer III frame whose
-// header b starts with, or 0 if it starts with none.
+// frameBitRate 返回 b 开头的 MPEG Layer III 帧的比特率（kbps）；
+// b 不是帧头时返回 0。
 func frameBitRate(b []byte) int {
 	if frameSize(b) == 0 {
 		return 0
@@ -630,14 +598,13 @@ func frameBitRate(b []byte) int {
 	return bitratesV2[b[2]>>4]
 }
 
-// frameSize returns the length of the MPEG layer III frame whose header b
-// starts with, or 0 if it starts with none.
+// frameSize 返回 b 开头的 MPEG Layer III 帧长度；b 不是帧头时返回 0。
 func frameSize(b []byte) int {
 	if len(b) < 4 || b[0] != 0xff || b[1]&0xe0 != 0xe0 {
 		return 0
 	}
-	version := (b[1] >> 3) & 3 // 3: MPEG 1, 2: MPEG 2, 0: MPEG 2.5
-	layer := (b[1] >> 1) & 3   // 1: layer III
+	version := (b[1] >> 3) & 3 // 3：MPEG 1，2：MPEG 2，0：MPEG 2.5
+	layer := (b[1] >> 1) & 3   // 1：Layer III
 	if version == 1 || layer != 1 {
 		return 0
 	}
@@ -657,11 +624,9 @@ func frameSize(b []byte) int {
 	}
 }
 
-// The spectrum of a song, measured in chunks of fftSize frames as it
-// decodes, a second ahead of what plays: the visualizers look up the
-// chunk playing. It keeps only the chunks of the last spectrumKeep
-// decoded, in a ring, so that an audiobook of hours holds no more than
-// a song does; a seek decodes, and so measures, again from where it lands.
+// 歌曲频谱：解码时按 fftSize 帧一块测量，比播放位置提前约一秒；
+// 可视化器查询当前播放的块。只以环形缓冲保留最近 spectrumKeep 时间内解码的块，
+// 使数小时的有声书占用不超过一首歌；跳转后从落点重新解码并测量。
 
 const (
 	fftSize      = 1024
@@ -671,16 +636,15 @@ const (
 
 type spectrum struct {
 	mu     sync.RWMutex
-	rate   int
-	ring   []measured // chunk c in ring[c%len(ring)], if it's still there
+	ring   []measured // 块 c 位于 ring[c%len(ring)]（若仍在）
 	window [fftSize]float32
-	acc    []float32 // mono samples of the chunk being filled
-	accAt  int64     // its first frame
+	acc    []float32 // 正在填充的块的单声道采样
+	accAt  int64     // 其第一帧
 	edges  [Bands + 1]int
 	fft    []complex128
 }
 
-// measured is the bands of a chunk, and which chunk: -1 for none yet.
+// measured 是某块的各频段值及块号；-1 表示尚未测量。
 type measured struct {
 	chunk int64
 	bands [Bands]float32
@@ -688,14 +652,14 @@ type measured struct {
 
 func newSpectrum(rate int) *spectrum {
 	n := max(16, int(int64(rate)*int64(spectrumKeep/time.Second)/fftSize)+1)
-	s := &spectrum{rate: rate, ring: make([]measured, n), accAt: -1}
+	s := &spectrum{ring: make([]measured, n), accAt: -1}
 	for i := range s.ring {
 		s.ring[i].chunk = -1
 	}
 	for i := range s.window {
 		s.window[i] = float32(0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/float64(fftSize-1)))
 	}
-	// Bands spaced evenly in pitch, from 40 Hz to 14 kHz.
+	// 频段在音高上均匀分布，范围 40 Hz 到 14 kHz。
 	lo, hi := math.Log(40), math.Log(14000)
 	for i := range s.edges {
 		f := math.Exp(lo + (hi-lo)*float64(i)/Bands)
@@ -708,14 +672,13 @@ func newSpectrum(rate int) *spectrum {
 	return s
 }
 
-// feed takes stereo samples decoded from frame at, unless the stream
-// measures no spectrum.
+// feed 接收从帧 at 开始解码的立体声采样；流不测量频谱时忽略。
 func (s *spectrum) feed(at int64, stereo []float32) {
 	if s == nil {
 		return
 	}
 	if s.accAt < 0 || at != s.accAt+int64(len(s.acc)) {
-		// The start, or a seek: begin a chunk at a chunk's boundary.
+		// 开始处或跳转后：从块边界开始新块。
 		s.acc = s.acc[:0]
 		skip := (fftSize - at%fftSize) % fftSize
 		if int(skip)*2 >= len(stereo) {
@@ -751,7 +714,7 @@ func (s *spectrum) analyze(chunk int64) {
 			sum += cmplx.Abs(s.fft[k])
 		}
 		mag := sum / float64(s.edges[b+1]-s.edges[b]) / (fftSize / 4)
-		// Higher bands carry less energy: tilt them up, as the ear hears.
+		// 高频段能量较低：按人耳感知提升。
 		mag *= 1 + float64(b)/6
 		db := 20 * math.Log10(mag+1e-9)
 		bands[b] = float32(math.Max(0, math.Min(1, (db+60)/52)))
@@ -761,7 +724,7 @@ func (s *spectrum) analyze(chunk int64) {
 	s.mu.Unlock()
 }
 
-// at returns the bands of frame, or false if not measured.
+// at 返回 frame 所在块的频段值；未测量时返回 false。
 func (s *spectrum) at(frame int64) ([Bands]float32, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -776,7 +739,7 @@ func (s *spectrum) at(frame int64) ([Bands]float32, bool) {
 	return m.bands, true
 }
 
-// fft transforms x in place; len(x) is a power of two.
+// fft 原地变换 x；len(x) 为 2 的幂。
 func fft(x []complex128) {
 	n := len(x)
 	for i, j := 1, 0; i < n; i++ {

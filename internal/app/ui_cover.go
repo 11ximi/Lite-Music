@@ -11,29 +11,20 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The cover of Now Playing is a thing to touch. It tilts toward the
-// pointer in depth, a glare following the pointer over it as light over a
-// card held up. Dragged or swiped across, it swings as it goes, and flung
-// far enough it flies off: to the left for the next song, to the right
-// for the one before, and the new cover comes in from the other side. A
-// fling too weak springs back. Another song played by the buttons, the
-// keys or the queue slides in the same way, the cover before sliding off.
-// Asked for less motion, it neither tilts nor swings, and a song coming
-// fades in over the one going.
+// 封面随指针倾斜并显示反光，拖动时摆动；左甩切下一首，右甩切上一首，力度不足则回弹。
+// 按钮、快捷键或队列切歌也按播放方向滑入；减少动态效果时关闭倾斜摆动，改用交叉淡入。
 
-// coverState is the cover as the pointer and the trackpad move it.
+// coverState 保存指针和触控板驱动的封面状态。
 type coverState struct {
-	off   ui.Point // where Draggable rests it, from its place
-	gen   int      // counts the flings, each cover after one a new element
-	flung int      // 1 flying off for the next song, -1 for the one before
-	enter float32  // where the next cover comes in from, 0 for none
-	// A trackpad's swipe: how far it has gone, when it last moved, and
-	// whether it was decided, the momentum after it swallowed.
+	off   ui.Point // Draggable 静止位置相对原位置的偏移
+	gen   int      // 甩动计数，每次换用新元素
+	flung int      // 1 表示飞向下一首，-1 表示上一首
+	enter float32  // 新封面进入方向，0 表示无
+	// 记录触控板位移、最后移动时间与手势是否已判定；判定后吞掉惯性事件。
 	swipe   float32
 	swipeAt time.Time
 	decided bool
-	// The song the cover shows, where it is in the play order, and where
-	// its cover goes as another comes (exit).
+	// 记录当前歌曲、播放顺序位置及切歌退出位置。
 	track string
 	at    int
 	exit  *ui.Motion
@@ -44,10 +35,7 @@ type coverKey struct {
 	gen int
 }
 
-// glareSource paints the glare as the shadow of a point, grown by Core
-// and blurred by Sigma, would be: the blur of a square Core from Center
-// each way. It rounds the cover's corners itself, where a clip would be
-// rasterized anew each frame the cover tilts in depth.
+// glareSource 以模糊方形模拟反光，自行处理圆角，避免三维倾斜时每帧重新栅格化裁剪。
 const glareSource = `package main
 
 var Center vec2
@@ -55,13 +43,11 @@ var Core float
 var Sigma float
 var Alpha float
 
-// erf approximates the error function, within 0.0002.
 func erf(x float) float {
 	x2 := x * x
 	return sign(x) * sqrt(1.0-exp(-x2*(1.2732395+0.147*x2)/(1.0+0.147*x2)))
 }
 
-// spread is how much of a line of length 2*Core around 0, blurred, is at d.
 func spread(d float) float {
 	k := 0.70710678 / Sigma
 	return 0.5 * (erf((d+Core)*k) - erf((d-Core)*k))
@@ -76,21 +62,17 @@ func Fragment(dst vec4, pos vec2) vec4 {
 
 var glareShader = sync.OnceValue(func() *shader.Shader { return shader.MustCompile(glareSource) })
 
-// coverSwing is how the cover goes to rest, or off.
 var coverSwing = ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.18}}
 
-// coverSlide is how a cover slides in, or off, as the song changes.
 var coverSlide = ui.Animation{Spring: ui.SpringOptions{Duration: 520 * time.Millisecond, Bounce: 0.12}}
 
-// swipeRest is how long a swipe is still before it is let go, for a
-// trackpad that sends no momentum after it.
+// swipeRest 为不发送惯性事件的触控板设置静止后松手的判定时长。
 const swipeRest = 140 * time.Millisecond
 
-// npCover shows the cover of tr, size across, which the pointer tilts,
-// drags and flings.
+// npCover 绘制支持倾斜、拖动和甩动的封面。
 func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32) {
 	cs, pl := &a.npCoverState, a.pl
-	far := size * 1.5 // where a cover flies off to
+	far := size * 1.5 // 封面飞出的方向
 	fling := func(dir int) {
 		cs.flung = dir
 		cs.off = ui.Point{X: -float32(dir) * far}
@@ -98,16 +80,15 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 	wrap := ui.Box(c.Key(coverKey{tr.ID, cs.gen})).Size(size, size).AlignSelf(ui.Start).Label(T("Album Cover"))
 	entering := cs.enter != 0
 	if entering {
-		// A new cover's first frame: it shows where it comes in from.
+		// 新封面的首帧直接放到进入动画起点。
 		cs.off, cs.enter = ui.Point{X: cs.enter}, 0
 	}
-	// Another song, not flung to, comes in from the side it is on in the
-	// play order, and the cover before goes off the other way.
+	// 非甩动切歌时按播放顺序决定进入方向，旧封面向反方向退出。
 	var enter *ui.Motion
 	if order, at := pl.PlayOrder(); cs.track != tr.Source+"\x00"+tr.ID {
 		if cs.exit != nil && !entering {
 			dir := float32(stepDir(cs.at, at, len(order)))
-			// Its copy leaves from this frame on, which first knows the way.
+			// 本帧首次确定退出方向，从此开始移动副本。
 			cs.exit.X = -dir * size * 0.5
 			enter = &ui.Motion{X: dir * size * 0.5, Scale: 0.92}
 		}
@@ -115,7 +96,6 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 	}
 	exit := cs.exit
 	if cs.flung != 0 {
-		// Flown off already.
 		exit = nil
 	}
 	wrap.Transition(ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
@@ -138,7 +118,7 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 		cs.off = ui.Point{}
 		c.AnimationFrame()
 	}
-	// Two fingers swiping across the trackpad move it as a drag does.
+	// 触控板双指横滑按拖动处理。
 	wrap.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind != ui.InputScroll || !ev.Precise || cs.flung != 0 {
 			return false
@@ -168,7 +148,7 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 
 	at := wrap.DragOffset()
 	if cs.flung != 0 && math.Abs(float64(at.X)) >= float64(far)*0.97 {
-		// Gone: the next cover comes in from the other side.
+		// 旧封面退出后，新封面从另一侧进入。
 		dir := cs.flung
 		cs.flung, cs.gen, cs.enter = 0, cs.gen+1, float32(dir)*far
 		if dir > 0 {
@@ -178,9 +158,8 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 		}
 	}
 
-	// It tilts toward the pointer, and swings as it is dragged.
 	px, py, over := wrap.PointerPosition()
-	// Flying to or from the bar, it neither tilts nor shines.
+	// 向播放器封面飞入或飞出时关闭倾斜和反光。
 	over = over && a.npT >= 1
 	tx, ty := float32(0), float32(0)
 	if over && !wrap.Dragging() {
@@ -204,14 +183,13 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 	if over || wrap.Dragging() {
 		wrap.Cursor(ui.CursorGrab)
 	}
-	// Flying off, it fades.
+	// 退出时同步淡出。
 	if f := float32(math.Abs(float64(at.X))) / far; f > 0.01 {
 		wrap.Opacity(1 - 0.85*min(f, 1))
 	}
 
 	wrap.Children(func() {
-		// The cover breathes: smaller while paused, a little nearer under
-		// the pointer. A retro player shows a pause as it stops turning.
+		// 暂停时封面略缩小，悬停时略靠近；复古播放器通过停止转动表现暂停。
 		style := a.settings.PlayerStyle
 		scale := float32(1)
 		if !pl.Playing() && style == "" {
@@ -236,14 +214,12 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 		radius := a.npRadius(c, 16, size)
 		box := ui.Box(c).Fill().Radius(radius).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
 		if math.Abs(float64(rx))+math.Abs(float64(ry)) > 0.05 {
-			// In depth only while tilted: flat, it draws as an image does.
+			// 仅倾斜时启用三维变换，平放时按普通图像绘制。
 			box.RotateX(rx).RotateY(ry).Perspective(900)
 		}
 		a.npBreathe(box, scale)
 		in := artIn(box, bitmap(art))
-		// A song with no cover, or one that failed to load, shows a cover
-		// of its own; one still loading, only a plain card, so that a note
-		// doesn't flash before every cover.
+		// 无封面或加载失败时显示默认封面；加载中只显示空卡片，避免每次加载都闪现音符。
 		missing := tr.Album.ImageURL == "" || (art != nil && art.failed)
 		switch {
 		case missing:
@@ -268,8 +244,7 @@ func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32
 	})
 }
 
-// letSwipeGo ends a trackpad's swipe: flung if it went far enough,
-// springing back if not.
+// letSwipeGo 按位移决定甩出或回弹。
 func (a *app) letSwipeGo(size float32, fling func(int)) {
 	cs := &a.npCoverState
 	switch {
@@ -283,8 +258,7 @@ func (a *app) letSwipeGo(size float32, fling func(int)) {
 	cs.swipe, cs.decided = 0, true
 }
 
-// stepDir tells which way the play order went from from to to, of n
-// songs: 1 on, -1 back, around its end as Next and Prev go.
+// stepDir 根据循环播放顺序判断方向：1 为下一首，-1 为上一首。
 func stepDir(from, to, n int) int {
 	switch {
 	case n > 2 && from == n-1 && to == 0:
@@ -297,8 +271,7 @@ func stepDir(from, to, n int) int {
 	return 1
 }
 
-// rubber holds a swipe's travel back past where it would fling, as a
-// drag past an edge.
+// rubber 在超过甩动阈值后增加阻力，模拟越界拖动。
 func rubber(d, size float32) float32 {
 	return ui.Rubberband(d, -size*0.5, size*0.5, size)
 }

@@ -7,35 +7,8 @@ import (
 	"testing"
 )
 
-// useImageHeaders sets ImageHeaders for a test, putting back what was there.
-func useImageHeaders(t *testing.T, f func(*url.URL) map[string]string) {
-	was := ImageHeaders
-	ImageHeaders = f
-	t.Cleanup(func() { ImageHeaders = was })
-}
-
-// A picture is asked for with the headers its source gives for it, such as
-// the cookie of the session it keeps its covers behind.
-func TestFetchWithImageHeaders(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Cookie") != "music-token=abc" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		w.Write([]byte("cover"))
-	}))
-	defer srv.Close()
-	useImageHeaders(t, func(u *url.URL) map[string]string {
-		return map[string]string{"Cookie": "music-token=abc"}
-	})
-	if b, err := Fetch(srv.URL + "/cover?id=1"); err != nil || string(b) != "cover" {
-		t.Fatalf("got %q, %v", b, err)
-	}
-}
-
-// Headers given for a host go no further than it: a redirect to another is
-// asked for without them, so a source's token never reaches a stranger.
-// Go itself only kept Cookie and Authorization back.
+// 为某主机设置的请求头不会离开该主机：重定向到其他主机时不会携带，
+// 音源令牌不会泄露给陌生人。Go 本身只会拦截 Cookie 和 Authorization。
 func TestHeadersStayOnTheirHost(t *testing.T) {
 	var leaked string
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,21 +16,23 @@ func TestHeadersStayOnTheirHost(t *testing.T) {
 		w.Write([]byte("cover"))
 	}))
 	defer other.Close()
-	// 127.0.0.1 and localhost are other hosts, as far as headers go.
+	// 就请求头而言，127.0.0.1 与 localhost 属于不同主机。
 	port := must(url.Parse(other.URL)).Port()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://localhost:"+port+"/c.jpg", http.StatusFound)
 	}))
 	defer srv.Close()
-	useImageHeaders(t, func(u *url.URL) map[string]string {
-		if u.Hostname() != "127.0.0.1" {
-			return nil
-		}
-		return map[string]string{"X-Token": "secret"}
-	})
-	if _, err := Fetch(srv.URL + "/c.jpg"); err != nil {
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/c.jpg", nil)
+	if err != nil {
 		t.Fatal(err)
 	}
+	headers := map[string]string{"X-Token": "secret"}
+	req.Header.Set("X-Token", "secret")
+	res, err := HeadersStay(srv.Client(), req.URL.Hostname(), headers).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
 	if leaked != "" {
 		t.Errorf("the redirect took the header along: %q", leaked)
 	}
@@ -70,10 +45,8 @@ func must[T any](v T, err error) T {
 	return v
 }
 
-// A picture whose URL says where its size goes, with {size}, as a source
-// gives it or escaped, is asked for the size it shows; one shown at no size
-// in particular is asked for at the most the app shows one at, and one
-// without it as it is.
+// URL 中的 {size}（原始或转义形式）会替换为显示尺寸；未指定尺寸时使用
+// 应用显示图片的最大尺寸；没有占位符的 URL 原样返回。
 func TestSizedImageFillsItsPlaceholder(t *testing.T) {
 	for _, c := range []struct {
 		in   string

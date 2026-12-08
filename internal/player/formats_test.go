@@ -17,8 +17,7 @@ func readFixture(t *testing.T, name string) []byte {
 	return b
 }
 
-// seekLands checks that a seek to each frame plays what decoding straight
-// through has there, to within tol.
+// seekLands 检查跳到各帧后播放的内容与顺序解码在该处的内容误差不超过 tol。
 func seekLands(t *testing.T, b []byte, ref []float32, tol float64, frames ...int64) {
 	t.Helper()
 	s, err := openStream(downloaded(b), 0)
@@ -40,7 +39,7 @@ func seekLands(t *testing.T, b []byte, ref []float32, tol float64, frames ...int
 	}
 }
 
-// snr is how far below ref the difference between got and ref is, in dB.
+// snr 返回 got 与 ref 的差异比 ref 低多少 dB。
 func snr(got, ref []float32) float64 {
 	var sig, noise float64
 	for i := range min(len(got), len(ref)) {
@@ -51,8 +50,7 @@ func snr(got, ref []float32) float64 {
 	return 10 * math.Log10(sig/noise)
 }
 
-// An ALAC .m4a plays exactly the samples it was encoded from, the first two
-// seconds of seek.flac, and lands on the frame it's asked for.
+// ALAC .m4a 精确播放编码前的采样（seek.flac 的前两秒），并能跳到指定帧。
 func TestALAC(t *testing.T) {
 	b := readFixture(t, "seek.m4a")
 	got := decodeAll(t, b)
@@ -66,9 +64,8 @@ func TestALAC(t *testing.T) {
 	seekLands(t, b, got, 0, 0, 1, 4095, 4096, 50000, 88199)
 }
 
-// An AAC .m4a drops the encoder's priming, as its edit list says, so it lines
-// up with what it was encoded from and is as long. A seek decodes the packet
-// before, whose sound overlaps the one sought to.
+// AAC .m4a 按编辑列表（edit list）丢弃编码器预填充，因此与原音频对齐且时长一致。
+// 跳转时会解码前一个包，其声音与目标包重叠。
 func TestAACInMP4(t *testing.T) {
 	b := readFixture(t, "seek-aac.m4a")
 	s, err := openStream(downloaded(b), 0)
@@ -85,13 +82,12 @@ func TestAACInMP4(t *testing.T) {
 	if db := snr(got, decodeAll(t, readFixture(t, "seek.flac"))); db < 20 {
 		t.Errorf("%.1f dB from the source", db)
 	}
-	// Noise the encoder substituted is random each time it's decoded.
+	// 编码器替换的噪声每次解码都不同。
 	seekLands(t, b, got, 0.05, 0, 1, 4096, 50000, 123457)
 }
 
-// An AAC .m4a cut into fragments, as a stream for DASH is, plays what the
-// whole one does. Its movie header has no edit list, so the encoder's priming
-// plays too: the fragments are what the whole one has after it.
+// 分片的 AAC .m4a（如 DASH 流）播放内容与完整文件相同。其影片头（movie header）
+// 没有编辑列表，因此编码器预填充也会播放：分片内容相当于完整文件去掉预填充后的部分。
 func TestFragmentedAAC(t *testing.T) {
 	b := readFixture(t, "seek-aac-frag.m4a")
 	got := decodeAll(t, b)
@@ -106,13 +102,12 @@ func TestFragmentedAAC(t *testing.T) {
 	seekLands(t, b, got, 0.05, 0, 1, 4096, 50000, 123457)
 }
 
-// AAC's packets each decode to 1024 frames, whatever its container says they
-// last: a seek lands where decoding straight through has the frame. Some sites'
-// files have a packet near the start a few frames shorter, which put every
-// seek past it that much off, as good as other audio for a second after.
+// AAC 的每个包都解码为 1024 帧，与容器声明的时长无关；跳转会落在顺序解码
+// 对应帧的位置。某些网站的文件在开头附近有一个包短几帧，导致其后的每次跳转
+// 都偏移同样帧数，跳转后约一秒的音频会错位。
 func TestAACPacketsOfOtherDurations(t *testing.T) {
 	b := bytes.Clone(readFixture(t, "seek-aac-frag.m4a"))
-	// The first fragment's packets last 1016 frames, its header says.
+	// 头部声明第一个分片的包时长是 1016 帧。
 	at := bytes.Index(b, []byte("tfhd")) + 4 + 8
 	if binary.BigEndian.Uint32(b[at:]) != 1024 {
 		t.Fatal("no default duration where expected")
@@ -142,8 +137,8 @@ func TestAACPacketsOfOtherDurations(t *testing.T) {
 	}
 }
 
-// A fragmented .m4a starts playing with only its first fragment in, its length
-// from its index, as a stream from a site serving DASH comes in.
+// 分片 .m4a 在只有第一个分片到达时即可播放，时长取自索引，
+// 与网站 DASH 流的到达方式一致。
 func TestFragmentedComingIn(t *testing.T) {
 	b := readFixture(t, "seek-aac-frag.m4a")
 	got := decodeAll(t, b)
@@ -166,8 +161,8 @@ func TestFragmentedComingIn(t *testing.T) {
 	}
 }
 
-// FLAC in a fragmented .m4a, as a lossless DASH stream has it, decodes to the
-// very samples of the FLAC file, and lands on the frame it's asked for.
+// 分片 .m4a 中的 FLAC（如无损 DASH 流）解码结果与 FLAC 文件采样完全一致，
+// 并能跳到指定帧。
 func TestFragmentedFLAC(t *testing.T) {
 	b := readFixture(t, "seek-flac-frag.m4a")
 	got := decodeAll(t, b)
@@ -181,9 +176,8 @@ func TestFragmentedFLAC(t *testing.T) {
 	seekLands(t, b, got, 0, 0, 1, 4095, 4096, 50000, 88199)
 }
 
-// An AAC file of ADTS frames, whole, knows its length from them; one still
-// coming in plays with the length its source says, and a seek past what's
-// been found finds the frames up to there.
+// 完整的 ADTS 帧 AAC 文件可从帧得出时长；边下边播时使用音源给出的时长，
+// 跳到尚未定位的位置会继续查找帧直到该处。
 func TestADTS(t *testing.T) {
 	b := readFixture(t, "seek.aac")
 	s, err := openStream(downloaded(b), 0)
@@ -222,8 +216,8 @@ func TestADTS(t *testing.T) {
 	}
 }
 
-// wavFile makes a WAV of the format tag, channels and bits given, holding
-// data, with a LIST chunk before it as some writers put there.
+// wavFile 按给定的格式标签、声道数和位数生成包含 data 的 WAV，
+// 并在其前放置一些写入器会加的 LIST 块。
 func wavFile(tag, channels, bits, rate int, data []byte) []byte {
 	align := channels * ((bits + 7) / 8)
 	le16 := func(v int) []byte { return binary.LittleEndian.AppendUint16(nil, uint16(v)) }
@@ -242,7 +236,7 @@ func wavFile(tag, channels, bits, rate int, data []byte) []byte {
 	b = append(b, le16(bits)...)
 	b = append(b, "LIST"...)
 	b = append(b, le32(5)...)
-	b = append(b, "INFOx\x00"...) // odd, so padded
+	b = append(b, "INFOx\x00"...) // 奇数长度，因此需要填充
 	b = append(b, "data"...)
 	b = append(b, le32(len(data))...)
 	b = append(b, data...)
@@ -250,8 +244,7 @@ func wavFile(tag, channels, bits, rate int, data []byte) []byte {
 	return b
 }
 
-// A WAV plays its samples as they are, of whichever kind, mono in both ears,
-// and a seek goes to the very frame.
+// WAV 按原样播放各种格式的采样，单声道会复制到双耳，跳转可精确到帧。
 func TestWAV(t *testing.T) {
 	const n = 3000
 	wave := func(i int) float64 { return 0.8 * math.Sin(float64(i)/7) }
@@ -270,7 +263,7 @@ func TestWAV(t *testing.T) {
 		name  string
 		file  []byte
 		mono  bool
-		right float64 // the right channel, of the left's
+		right float64 // 右声道相对左声道的系数
 		tol   float64
 	}{
 		{"16-bit stereo", wavFile(1, 2, 16, 44100, s16), false, -1, 2.0 / 32767},
@@ -297,8 +290,7 @@ func TestWAV(t *testing.T) {
 	}
 }
 
-// A WAV written as it's sent, saying nothing of its data's length, plays to
-// the end of the file.
+// 边写边发、未声明数据长度的 WAV 会播放到文件末尾。
 func TestWAVOfUnknownLength(t *testing.T) {
 	b := wavFile(1, 2, 16, 44100, make([]byte, 4000))
 	binary.LittleEndian.PutUint32(b[len(b)-4000-4:], 0)

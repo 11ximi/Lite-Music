@@ -10,12 +10,12 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// playingApp is an app playing a track with lyrics, at a position the test
-// sets with pl.Seek, and the number of times its view was built.
+// playingApp 返回正在播放带歌词歌曲的应用、测试器和视图构建次数。
+// 测试通过 pl.Seek 设置播放位置。
 func playingApp() (*app, *ui.Tester, *int) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
-	// A line every 10 seconds, sung over the first 5 of them.
+	// 每 10 秒一行，前 5 秒唱完。
 	var lrc string
 	for i := range 12 {
 		lrc += "[0" + string(rune('0'+i*10/60)) + ":" + string(rune('0'+i*10%60/10)) + "0.00]一二三四五六\n"
@@ -33,8 +33,7 @@ func playingApp() (*app, *ui.Tester, *int) {
 	return a, tt, &builds
 }
 
-// framesAt counts the frames the view asks for over a second, at 60 a
-// second, with playback held at pos.
+// framesAt 统计播放位置固定在 pos 时，一秒内视图请求的帧数（按 60 帧/秒推进）。
 func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	a.pl.Seek(pos)
 	tt.Frame()
@@ -51,17 +50,14 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	return asked
 }
 
-// Now Playing asks for frames only as fast as what it shows changes. The
-// Tester runs timers as it settles a frame, so this counts only what does
-// not change for a while: a frame log of the app (MYGO_FRAME_STATS) measures
-// the rest.
+// 正在播放只按内容变化请求帧。Tester 在稳定帧时执行定时器，
+// 因此这里只统计一段时间内不变的部分；其余帧由 MYGO_FRAME_STATS 统计。
 func TestNowPlayingFrameBudget(t *testing.T) {
 	a, tt, _ := playingApp()
 	if n := framesAt(a, tt, 12*time.Second); n > 3 {
 		t.Errorf("a page under the player: %d frames a second", n)
 	}
-	// Its rows still, the wall asks for no more than the lyrics beside it
-	// do: it moves only as it is moved.
+	// 静止的墙只随歌词刷新，不应额外请求帧。
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	a.nowPlaying, a.npPane = true, paneLyrics
 	lyricsFrames := framesAt(a, tt, 12*time.Second)
@@ -80,8 +76,24 @@ func TestNowPlayingFrameBudget(t *testing.T) {
 	}
 }
 
-// Home with a source's own page, its feature card at rest while nothing plays,
-// asks for no frames once shown.
+// 统计实际视图构建，包含 After 定时器触发的刷新。
+func TestLyricsIdleBuildBudget(t *testing.T) {
+	a, tt, builds := playingApp()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	a.nowPlaying, a.npPane = true, paneLyrics
+	a.pl.Seek(18 * time.Second)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	before := *builds
+	tt.Advance(time.Second)
+	n := *builds - before
+	t.Logf("歌词唱完后的视图构建：%d 次/秒", n)
+	if n > 3 {
+		t.Errorf("歌词空闲时仍频繁重建：%d 次/秒", n)
+	}
+}
+
+// 音源首页在无播放时显示后不再请求帧。
 func TestHomeFrameBudget(t *testing.T) {
 	a := newTestApp()
 	a.home = &music.Browse{Sections: []music.Section{
@@ -97,8 +109,7 @@ func TestHomeFrameBudget(t *testing.T) {
 	}
 }
 
-// Another song's backdrop fades in over the last one's, which is then let
-// go, so that the backdrop stops asking for frames.
+// 下一首的封面淡入完成后，上一首的封面被释放，背景不再请求帧。
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
@@ -118,14 +129,13 @@ func TestBackdropFadeEnds(t *testing.T) {
 	}
 }
 
-// A retro player paused, its record or reels still and its tonearm at
-// rest, asks for no frames.
+// 暂停的复古播放器不再请求帧。
 func TestRetroPlayerPausedFrameBudget(t *testing.T) {
 	for _, style := range playerStyles[1:] {
 		a := newTestApp()
 		a.settings.PlayerStyle = style.id
 		a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
-		a.pl.Seek(12 * time.Second) // cued, not playing
+		a.pl.Seek(12 * time.Second) // 已选入队列，未播放
 		a.nowPlaying, a.npPane = true, paneQueue
 		tt := ui.NewTester(a.view, 1200, 800)
 		settled(tt)

@@ -10,34 +10,31 @@ import (
 	aacpcm "github.com/tphakala/go-aac/pcm"
 )
 
-// adtsStream decodes an .aac, AAC in ADTS frames, each with a header saying
-// how long it is, finding them as it plays: a whole file's all up front, for
-// its length, and one coming in as they come, with the length its source
-// says. MyGo's decoder finds them all as it opens, which waits for all of a
-// stream to come in.
+// adtsStream 解码 .aac（ADTS 帧组成的 AAC）：每帧头记录帧长，边播放边定位帧。
+// 完整文件一次找全以确定时长；边下边播时按音源给出的时长，帧到达后再定位。
+// MyGo 的解码器在打开时找全所有帧，因此必须等整个流下载完。
 type adtsStream struct {
 	dl     *download
 	fd     *aacpcm.FrameDecoder
 	rate   int
 	offs   []int64
 	sizes  []int
-	more   func() bool // finds the next frame; nil once all are found
-	frames int64       // the length, or -1 if unknown
-	next   int         // the packet decoded next
-	pos    int64       // the frame Read returns next
-	skip   int64       // frames to drop before it
+	more   func() bool // 查找下一帧；全部找到后为 nil
+	frames int64       // 总帧数；未知时为 -1
+	next   int         // 下一个要解码的包
+	pos    int64       // Read 下一个返回的帧
+	skip   int64       // 此前要丢弃的帧数
 	packet []byte
 	pcm    []byte
 	pend   []float32
 	spec   *spectrum
-	drop   func() // lets the download go, as the stream closes
+	drop   func() // 关闭流时释放下载
 	once   sync.Once
 }
 
 var adtsRates = [...]int{96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350}
 
-// adtsHeader reads an ADTS frame's header: its length in bytes, and its
-// sample rate.
+// adtsHeader 读取 ADTS 帧头，返回帧的字节长度与采样率。
 func adtsHeader(h []byte) (length, rate int, ok bool) {
 	if len(h) < 7 || h[0] != 0xff || h[1]&0xf6 != 0xf0 {
 		return 0, 0, false
@@ -89,8 +86,7 @@ func (s *adtsStream) SampleRate() int { return s.rate }
 func (s *adtsStream) Channels() int   { return 2 }
 func (s *adtsStream) Len() int64      { return s.frames }
 
-// findMore finds the next frame, if there's one left to find. Once all are
-// found, the length is known.
+// findMore 查找下一帧（若还有）。全部找到后即可确定总帧数。
 func (s *adtsStream) findMore() bool {
 	if s.more == nil {
 		return false
@@ -121,7 +117,7 @@ func (s *adtsStream) Read(dst []float32) (int, error) {
 		s.next++
 		pcm, n, err := s.fd.DecodeFrame(s.pcm[:0], s.packet)
 		if err != nil {
-			continue // a frame gone bad: on to the next
+			continue // 坏帧：跳到下一帧
 		}
 		s.pcm = pcm
 		ch := s.fd.Channels()
@@ -147,8 +143,8 @@ func (s *adtsStream) Read(dst []float32) (int, error) {
 	return n, nil
 }
 
-// SetPosition goes to the frame holding frame, from the one before, whose
-// sound overlaps it, and drops what comes before frame.
+// SetPosition 跳到包含目标帧的帧：从前一帧开始解码（其声音与目标帧重叠），
+// 并丢弃目标帧之前的数据。
 func (s *adtsStream) SetPosition(frame int64) error {
 	frame = max(frame, 0)
 	if s.frames >= 0 {
@@ -172,7 +168,7 @@ func (s *adtsStream) Close() error {
 
 func (s *adtsStream) source() (*download, *spectrum) { return s.dl, s.spec }
 
-// readPacket reads the bytes of a packet into buf, waiting for them.
+// readPacket 把包读入 buf，未到齐时等待。
 func readPacket(dl *download, off int64, size int, buf []byte) ([]byte, error) {
 	if cap(buf) < size {
 		buf = make([]byte, size)

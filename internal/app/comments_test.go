@@ -10,8 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// commentsApp is Now Playing showing the comments of a song, one of them
-// loaded, and what the app posts, its hearts out of the way of the thumbs.
+// commentsApp 创建含一条评论的播放页并收集主线程任务，避开心形动画对点赞按钮的遮挡。
 func commentsApp() (*app, *ui.Tester, chan func()) {
 	a := newTestApp()
 	ch := posts(a)
@@ -27,9 +26,7 @@ func commentsApp() (*app, *ui.Tester, chan func()) {
 	return a, tt, ch
 }
 
-// The count on the comments' tab holds the last song's while the next
-// one's loads, for it to roll from one to the other, and goes once the
-// next song turns out to have none.
+// 新歌评论加载时保留旧计数用于滚动过渡，确认无评论后再移除。
 func TestCommentCountHoldsWhileLoading(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.comments = commentState{track: "\x002", lib: a.library, id: "2", loaded: true, total: 128}
@@ -54,8 +51,7 @@ func TestCommentCountHoldsWhileLoading(t *testing.T) {
 	}
 }
 
-// Now Playing shows an episode's comments under a tab of their own beside
-// what it is about, which stays chosen as the frames go.
+// 节目评论显示在简介旁的独立标签中，后续帧保留所选标签。
 func TestEpisodeComments(t *testing.T) {
 	asked := make(chan string, 4)
 	a := newTestApp()
@@ -85,8 +81,7 @@ func TestEpisodeComments(t *testing.T) {
 	}
 }
 
-// A comment's thumb likes it at once, counting the listener in, and asks the
-// source to; again, it unlikes it.
+// 评论点赞立即更新计数并请求音源，再次点击取消点赞。
 func TestLikeComment(t *testing.T) {
 	type call struct {
 		track, id string
@@ -116,7 +111,7 @@ func TestLikeComment(t *testing.T) {
 	}
 }
 
-// A like the source refuses goes back, and says so.
+// 音源拒绝点赞时回滚并提示。
 func TestLikeCommentGoesBack(t *testing.T) {
 	a, tt, ch := commentsApp()
 	fake(a).likeComment = func(string, string, bool) error { return errors.New("offline") }
@@ -132,73 +127,12 @@ func TestLikeCommentGoesBack(t *testing.T) {
 	}
 }
 
-// Enter posts what the listener wrote, shown first of the comments once the
-// source took it, emptying the field; what it refuses stays there to send
-// again.
-func TestPostComment(t *testing.T) {
-	type call struct{ track, text string }
-	calls := make(chan call, 4)
-	var answer error
-	a, tt, ch := commentsApp()
-	fake(a).postComment = func(track, text string) (*music.Comment, error) {
-		calls <- call{track, text}
-		if answer != nil {
-			return nil, answer
-		}
-		return &music.Comment{ID: "10", Text: text}, nil
-	}
-	if err := tt.Click("Write a comment…"); err != nil {
-		t.Fatal(err)
-	}
-
-	answer = errors.New("offline")
-	tt.Type("  真好听  ")
-	tt.Key(0, ui.KeyEnter)
-	if c := wait(t, calls, "the comment"); c != (call{"2", "真好听"}) {
-		t.Fatalf("posted %+v", c)
-	}
-	runPost(t, ch)
-	if len(a.comments.list) != 1 || a.comments.draft == "" || a.toast == "" {
-		t.Fatalf("refused: listed %+v, draft %q, toast %q", a.comments.list, a.comments.draft, a.toast)
-	}
-	tt.Frame()
-
-	answer = nil
-	tt.Key(0, ui.KeyEnter)
-	wait(t, calls, "the comment again")
-	runPost(t, ch)
-	tt.Frame()
-	if len(a.comments.list) != 2 || a.comments.list[0].ID != "10" || a.comments.total != 2 || a.comments.draft != "" {
-		t.Fatalf("listed %+v of %d, draft %q", a.comments.list, a.comments.total, a.comments.draft)
-	}
-}
-
-// Posting signed out asks the listener to sign in, keeping what they wrote.
-func TestPostCommentSignedOut(t *testing.T) {
-	a, tt, _ := commentsApp()
-	a.account = nil
-	fake(a).postComment = func(string, string) (*music.Comment, error) {
-		t.Error("asked the source")
-		return nil, nil
-	}
-	if err := tt.Click("Write a comment…"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Type("真好听")
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if !a.signIn.open || a.comments.draft != "真好听" {
-		t.Errorf("dialog open %v, draft %q", a.signIn.open, a.comments.draft)
-	}
-}
-
-// Comments load on from where they ended, once their foot comes into view,
-// and what a page shifted by new comments repeats isn't listed twice.
+// 滚动到底部后续载评论，过滤因新评论插入导致的分页重复项。
 func TestCommentPagesOverlap(t *testing.T) {
 	asked := make(chan int, 4)
 	a := newTestApp()
 	ch := posts(a)
-	without(a, "like", "isLiked", "postComment")
+	without(a, "like", "isLiked")
 	fake(a).comments = func(_ string, offset int) (*music.CommentPage, error) {
 		asked <- offset
 		if offset == 0 {

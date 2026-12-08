@@ -8,8 +8,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Each playlist header hides only its own rows without changing the page
-// or queue, and Enter restores their navigation.
+// 折叠歌单分区仅隐藏本区行，不改变页面和队列，Enter 可恢复导航。
 func TestSidebarPlaylistCollapse(t *testing.T) {
 	for _, tc := range []struct {
 		name, header, row, other string
@@ -53,7 +52,7 @@ func TestSidebarPlaylistCollapse(t *testing.T) {
 	}
 }
 
-// The plus still opens the naming dialog with both sections collapsed, without expanding either one.
+// 两个分区均折叠时，加号仍打开命名框且不展开分区。
 func TestNewPlaylistInCollapsedSidebar(t *testing.T) {
 	a := editTestApp()
 	tt := ui.NewTester(a.view, 1200, 800)

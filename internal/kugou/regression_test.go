@@ -16,7 +16,7 @@ import (
 )
 
 func TestGuestDurationUnits(t *testing.T) {
-	// Guest timeLength is in seconds; treating it as milliseconds wrongly rejected complete free songs.
+	// 游客 timeLength 单位为秒；此前误作毫秒，导致完整歌曲被拒绝。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		reply(w, object{"url": "https://audio.example/full.mp3", "timeLength": 180, "bitRate": 128000})
 	})
@@ -25,17 +25,6 @@ func TestGuestDurationUnits(t *testing.T) {
 		t.Fatal("complete guest stream rejected or mislabeled", e)
 	}
 }
-func TestLikedRestoresMissingSource(t *testing.T) {
-	// 旧版收藏未保存 Source，读取时须补全，避免收藏歌曲点播时找不到音源。
-	s := New(t.TempDir())
-	defer s.Close()
-	s.library.Tracks = []music.Track{{ID: testID(), Name: "Song"}}
-	page, err := s.Liked(0)
-	if err != nil || len(page.Tracks) != 1 || page.Tracks[0].Source != ID {
-		t.Fatal("旧收藏缺少播放音源", err)
-	}
-}
-
 func TestSearchOffsetsAndMalformedRows(t *testing.T) {
 	// 非整页偏移须跨页截取且坏数据不能无限扫描；此前漏填 Source 导致歌曲无法找到播放音源。
 	calls := 0
@@ -66,7 +55,7 @@ func TestSearchOffsetsAndMalformedRows(t *testing.T) {
 	}
 }
 func TestReplacementLoginInvalidatesOldResponses(t *testing.T) {
-	// A successful replacement login invalidates requests made with the old account during QR polling.
+	// 切换账号成功后，扫码期间发出的旧账号请求失效。
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +99,7 @@ func TestReplacementLoginInvalidatesOldResponses(t *testing.T) {
 	}
 }
 func TestCloseCancelsPollingInterval(t *testing.T) {
-	// Close must cancel a QR login waiting between polls immediately, rather than waiting for the next tick.
+	// 关闭立即取消轮询等待中的扫码登录。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) { reply(w, object{"data": object{"qrcode": "key"}}) })
 	s.pollInterval = time.Hour
 	prompted := make(chan struct{})
@@ -134,7 +123,7 @@ func TestCloseCancelsPollingInterval(t *testing.T) {
 	}
 }
 func TestChartPaginationAndRecommendations(t *testing.T) {
-	// Chart pages preserve order and recommended playlist cards retain their identity when opened.
+	// 榜单分页保序，打开推荐歌单时保留卡片信息。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/ocean/v6/rank/list":
@@ -181,7 +170,7 @@ func TestChartPaginationAndRecommendations(t *testing.T) {
 	}
 }
 func TestCanceledRequestIgnoresLateTransport(t *testing.T) {
-	// Even a transport that ignores cancellation cannot return or cache an old account response after sign-out.
+	// 传输层忽略取消时，退出后也不能返回或缓存旧账号响应。
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	s := New(t.TempDir())

@@ -7,8 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Scrolling either volume control changes the app's volume and clamps it;
-// wheel distances from Windows used to turn it by a quarter or more.
+// 滚动任一音量控件都会更新音量并限制范围；此前 Windows 滚轮一次会改变四分之一以上。
 func TestVolumeControlsScroll(t *testing.T) {
 	for _, control := range []string{"button", "slider"} {
 		t.Run(control, func(t *testing.T) {

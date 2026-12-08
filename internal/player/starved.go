@@ -5,21 +5,19 @@ import (
 	"time"
 )
 
-// starvedAfter is how long the playing stream may wait for its download before
-// the player says it's buffering: decoding takes milliseconds, and it's asked
-// for more only as there's room for it, so a call this long waits on bytes
-// that haven't come in, after a seek past them, or from a network slower
-// than the song.
+// starvedAfter 是播放流等待下载多久后播放器显示“正在缓冲”的阈值。解码只需
+// 毫秒，且只在有空间时才请求更多数据；因此一次调用耗时这么久，说明它在等待
+// 尚未到达的字节（跳转到未下载位置之后，或网络比歌曲播放更慢）。
 const starvedAfter = 250 * time.Millisecond
 
-// watched is the stream that plays, timing what it's asked.
+// watched 是正在播放的流，记录每次调用的耗时。
 type watched struct {
 	stream
 	now func() time.Time
-	// ended hears that a call that took starvedAfter or longer returned,
-	// for what said it's buffering to say so no more.
+	// 在耗时达到 starvedAfter 的调用返回时收到通知，
+	// 用于停止显示“正在缓冲”。
 	ended func()
-	since atomic.Int64 // when the call on its way began, in Unix nanoseconds, or 0
+	since atomic.Int64 // 当前调用的开始时间（Unix 纳秒），0 表示空闲
 }
 
 func (w *watched) Read(dst []float32) (int, error) {
@@ -43,7 +41,7 @@ func (w *watched) begin() func() {
 	}
 }
 
-// starved reports whether the call on its way has waited starvedAfter.
+// starved 报告当前调用是否已等待 starvedAfter。
 func (w *watched) starved() bool {
 	since := w.since.Load()
 	return since != 0 && w.now().UnixNano()-since >= int64(starvedAfter)

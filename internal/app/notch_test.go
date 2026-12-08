@@ -14,8 +14,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The notch, turned off, shows itself as the first song plays, and only
-// then; its button keeps it on.
+// 灵动岛关闭时只在首首歌曲播放时显示欢迎提示，点击按钮可常驻开启。
 func TestNotchGreetsOnce(t *testing.T) {
 	macOnly(t)
 	a := newTestApp()
@@ -45,7 +44,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 		t.Fatalf("kept: notch %v, greeting %v", a.settings.Notch, n.hello)
 	}
 
-	// Turned off again, it does not greet the next song.
+	// 再次关闭后，下一首不再触发欢迎提示。
 	a.settings.Notch = false
 	a.pl.Cue([]music.Track{{ID: "8", Name: "下一首", Duration: 200000}})
 	a.pl.Attach(out)
@@ -55,9 +54,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 	}
 }
 
-// The pointer resting on the greeting leaves it as it is, so its button can
-// be clicked. It used to open the player, which hid the button, and leaving
-// brought it back only to open again as the pointer came back to it.
+// 悬停欢迎提示时保持按钮可点；此前悬停会展开播放器并隐藏按钮，移开后又反复切换。
 func TestNotchGreetingKeptUnderPointer(t *testing.T) {
 	macOnly(t)
 	a := newTestApp()
@@ -74,7 +71,7 @@ func TestNotchGreetingKeptUnderPointer(t *testing.T) {
 		return mygo.Point{X: int(n.screenX + n.winW/2 + 120), Y: int(n.screenY + n.h0 + 28)}
 	}
 	n.poll()
-	n.enteredAt = n.lastInside.Add(-time.Second) // as if it had rested there
+	n.enteredAt = n.lastInside.Add(-time.Second) // 如同指针曾停在那里
 	n.poll()
 	if n.open {
 		t.Fatal("opened the player over the greeting")
@@ -91,7 +88,7 @@ func TestNotchGreetingKeptUnderPointer(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the notch as it greets, growing and grown.
+// 设置 MM_FRAMES 后，保存灵动岛欢迎提示展开中和展开后的画面。
 func TestFirstUseFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -101,7 +98,7 @@ func TestFirstUseFrames(t *testing.T) {
 	n := &notch{a: a, real: true, w0: 185, h0: 32, winW: notchOpenW + 60, winH: 240}
 	a.notch = n
 	a.pl.Cue([]music.Track{{ID: "7", Name: "NAINAINAI", Artists: []music.Artist{{Name: "ATARASHII GAKKO!"}}, Duration: 193877}})
-	main := ui.NewTester(a.view, 1200, 800) // for the app's colors
+	main := ui.NewTester(a.view, 1200, 800) // 用于取得应用配色
 	main.Frame()
 	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
 	tt.Frame()
@@ -113,8 +110,7 @@ func TestFirstUseFrames(t *testing.T) {
 	}
 }
 
-// macOnly skips a test of the greeting, which only macOS shows: the notch
-// is a Mac's.
+// macOnly 跳过仅 macOS 支持的灵动岛欢迎测试。
 func macOnly(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "darwin" {

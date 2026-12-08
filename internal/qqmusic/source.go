@@ -1,4 +1,4 @@
-// Package qqmusic provides QQ Music's web music source.
+// qqmusic 通过 QQ 音乐网页接口提供音乐。
 package qqmusic
 
 import (
@@ -43,7 +43,7 @@ type Source struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	client         *http.Client
-	endpoint       string // Test override for all service hosts.
+	endpoint       string // 测试时替换所有服务地址。
 	showSignInPage func(music.SignInPage) (string, error)
 	media          map[string]string
 	loginCancel    context.CancelFunc
@@ -91,7 +91,7 @@ func New(dataDir string) *Source {
 	return s
 }
 func (*Source) Info() music.Info {
-	return music.Info{ID: ID, Name: i18n.T("QQ Music"), Playback: music.PlaybackStream, Navigation: []music.NavItem{{Title: i18n.T("Home"), Builtin: "home", Icon: "home"}, {Title: i18n.T("Liked Songs"), Builtin: "liked", Icon: "heart"}, {Title: i18n.T("Charts"), Page: "charts", Icon: "chart"}, {Title: i18n.T("New Releases"), Page: "newalbums", Icon: "calendar"}, {Title: i18n.T("Playlists"), Page: "playlists", Icon: "playlist"}}}
+	return music.Info{ID: ID, Name: i18n.T("QQ Music"), Navigation: []music.NavItem{{Title: i18n.T("Home"), Builtin: "home", Icon: "home"}, {Title: i18n.T("Liked Songs"), Builtin: "liked", Icon: "heart"}, {Title: i18n.T("Charts"), Page: "charts", Icon: "chart"}, {Title: i18n.T("New Releases"), Page: "newalbums", Icon: "calendar"}, {Title: i18n.T("Playlists"), Page: "playlists", Icon: "playlist"}}}
 }
 func (*Source) Can(what string) bool {
 	switch what {
@@ -100,8 +100,6 @@ func (*Source) Can(what string) bool {
 	}
 	return false
 }
-func (*Source) Setting(string) string           { return "" }
-func (*Source) SetSetting(string, string) error { return music.ErrUnsupported }
 func (s *Source) saveLocked(next stored) error {
 	b, err := json.Marshal(next)
 	if err != nil {

@@ -1,15 +1,11 @@
-// Command tray draws internal/app/tray/tray-template.png, the app's icon in
-// the macOS menu bar: the record and tonearm of the app's icon, black on
-// transparent for macOS to tint, the tonearm knocked out of the record
-// around it. It draws from signed distances, supersampled, at 2× of the
-// menu bar's 18 points.
+// Command tray 生成 macOS 菜单栏模板图标：透明底黑色唱片与唱臂，供系统着色。
+// 使用有向距离与超采样，输出 18 点菜单栏尺寸的两倍像素。
 //
-// Run it from the repository root:
+// 从仓库根目录执行：
 //
 //	go run ./icon/tray
 //
-// With -preview dir, it also writes the icon over light and dark menu bars,
-// enlarged, to check by eye.
+// -preview dir 额外生成浅色和深色菜单栏预览，便于检查。
 package main
 
 import (
@@ -30,17 +26,16 @@ func dot(a, b pt) float64         { return a.x*b.x + a.y*b.y }
 func length(a pt) float64         { return math.Hypot(a.x, a.y) }
 func along(a, u pt, d float64) pt { return pt{a.x + u.x*d, a.y + u.y*d} }
 
-// The glyph, in points, before it is fit to the square.
+// 缩放至正方形前的图形，单位为点。
 var (
-	// The record, its label's edge cut as a ring, and the spindle's hole.
+	// 唱片、标签圆环与中心孔。
 	center    = pt{7.6, 10.6}
 	radius    = 7.0
 	labelEdge = 2.35
 	labelCut  = 0.8
 	spindle   = 0.85
 
-	// The tonearm: the stylus rests on the grooves, at tip, and the arm
-	// rises steeply from it to the pivot, past the record's edge.
+	// 唱针位于 tip，唱臂延伸到唱片外的转轴。
 	tip       = along(center, pt{math.Cos(0.5), -math.Sin(0.5)}, 4.15)
 	toPivot   = pt{math.Cos(1.15), -math.Sin(1.15)}
 	pivot     = along(tip, toPivot, 7.2)
@@ -49,22 +44,21 @@ var (
 	headLen   = 2.0
 	headWidth = 1.9
 	headR     = 0.45
-	// Knocked out of the record around the tonearm.
+	// 挖空唱臂周围的唱片区域。
 	gap = 0.75
 
-	// The glyph's longer side, centred in the 18-point square.
+	// 按较长边缩放，居中放入 18 点正方形。
 	fit = 15.6
 )
 
-// segDist is the distance from p to the segment ab.
+// segDist 返回点 p 到线段 ab 的距离。
 func segDist(p, a, b pt) float64 {
 	pa, ba := sub(p, a), sub(b, a)
 	h := math.Max(0, math.Min(1, dot(pa, ba)/dot(ba, ba)))
 	return length(sub(pa, pt{ba.x * h, ba.y * h}))
 }
 
-// headDist is the signed distance from p to the headshell, a rounded box
-// from the tip back along the arm.
+// headDist 返回点 p 到唱头圆角矩形的有向距离。
 func headDist(p pt) float64 {
 	v := pt{-toPivot.y, toPivot.x}
 	d := sub(p, tip)
@@ -81,8 +75,7 @@ func inside(p pt) bool {
 	return record && !knocked || arm < armWidth/2 || shell < 0 || hub < pivotR
 }
 
-// frame is the scale and offset from the square to the glyph, which fit
-// the glyph's bounds to the square.
+// frame 保存将图形边界适配到正方形的缩放与偏移。
 func frame() (scale float64, off pt) {
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for y := -5.0; y < 25; y += 0.02 {
@@ -96,8 +89,7 @@ func frame() (scale float64, off pt) {
 	return scale, pt{(x0+x1)/2 - 9/scale, (y0+y1)/2 - 9/scale}
 }
 
-// render draws the icon px pixels square, each pixel's alpha the share of
-// 16×16 samples inside the glyph.
+// render 绘制 px 像素正方形图标，以 16×16 超采样计算透明度。
 func render(px int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, px, px))
 	s := float64(px) / 18
@@ -120,8 +112,7 @@ func render(px int) *image.NRGBA {
 	return img
 }
 
-// preview puts the icon on a light menu bar and a dark one, tinted as
-// macOS tints it, and enlarged with nearest pixels so each one shows.
+// preview 生成深浅菜单栏预览，模拟系统着色并以最近邻放大。
 func preview(icon *image.NRGBA, zoom int) *image.NRGBA {
 	w := icon.Bounds().Dx()
 	pad := w / 3

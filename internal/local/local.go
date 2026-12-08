@@ -1,10 +1,6 @@
-// Package local is the built-in source of music files on disk: the folders the
-// listener chose, scanned for .mp3, .flac, .ogg, .wav, .m4a and .aac. What it
-// lists is held in memory and swapped whole as a scan goes on, so asking never
-// waits for one. What it keeps is in its data directory: library.json is the
-// listener's own (folders, likes, playlists, what was played), index.json only
-// saves reading the tags of files again, and covers/ holds the pictures found
-// inside files.
+// Package local 扫描用户选择的音乐目录，以内存快照提供查询。
+// 扫描时整体替换快照，查询无需等待；library.json 保存目录、收藏、歌单和播放记录，
+// index.json 缓存文件标签，covers/ 保存内嵌封面。
 package local
 
 import (
@@ -27,20 +23,16 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// ID is the source's ID, on every track it answers.
 const ID = "local"
 
 const (
 	pageSize = 200
-	// keepRecent is how many plays are kept, showRecent how many Recent answers:
-	// more are kept for those that went away with their folder to make room.
+	// 多保留一些播放记录，避免暂时离线的歌曲挤占展示名额。
 	keepRecent = 200
 	showRecent = 100
-	// homeRows is the most Home shows of what has a page of its own.
-	homeRows = 12
+	homeRows   = 12
 )
 
-// can is what Can says yes to, by the name of the plugin function.
 var can = map[string]bool{
 	"search": true, "playlists": true, "playlist": true, "album": true, "artist": true,
 	"liked": true, "recent": true, "isLiked": true, "like": true,
@@ -49,32 +41,29 @@ var can = map[string]bool{
 	"lyrics": true, "stream": true, "home": true, "browse": true,
 }
 
-// Source is a music.Source of the files in the listener's folders. It's safe
-// to use from any goroutine.
+// Source 提供本地音乐，支持并发调用。
 type Source struct {
 	dir string
 
-	// cat is what's listed now: never changed, only replaced. Reading it takes
-	// no lock.
+	// cat 构建后不再修改，只整体替换，读取无需加锁。
 	cat atomic.Pointer[catalog]
 
-	// mu is only held for moments: nothing under it touches the disk.
+	// mu 仅短暂持有，锁内不访问磁盘。
 	mu         sync.RWMutex
 	lib        library
 	onChange   func()
 	scanning   bool
-	scanGen    int64 // the scan under way; an older one publishes nothing
+	scanGen    int64 // 当前扫描代次，旧扫描不得发布结果
 	cancelScan func()
-	scanDone   chan struct{} // closes when the latest scan has stopped
-	saves      int64         // counts changes to lib, for writing the latest
+	scanDone   chan struct{} // 最新扫描停止后关闭
+	saves      int64         // 曲库修改序号，用于保存最新版本
 
-	// saveMu keeps writes of library.json in order, without holding up mu.
+	// saveMu 保证 library.json 按版本写入，不阻塞 mu。
 	saveMu sync.Mutex
-	saved  int64 // which change library.json holds
+	saved  int64 // 已写入 library.json 的版本
 }
 
-// New returns the source keeping its data in dataDir, listing what the last
-// scan found. It doesn't scan: see Rescan.
+// New 加载上次扫描结果；需调用 Rescan 才会扫描。
 func New(dataDir string) *Source {
 	s := &Source{dir: dataDir}
 	if b, err := os.ReadFile(s.libraryPath()); err == nil {
@@ -86,9 +75,8 @@ func New(dataDir string) *Source {
 	return s
 }
 
-// OnChange sets what's called, on any goroutine, after what the source lists
-// changed: a scan's batch and its end, folders, playlists, likes and plays.
-// Set it once, before the first Rescan.
+// OnChange 在目录、歌单、收藏、播放记录或扫描进度变化后回调，可在任意 goroutine 执行。
+// 首次 Rescan 前设置一次。
 func (s *Source) OnChange(fn func()) {
 	s.mu.Lock()
 	s.onChange = fn
@@ -104,14 +92,13 @@ func (s *Source) notify() {
 	}
 }
 
-// Folders returns the folders scanned.
 func (s *Source) Folders() []string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return slices.Clone(s.lib.Folders)
 }
 
-// AddFolders keeps the folders and starts a scan.
+// AddFolders 添加目录并启动扫描。
 func (s *Source) AddFolders(paths ...string) {
 	s.changeFolders(func(folders []string) []string {
 		for _, p := range paths {
@@ -126,7 +113,7 @@ func (s *Source) AddFolders(paths ...string) {
 	})
 }
 
-// RemoveFolder lets a folder go and starts a scan, which takes its tracks away.
+// RemoveFolder 移除目录并重新扫描，清除其中的歌曲。
 func (s *Source) RemoveFolder(path string) {
 	abs := cleanPath(path)
 	s.changeFolders(func(folders []string) []string {
@@ -153,21 +140,18 @@ func cleanPath(path string) string {
 	return filepath.Clean(path)
 }
 
-// Scanning reports whether a scan is under way.
 func (s *Source) Scanning() bool {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.scanning
 }
 
-// TrackCount is how many tracks are listed now.
 func (s *Source) TrackCount() int { return len(s.cat.Load().items) }
 
 func (s *Source) Info() music.Info {
 	return music.Info{
-		ID:       ID,
-		Name:     i18n.T("Local Files"),
-		Playback: music.PlaybackStream,
+		ID:   ID,
+		Name: i18n.T("Local Files"),
 		Navigation: []music.NavItem{
 			{Builtin: "home"},
 			{Title: i18n.T("Songs"), Page: "songs", Icon: "note"},
@@ -180,14 +164,10 @@ func (s *Source) Info() music.Info {
 
 func (s *Source) Can(what string) bool { return can[what] }
 
-func (s *Source) Setting(key string) string          { return "" }
-func (s *Source) SetSetting(key, value string) error { return nil }
-
 func (s *Source) SignIn() (*music.Account, error)  { return nil, music.ErrUnsupported }
 func (s *Source) SignOut() error                   { return music.ErrUnsupported }
 func (s *Source) Account() (*music.Account, error) { return nil, nil }
 
-// tokens are what a query's words must each match, in lower case.
 func tokens(query string) []string { return strings.Fields(strings.ToLower(query)) }
 
 func matches(text string, words []string) bool {
@@ -199,7 +179,6 @@ func matches(text string, words []string) bool {
 	return true
 }
 
-// pageOf cuts a page out of all, and says whether more follows it.
 func pageOf[T any](all []T, offset int) ([]T, bool) {
 	offset = min(max(offset, 0), len(all))
 	end := min(offset+pageSize, len(all))
@@ -252,7 +231,7 @@ func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music
 
 func (s *Source) Suggest(query string) ([]string, error) { return nil, music.ErrUnsupported }
 
-// publicPlaylist is a playlist as it's answered, of the tracks still on disk.
+// publicPlaylist 只统计仍在磁盘上的歌曲。
 func publicPlaylist(p *playlist, cat *catalog) music.Playlist {
 	out := music.Playlist{ID: p.ID, Name: p.Name, Mine: true}
 	for _, id := range p.Tracks {
@@ -343,10 +322,7 @@ func (s *Source) Like(id string, on bool) error {
 	}, true)
 }
 
-// LikeEpisode: files on disk are no podcasts.
-func (s *Source) LikeEpisode(string, bool) error { return music.ErrUnsupported }
-
-// Recent answers the tracks played last, those no longer on disk left out.
+// Recent 返回最近播放且仍在磁盘上的歌曲。
 func (s *Source) Recent() ([]music.Track, error) {
 	s.mu.RLock()
 	ids := slices.Clone(s.lib.Recent)
@@ -355,7 +331,6 @@ func (s *Source) Recent() ([]music.Track, error) {
 	return tracks[:min(len(tracks), showRecent)], nil
 }
 
-// Played puts the track first in Recent.
 func (s *Source) Played(track music.Track) {
 	if track.ID == "" {
 		return
@@ -479,10 +454,7 @@ func (s *Source) RemoveFromPlaylist(id string, trackIDs []string) error {
 	})
 }
 
-// MovePlaylistTrack moves a track within the order stored, which may hold more
-// than Playlist answers, while some are away.
-// MovePlaylistTrack moves a track of those Playlist lists, which leaves out any
-// not on disk now: they keep their places among the others.
+// MovePlaylistTrack 按可见歌曲的位置移动；暂时离线的歌曲仍保留在存储列表中。
 func (s *Source) MovePlaylistTrack(id string, from, to int) error {
 	cat := s.cat.Load()
 	return s.changePlaylist(id, func(p *playlist) error {
@@ -503,7 +475,6 @@ func (s *Source) MovePlaylistTrack(id string, from, to int) error {
 	})
 }
 
-func (s *Source) SavePlaylist(id string, on bool) error { return music.ErrUnsupported }
 func (s *Source) FollowArtist(id string, on bool) error { return music.ErrUnsupported }
 func (s *Source) SaveAlbum(id string, on bool) error    { return music.ErrUnsupported }
 func (s *Source) SavedAlbums(offset int) (*music.AlbumList, error) {
@@ -525,15 +496,11 @@ func (s *Source) Comments(trackID string, offset int) (*music.CommentPage, error
 func (s *Source) LikeComment(trackID, commentID string, on bool) error {
 	return music.ErrUnsupported
 }
-func (s *Source) PostComment(trackID, text string) (*music.Comment, error) {
-	return nil, music.ErrUnsupported
-}
 
-// lrcTime is how a line of LRC starts, which tells it from plain words.
+// lrcTime 用时间标签区分 LRC 和纯文本歌词。
 var lrcTime = regexp.MustCompile(`\[\d+:\d{2}`)
 
-// Lyrics answers the .lrc beside the file, or else what's in its tags if it's
-// timed: plain words can't follow the song.
+// Lyrics 优先读取同名 .lrc，否则读取标签中带时间的歌词。
 func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	it, ok := s.cat.Load().byID[id]
 	if !ok {
@@ -560,7 +527,7 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	return &music.Lyrics{}, nil
 }
 
-// Stream answers the file itself. The quality asked for doesn't come into it.
+// Stream 返回本地文件，忽略请求音质。
 func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 	it, ok := s.cat.Load().byID[id]
 	if !ok {
@@ -594,24 +561,12 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 	return st, nil
 }
 
-func (s *Source) RemotePlay(ids []string, start int, position int64) error {
-	return music.ErrUnsupported
-}
-func (s *Source) RemotePause() error                       { return music.ErrUnsupported }
-func (s *Source) RemoteResume() error                      { return music.ErrUnsupported }
-func (s *Source) RemoteSeek(position int64) error          { return music.ErrUnsupported }
-func (s *Source) RemoteVolume(percent int) error           { return music.ErrUnsupported }
-func (s *Source) RemoteState() (*music.RemoteState, error) { return nil, music.ErrUnsupported }
-func (s *Source) RemoteDevices() ([]music.Device, error)   { return nil, music.ErrUnsupported }
-func (s *Source) RemoteUse(deviceID string) error          { return music.ErrUnsupported }
-
-// library is what library.json keeps: the IDs of tracks that may be away for
-// now, and back when their folder is.
+// library 保存歌曲 ID，目录暂时离线时仍保留收藏和歌单。
 type library struct {
 	Folders   []string   `json:"folders,omitempty"`
-	Likes     []string   `json:"likes,omitempty"` // newest first
+	Likes     []string   `json:"likes,omitempty"` // 最新收藏在前
 	Playlists []playlist `json:"playlists,omitempty"`
-	Recent    []string   `json:"recent,omitempty"` // last played first
+	Recent    []string   `json:"recent,omitempty"` // 最近播放在前
 }
 
 type playlist struct {
@@ -643,9 +598,8 @@ func (s *Source) changePlaylist(id string, fn func(*playlist) error) error {
 	}, true)
 }
 
-// change makes a change to the library and writes it out, then says so if
-// told to. The write happens outside mu: what only reads isn't held up by the
-// disk. Of changes made at once, the last one's write holds them all.
+// change 修改并保存曲库，按需通知。磁盘写入在 mu 外完成，避免阻塞读取；
+// 并发修改只允许较新版本覆盖磁盘数据。
 func (s *Source) change(fn func() error, notify bool) error {
 	s.mu.Lock()
 	if err := fn(); err != nil {
@@ -671,8 +625,7 @@ func (s *Source) change(fn func() error, notify bool) error {
 	return err
 }
 
-// writeAtomic writes a file whole or not at all: to another name beside it,
-// then over it.
+// writeAtomic 先写同目录临时文件，再重命名替换，避免留下半个文件。
 func writeAtomic(path string, data []byte) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -682,7 +635,7 @@ func writeAtomic(path string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name()) // gone already, once renamed
+	defer os.Remove(f.Name())
 	_, err = f.Write(data)
 	err = errors.Join(err, f.Close())
 	if err != nil {

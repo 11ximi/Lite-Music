@@ -8,23 +8,22 @@ import (
 	"sync"
 )
 
-// wavStream decodes a WAV download for package audio: PCM as it is, whole
-// numbers of 8 to 32 bits or floating point, in frames all the same size. So a
-// seek goes straight to the byte of the frame it's asked for.
+// wavStream 为 audio 包解码 WAV 下载：按原样处理 8 到 32 位整数或浮点 PCM，
+// 帧大小固定，因此跳转可直接定位到目标帧的字节。
 type wavStream struct {
 	dl     *download
 	format wavFormat
-	start  int64 // the first frame's byte
-	frames int64 // the length, or -1 if unknown
+	start  int64 // 第一个帧的字节偏移
+	frames int64 // 总帧数；未知时为 -1
 	pos    int64
 	r      *downloadReader
 	buf    []byte
 	spec   *spectrum
-	drop   func() // lets the download go, as the stream closes
+	drop   func() // 关闭流时释放下载
 	once   sync.Once
 }
 
-// wavFormat is what a WAV's fmt chunk says of its frames.
+// wavFormat 是 WAV 的 fmt 块所描述的帧格式。
 type wavFormat struct {
 	rate, channels, bits, align int
 	float                       bool
@@ -46,9 +45,8 @@ func openWAVStream(dl *download) (*wavStream, error) {
 	return s, nil
 }
 
-// wavHeader reads a WAV's chunks up to its data: what its frames are, where
-// they start, and how many bytes of them there are, or 0 if it doesn't say, as
-// one written as it's sent may not.
+// wavHeader 读取 WAV 直到 data 块，返回帧格式、数据起始位置和字节数；
+// 边写边发的文件可能未声明长度，此时为 0。
 func wavHeader(dl *download) (f wavFormat, start, size int64, err error) {
 	if dl.waitFor(12) < 12 {
 		return f, 0, 0, io.ErrUnexpectedEOF
@@ -57,7 +55,7 @@ func wavHeader(dl *download) (f wavFormat, start, size int64, err error) {
 	if string(h[:4]) != "RIFF" && string(h[:4]) != "RF64" || string(h[8:12]) != "WAVE" {
 		return f, 0, 0, errors.New("wav: not a WAV file")
 	}
-	var ds64 int64 // the data's size, in an RF64's ds64 chunk
+	var ds64 int64 // RF64 的 ds64 块中的数据大小
 	off := int64(12)
 	haveFormat := false
 	for {
@@ -89,7 +87,7 @@ func wavHeader(dl *download) (f wavFormat, start, size int64, err error) {
 			}
 			return f, off, n, nil
 		}
-		off += n + n&1 // chunks are padded to an even length
+		off += n + n&1 // 块长度填充为偶数
 	}
 }
 
@@ -111,7 +109,7 @@ func parseWAVFormat(b []byte) (wavFormat, error) {
 		bits:     int(binary.LittleEndian.Uint16(b[14:])),
 	}
 	if tag == wavExtensible && len(b) >= 26 {
-		tag = binary.LittleEndian.Uint16(b[24:]) // the sub-format GUID's first two bytes
+		tag = binary.LittleEndian.Uint16(b[24:]) // 子格式 GUID 的前两个字节
 	}
 	switch {
 	case tag == wavPCM && f.bits >= 8 && f.bits <= 32:
@@ -120,7 +118,7 @@ func parseWAVFormat(b []byte) (wavFormat, error) {
 	default:
 		return f, errors.New("wav: only PCM and floating point are supported")
 	}
-	// Bits are stored in whole bytes, high-aligned.
+	// 位深按整字节存储，且高位对齐。
 	if f.channels < 1 || f.rate < 1 || f.align < f.channels*((f.bits+7)/8) {
 		return f, errors.New("wav: bad format")
 	}
@@ -131,8 +129,7 @@ func (s *wavStream) SampleRate() int { return s.format.rate }
 func (s *wavStream) Channels() int   { return 2 }
 func (s *wavStream) Len() int64      { return s.frames }
 
-// Read gives stereo: a mono file in both ears, and the front left and right of
-// one with more, which WAV puts first.
+// Read 始终输出立体声：单声道复制到双耳；多声道取 WAV 排在最前的前左和前右。
 func (s *wavStream) Read(dst []float32) (int, error) {
 	frames := len(dst) / 2
 	if s.frames >= 0 {
@@ -168,7 +165,7 @@ func (s *wavStream) Read(dst []float32) (int, error) {
 	return 0, err
 }
 
-// sample reads the sample b starts with.
+// sample 读取 b 起始处的采样。
 func (s *wavStream) sample(b []byte) float32 {
 	switch {
 	case s.format.float && s.format.bits == 64:
@@ -177,7 +174,7 @@ func (s *wavStream) sample(b []byte) float32 {
 		return math.Float32frombits(binary.LittleEndian.Uint32(b))
 	}
 	switch (s.format.bits + 7) / 8 {
-	case 1: // the only one unsigned
+	case 1: // 唯一无符号的格式
 		return float32(int(b[0])-128) / (1 << 7)
 	case 2:
 		return float32(int16(binary.LittleEndian.Uint16(b))) / (1 << 15)

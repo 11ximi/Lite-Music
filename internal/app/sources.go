@@ -10,32 +10,30 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// T returns text in the listener's language; see package i18n.
+// T 返回当前语言的译文，见 i18n 包。
 func T(text string) string { return i18n.T(text) }
 
-// TC is T of a text that reads differently by what it's about.
+// TC 按上下文选择译文。
 func TC(text, context string) string { return i18n.TC(text, context) }
 
-// Tf is T of a format, formatted.
+// Tf 翻译格式串并格式化。
 func Tf(format string, args ...any) string { return i18n.Tf(format, args...) }
 
-// N marks text kept in a table for T to translate when it shows.
+// N 标记表中待显示时再翻译的文本。
 func N(text string) string { return i18n.N(text) }
 
-// capabilities are the names a source's Can is asked about as its library is
-// made, ahead of the views that hide what it can't do. A plugin knows from
-// compiling it, so the first frame shows the source as it stays.
+// 创建音源库时预先查询 capabilities，供视图隐藏不支持的功能。
 var capabilities = []string{
 	"signIn", "signOut", "account",
 	"search", "suggest",
 	"playlists", "playlist", "album", "artist", "liked", "recent",
 	"home", "browse",
-	"isLiked", "like", "likeEpisode",
-	"createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack", "savePlaylist",
+	"isLiked", "like",
+	"createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack",
 	"followArtist", "saveAlbum", "savedAlbums",
 	"shows", "show", "subscribeShow",
-	"stations", "stationNext",
-	"comments", "likeComment", "postComment",
+	"stations",
+	"comments", "likeComment",
 	"lyrics", "stream",
 }
 
@@ -49,56 +47,52 @@ func probeCaps(src music.Source) map[string]bool {
 	return caps
 }
 
-// library is what the app has of a source. What a source answers goes here,
-// so an answer that comes after the listener switched to another source lands
-// where it belongs, and shows when they come back.
+// library 保存单个音源的状态；切换后才返回的结果仍写入原库，切回时即可显示。
 type library struct {
 	id      string
 	src     music.Source
-	caps    map[string]bool // what it can do
-	started bool            // what it lists was asked for
+	caps    map[string]bool // 音源支持的能力
+	started bool            // 已请求过列表内容
 
 	account      *music.Account
-	accountBusy  bool // it's being asked who's signed in
-	accountAsked bool // it has said who's signed in, or failed to
-	// needsSignIn and needsSetup say the source answered ErrSignIn or
-	// ErrSetup, and asked says the listener was already taken there once.
+	accountBusy  bool // 正在查询账号
+	accountAsked bool // 已确认账号或查询失败
+	// needsSignIn 和 needsSetup 记录音源要求登录或设置，asked 防止重复自动跳转。
 	needsSignIn, needsSetup bool
 	askedSignIn, askedSetup bool
-	// setupReason is what the source said it needs setting up for, if it did.
+	// setupReason 保留音源返回的设置原因。
 	setupReason string
 
-	mine, saved []music.Playlist // the listener's playlists: made, and saved
-	mineAt      time.Time        // when they were last asked for
-	savingPl    map[string]bool  // the playlists whose saving or its end is on its way
+	mine, saved []music.Playlist // 用户歌单：自建和收藏
+	mineAt      time.Time        // 上次请求时间
 
-	liked      map[string]bool // the tracks known to be liked, or not
-	wantLikes  []string        // the tracks a heart showed for, to ask about
-	likedList  []music.Track   // the liked songs' page
+	liked      map[string]bool // 已知喜欢状态的歌曲
+	wantLikes  []string        // 本帧显示过心形按钮、待查询的歌曲
+	likedList  []music.Track   // 喜欢歌曲页
 	likedPaged paged
-	likedAt    time.Time // when the liked songs' first page was asked for
-	likedFresh bool      // it's being asked for anew
+	likedAt    time.Time // 喜欢歌曲首页的请求时间
+	likedFresh bool      // 正在重新请求
 
 	recent      []music.Track
-	home        *music.Browse // the source's own Home
+	home        *music.Browse // 音源自定义首页
 	homeErr     string
 	homeLoading bool
-	homeAt      time.Time // when what the home page shows was asked for
+	homeAt      time.Time // 首页内容上次请求时间
 
 	playlists map[string]*music.Playlist
 	loadingPl map[string]bool
-	plAt      map[string]time.Time // when each playlist loaded was asked for
-	freshPl   map[string]bool      // the loaded playlists being asked for anew
+	plAt      map[string]time.Time // 各歌单上次加载时间
+	freshPl   map[string]bool      // 正在刷新的已加载歌单
 	plErr     map[string]string
 	artists   map[string]*artistData
 	albums    map[string]*albumData
 	shows     map[string]*showData
 	browses   map[string]*browseData
 	searches  map[route]*searchData
-	searched  route // the search last shown, which the sidebar goes back to
+	searched  route // 侧栏返回时显示的最近搜索
 
 	subscribed     []music.Show
-	subscribedOnce bool // what the listener subscribes to was asked
+	subscribedOnce bool // 已请求订阅列表
 	subscribedBusy bool
 	subscribedErr  string
 
@@ -117,7 +111,7 @@ func newLibrary(src music.Source) *library {
 	return lib
 }
 
-// forget drops what was loaded of the source, whose answers may have changed.
+// forget 清空可能已失效的音源缓存。
 func (l *library) forget() {
 	l.playlists = map[string]*music.Playlist{}
 	l.loadingPl = map[string]bool{}
@@ -136,19 +130,16 @@ func (l *library) forget() {
 	l.stations, l.stationsOnce = nil, false
 }
 
-// can reports whether the source does what's named.
 func (l *library) can(what string) bool { return l != nil && l.caps[what] }
 
-// accountUnknown reports whether the source is yet to say who's signed in.
+// accountUnknown 表示音源尚未返回账号状态。
 func (l *library) accountUnknown() bool { return l.can("account") && !l.accountAsked }
 
-// signedOut reports whether the source wants a listener and has none, which it
-// isn't known to until it said so.
+// signedOut 仅在音源确认需要登录且没有账号后返回 true。
 func (l *library) signedOut() bool {
 	return l.can("signIn") && l.account == nil && !l.accountUnknown()
 }
 
-// name is what the listener knows the source as.
 func (l *library) name() string {
 	if l.id == local.ID {
 		return T("Local Files")
@@ -156,7 +147,7 @@ func (l *library) name() string {
 	return l.src.Info().Name
 }
 
-// libOf returns the library of the source id, or nil.
+// libOf 按音源 ID 查库，找不到则返回 nil。
 func (a *app) libOf(id string) *library {
 	for _, lib := range a.libs {
 		if lib.id == id {
@@ -166,8 +157,7 @@ func (a *app) libOf(id string) *library {
 	return nil
 }
 
-// trackLib returns the library of the source of tr, or the active one's for a
-// track that doesn't say.
+// trackLib 查找歌曲所属音源库，未声明音源时使用当前库。
 func (a *app) trackLib(tr *music.Track) *library {
 	if lib := a.libOf(tr.Source); lib != nil {
 		return lib
@@ -175,11 +165,8 @@ func (a *app) trackLib(tr *music.Track) *library {
 	return a.library
 }
 
-// boot loads the active source's pages, and picks up playback where it was left.
-// The others are asked once they're needed: a plugin runs from when it's first
-// asked.
+// boot 加载当前音源页面并恢复播放，其他音源按需加载。
 func (a *app) boot() {
-	a.keepCheckingPlugins()
 	a.startLibrary(a.library)
 	a.restoreSession()
 	if a.local != nil {
@@ -187,7 +174,7 @@ func (a *app) boot() {
 	}
 }
 
-// startLibrary loads what the sidebar and Home show of a source, once.
+// startLibrary 首次加载音源的侧栏和首页。
 func (a *app) startLibrary(lib *library) {
 	if lib.started {
 		return
@@ -198,7 +185,7 @@ func (a *app) startLibrary(lib *library) {
 	a.loadHome(lib)
 }
 
-// activate makes lib the active source: its sidebar and pages show.
+// activate 切换当前音源库及其侧栏和页面。
 func (a *app) activate(lib *library) {
 	if lib == a.library {
 		return
@@ -211,33 +198,22 @@ func (a *app) activate(lib *library) {
 	a.startLibrary(lib)
 }
 
-// switchSource goes to a source's Home, as the sidebar's switcher does.
+// switchSource 与侧栏切换器一样打开目标音源首页。
 func (a *app) switchSource(id string) {
 	if lib := a.libOf(id); lib != nil && lib != a.library {
 		a.open(route{page: pageHome, src: id})
 	}
 }
 
-// leaveSource makes the first source on the active one, as the one active was
-// turned off or removed: on the Plugins page, where that's done, the page stays,
-// now of that source; elsewhere, its Home shows.
+// leaveSource 在当前音源停用后切到首个启用音源。
 func (a *app) leaveSource() {
-	next := a.libs[0]
-	if a.route.page != pagePlugins || a.nowPlaying {
-		a.switchSource(next.id)
-		return
-	}
-	a.activate(next)
-	// Still the page it was, scrolled as it was.
-	a.route.src = next.id
-	a.scrolled = a.route
+	a.switchSource(a.libs[0].id)
 }
 
-// errNoAnswer stands for a source that answered nothing where it had to answer
-// something, which shouldn't take the app down with it.
+// errNoAnswer 表示音源未返回必需结果，避免空结果导致崩溃。
 var errNoAnswer = errors.New("the source gave no answer")
 
-// answered says errNoAnswer of a nil answer to a question without an error.
+// answered 将无错误的空结果转换为 errNoAnswer。
 func answered[T any](v *T, err error) (*T, error) {
 	if v == nil && err == nil {
 		return nil, errNoAnswer
@@ -245,10 +221,7 @@ func answered[T any](v *T, err error) (*T, error) {
 	return v, err
 }
 
-// problem makes out what went wrong with what a source was asked, for a page's
-// error state or a toast: msg, with what the source said. ErrSignIn and
-// ErrSetup take the listener where they can fix it, the first time only if
-// nobody asked for this in particular.
+// problem 为页面或提示生成错误说明；ErrSignIn 和 ErrSetup 引导修复，非主动操作只自动引导一次。
 func (a *app) problem(lib *library, err error, msg string) string {
 	log.Printf("source %s: %s: %v", lib.id, msg, err)
 	switch {
@@ -263,7 +236,7 @@ func (a *app) problem(lib *library, err error, msg string) string {
 		lib.needsSetup, lib.setupReason = true, music.Reason(err)
 		if !lib.askedSetup {
 			lib.askedSetup = true
-			a.openPlugins()
+			a.openSourceSettings()
 		}
 		if lib.setupReason != "" {
 			return lib.setupReason
@@ -275,8 +248,7 @@ func (a *app) problem(lib *library, err error, msg string) string {
 	return msg + ": " + err.Error()
 }
 
-// actionFailed says that something the listener did didn't work, taking them
-// where they can fix it if that's the reason.
+// actionFailed 提示操作失败，必要时引导登录或设置。
 func (a *app) actionFailed(lib *library, err error, msg string) {
 	log.Printf("source %s: %s: %v", lib.id, msg, err)
 	switch {
@@ -284,24 +256,21 @@ func (a *app) actionFailed(lib *library, err error, msg string) {
 		a.promptSignIn(lib)
 	case errors.Is(err, music.ErrSetup):
 		lib.needsSetup, lib.setupReason = true, music.Reason(err)
-		a.openPlugins()
+		a.openSourceSettings()
 	default:
 		a.toast = msg
 	}
 }
 
-// sourceFailed hears from the player that a source wants something of the
-// listener before it plays.
+// sourceFailed 接收播放器报告的音源前置要求。
 func (a *app) sourceFailed(source string, err error) {
 	if lib := a.libOf(source); lib != nil {
 		a.problem(lib, err, T("Couldn't play this song"))
 	}
 }
 
-// libraryChanged shows what changed in a source that says so, as files found
-// on disk: other pages load anew as they open. The page showing stays as it is,
-// rather than going blank at each batch of files, but for a page the source
-// makes up, or Home, which take the new one in place as it comes.
+// libraryChanged 响应音源内容变化：其他页面下次打开刷新，当前页保留旧内容；
+// 首页和音源自定义页面原位刷新，避免每批文件扫描都清空页面。
 func (a *app) libraryChanged(lib *library) {
 	was := *lib
 	lib.forget()
@@ -340,7 +309,6 @@ func (a *app) libraryChanged(lib *library) {
 	}
 }
 
-// reload loads what the page of r shows anew.
 func (a *app) reload(r route) {
 	if r.page == pageBrowse {
 		a.loadBrowse(a.libOf(r.src), r.id, true)

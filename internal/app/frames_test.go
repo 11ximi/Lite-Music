@@ -9,13 +9,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/local"
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// framesDir is where MM_FRAMES says to save a look at the views, which a test
-// skips without.
+// framesDir 读取 MM_FRAMES 指定的截图目录，未设置则跳过测试。
 func framesDir(t *testing.T) string {
 	t.Helper()
 	dir := os.Getenv("MM_FRAMES")
@@ -25,7 +23,7 @@ func framesDir(t *testing.T) string {
 	return dir
 }
 
-// With MM_FRAMES set, saves Home as it greets a listener with no music yet.
+// 设置 MM_FRAMES 后，保存尚无音乐时的首页。
 func TestHomeEmptyFrame(t *testing.T) {
 	dir := framesDir(t)
 	a := localApp(t)
@@ -34,7 +32,7 @@ func TestHomeEmptyFrame(t *testing.T) {
 	saveFrame(t, dir, "home-empty.png", tt.Image())
 }
 
-// framesTracks are songs with covers, by an invented band.
+// framesTracks 提供虚构乐队的带封面歌曲。
 func framesTracks(a *app) []music.Track {
 	covers := []struct{ from, to ui.Color }{
 		{ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)},
@@ -55,7 +53,7 @@ func framesTracks(a *app) []music.Track {
 	return tracks
 }
 
-// With MM_FRAMES set, saves a playlist's page.
+// 设置 MM_FRAMES 后，保存歌单页。
 func TestPlaylistFrame(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
@@ -73,7 +71,7 @@ func TestPlaylistFrame(t *testing.T) {
 	saveFrame(t, dir, "playlist.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves Now Playing with lyrics following a song.
+// 设置 MM_FRAMES 后，保存歌词跟随歌曲的播放页。
 func TestNowPlayingFrame(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
@@ -93,7 +91,7 @@ func TestNowPlayingFrame(t *testing.T) {
 	saveFrame(t, dir, "now-playing.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves Now Playing for a local song with no cover.
+// 设置 MM_FRAMES 后，保存无封面本地歌曲的播放页。
 func TestNowPlayingNoCoverFrame(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
@@ -111,8 +109,7 @@ func TestNowPlayingNoCoverFrame(t *testing.T) {
 	saveFrame(t, dir, "now-playing-no-cover.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves Now Playing growing out of the player bar's
-// cover, a frame every 50 ms, and shrinking back into it, in a sheet each.
+// 设置 MM_FRAMES 后，每 50 ms 截图，分别拼接播放页从播放器封面展开和缩回的过程。
 func TestNowPlayingMotionFrames(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
@@ -140,7 +137,7 @@ func TestNowPlayingMotionFrames(t *testing.T) {
 	tt.Frame()
 	sheet("np-close.png")
 
-	// Pulled down halfway, then let go to fall into the bar.
+	// 下拉到一半后松手，使其收回播放器。
 	a.nowPlaying = true
 	settled(tt)
 	tt.Press(450, 300)
@@ -156,7 +153,7 @@ func TestNowPlayingMotionFrames(t *testing.T) {
 	sheet("np-let-go.png")
 }
 
-// contactSheet lays shots out in rows of cols, each a third of its size.
+// contactSheet 按 cols 列拼接截图，每张缩至原尺寸的三分之一。
 func contactSheet(shots []image.Image, cols int) image.Image {
 	b := shots[0].Bounds()
 	cw, ch := b.Dx()/3, b.Dy()/3
@@ -173,46 +170,7 @@ func contactSheet(shots []image.Image, cols int) image.Image {
 	return out
 }
 
-// With MM_FRAMES set, saves the Plugins page as it lists the sources: the local
-// files, a plugin that asks for a couple of things, and one just installed.
-func TestPluginsFrame(t *testing.T) {
-	dir := framesDir(t)
-	a := newTestApp()
-	a.libs = nil
-	a.local = local.New(t.TempDir())
-	addFake(a, a.local)
-	plugin := newFakeSource("radio-garden")
-	plugin.info.Name = "Example Source"
-	plugin.info.Version = "1.2.0"
-	plugin.info.Settings = []music.Setting{
-		{Key: "apiKey", Label: "API Key", Help: "Keys are free for personal use.", Link: "https://example.com/keys"},
-		{Key: "region", Label: "Region"},
-	}
-	plugin.vals["region"] = "Nordics"
-	a.library = addFake(a, plugin)
-	a.account = &music.Account{ID: "1", Name: "Alex"}
-	a.needsSetup = true
-	// GH, from GitHub with no icon of its own, shows its owner's picture.
-	wasAvatar := ownerAvatar
-	defer func() { ownerAvatar = wasAvatar }()
-	ownerAvatar = func(owner string) string { return "avatar:" + owner }
-	a.art.art[sized("avatar:o", pluginTileSize*3)] = &artwork{bmp: ui.NewBitmap(coverImage(ui.RGB(20, 20, 30), ui.RGB(90, 200, 170)))}
-	gh := addFake(a, githubPlugin(t))
-	a.settings.PluginUpdates = map[string]string{gh.id: "v0.2.0"}
-	tools := &guardedSource{fakeSource: newFakeSource("tools")}
-	tools.info.Name = "Podcast Tools"
-	tools.perms.Process = []string{"ffmpeg"}
-	tools.perms.Network = []string{"api.example.com"}
-	addFake(a, tools)
-	a.local.AddFolders(t.TempDir())
-	a.installer.marked = gh.id // as it shows just installed
-	tt := pluginsView(a, 1100)
-	settled(tt)
-	saveFrame(t, dir, "plugins.png", tt.Image())
-}
-
-// With MM_FRAMES set, saves Now Playing with and without a radio: the
-// radio chip used to lift the cover almost against the tabs.
+// 设置 MM_FRAMES 后，保存电台和普通播放页；此前电台标签会将封面挤到标签栏附近。
 func TestNowPlayingRadioFrames(t *testing.T) {
 	dir := framesDir(t)
 	for _, size := range [][2]int{{880, 580}, {900, 650}, {1200, 800}, {1400, 900}, {600, 1400}} {
@@ -234,8 +192,7 @@ func TestNowPlayingRadioFrames(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves Now Playing in each retro player style, a third
-// of the way through a song, playing and paused.
+// 设置 MM_FRAMES 后，保存各复古样式在歌曲三分之一处播放和暂停的画面。
 func TestRetroPlayerFrames(t *testing.T) {
 	dir := framesDir(t)
 	for _, style := range playerStyles[1:] {

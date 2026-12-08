@@ -14,24 +14,22 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Cache keeps the songs played on disk, so that they play again at once,
-// and without the network: each named for its source, its ID at the source
-// and its quality, as <key>-<quality>.<type>, with what its stream was
-// beside it in the same name's .json. Once they take more than the limit,
-// those played longest ago go first.
+// Cache 保存播放过的歌曲，便于下次立即播放且无需联网。
+// 文件按“音源-ID-音质”命名，同名的 .json 保存流信息。
+// 超过容量上限时，优先删除最久未播放的歌曲。
 type Cache struct {
 	dir string
 
 	mu    sync.Mutex
-	limit int64 // in bytes; 0 keeps nothing
+	limit int64 // 字节数；0 表示不保留
 }
 
-// NewCache returns a cache in dir of limit bytes.
+// NewCache 返回使用 dir 目录、上限为 limit 字节的缓存。
 func NewCache(dir string, limit int64) *Cache {
 	return &Cache{dir: dir, limit: limit}
 }
 
-// SetLimit changes how much the cache may take, and drops what is over.
+// SetLimit 修改缓存上限，并删除超出部分。
 func (c *Cache) SetLimit(limit int64) {
 	c.mu.Lock()
 	c.limit = limit
@@ -39,33 +37,30 @@ func (c *Cache) SetLimit(limit int64) {
 	c.prune("")
 }
 
-// cacheKey names a song's files, whatever the source's IDs look like: they
-// are the source's, and may hold anything.
+// cacheKey 生成歌曲文件名；哈希后只保留安全字符。
 func cacheKey(source, id, quality string) string {
 	sum := sha256.Sum256([]byte(source + "\x00" + id))
 	return hex.EncodeToString(sum[:16]) + "-" + quality
 }
 
-// keepable reports whether a song of quality and type ext may be kept: they
-// name its file, so only those known, which keep it in the cache's folder.
+// keepable 判断音质和扩展名能否用于文件名，避免写出缓存目录之外。
 func keepable(quality, ext string) bool {
 	return slices.Contains(music.Qualities, quality) && slices.Contains(songTypes, ext)
 }
 
-// lookup returns a song kept at quality or a better one, open to read, with
-// its stream.
+// lookup 返回音质不低于 quality 的缓存歌曲及其流信息。
 func (c *Cache) lookup(source, id, quality string) (*download, *music.Stream, bool) {
 	f, st, ok := c.find(source, id, quality)
 	if !ok {
 		return nil, nil, false
 	}
-	// Played now: the last to go.
+	// 现在播放过，最后再删除。
 	now := time.Now()
 	os.Chtimes(f.Name(), now, now)
 	return opened(f, st.Size), st, true
 }
 
-// has reports whether a song is kept at quality or a better one.
+// has 判断是否缓存了音质不低于 quality 的歌曲。
 func (c *Cache) has(source, id, quality string) bool {
 	f, _, ok := c.find(source, id, quality)
 	if ok {
@@ -74,8 +69,7 @@ func (c *Cache) has(source, id, quality string) bool {
 	return ok
 }
 
-// find opens a song kept at quality or a better one, all of it there, with its
-// stream.
+// find 打开音质不低于 quality、文件完整的缓存歌曲及其流信息。
 func (c *Cache) find(source, id, quality string) (*os.File, *music.Stream, bool) {
 	if c == nil {
 		return nil, nil, false
@@ -104,9 +98,8 @@ func (c *Cache) find(source, id, quality string) (*os.File, *music.Stream, bool)
 	return nil, nil, false
 }
 
-// download fetches the song of the stream st, asked for at quality, into a
-// file, to keep once it has all come in; or into memory, if the cache would
-// not keep it.
+// download 按 quality 把流 st 的歌曲下载到文件，全部到达后保留；
+// 缓存无法保留时则下载到内存。
 func (c *Cache) download(source, id, quality string, st *music.Stream) *download {
 	part := c.part(st)
 	if part == nil {
@@ -117,9 +110,8 @@ func (c *Cache) download(source, id, quality string, st *music.Stream) *download
 	})
 }
 
-// part makes a file for a song of the stream st to come into, or returns
-// nil if the cache would not keep it. Each has a name of its own: the same
-// song played again while it still comes in has another.
+// part 为流 st 创建临时文件；缓存不会保留时返回 nil。
+// 同名歌曲再次下载会得到不同文件。
 func (c *Cache) part(st *music.Stream) *os.File {
 	if c == nil {
 		return nil
@@ -127,7 +119,7 @@ func (c *Cache) part(st *music.Stream) *os.File {
 	c.mu.Lock()
 	limit := c.limit
 	c.mu.Unlock()
-	// A song of more than a quarter of it would push out too many.
+	// 单曲超过缓存上限的四分之一会挤掉太多歌曲。
 	if limit <= 0 || st.Size > limit/4 {
 		return nil
 	}
@@ -141,10 +133,9 @@ func (c *Cache) part(st *music.Stream) *os.File {
 	return f
 }
 
-// keep keeps the song of the stream st, n bytes, from the file part, which
-// is closed, and drops what is over the limit then. It's kept at the quality
-// the source says it is, or else the one asked for. It returns where the song
-// is: kept, or still at part.
+// keep 把已关闭的临时文件 part 中的 n 字节歌曲保留到缓存，
+// 并按音源声明的音质修正文件名，然后清理超出上限的部分。
+// 返回歌曲位置，以及是否已保留。
 func (c *Cache) keep(source, id, quality string, st *music.Stream, part string, n int64) (string, bool) {
 	c.mu.Lock()
 	limit := c.limit
@@ -157,8 +148,7 @@ func (c *Cache) keep(source, id, quality string, st *music.Stream, part string, 
 		kept.Type = "mp3"
 	}
 	kept.Size = n
-	// The URL and its headers are of no use once it's here, and a source may
-	// sign them.
+	// 文件已落盘，URL 和请求头不再需要，且可能带有签名。
 	kept.URL, kept.Headers = "", nil
 	if slices.Contains(music.Qualities, kept.Quality) {
 		quality = kept.Quality
@@ -177,7 +167,7 @@ func (c *Cache) keep(source, id, quality string, st *music.Stream, part string, 
 	return path, true
 }
 
-// Size returns how many bytes the songs kept take.
+// Size 返回缓存歌曲占用的字节数。
 func (c *Cache) Size() int64 {
 	var n int64
 	for _, f := range c.songs() {
@@ -186,7 +176,7 @@ func (c *Cache) Size() int64 {
 	return n
 }
 
-// Clear drops every song kept.
+// Clear 删除全部缓存歌曲。
 func (c *Cache) Clear() {
 	for _, f := range c.songs() {
 		c.remove(f.path)
@@ -199,6 +189,7 @@ type cachedSong struct {
 	used time.Time
 }
 
+// songs 返回缓存目录中的歌曲文件。
 func (c *Cache) songs() []cachedSong {
 	entries, _ := os.ReadDir(c.dir)
 	var out []cachedSong
@@ -221,18 +212,21 @@ func (c *Cache) remove(path string) {
 	os.Remove(strings.TrimSuffix(path, filepath.Ext(path)) + ".json")
 }
 
-// prune drops the songs played longest ago until the rest fit the limit,
-// but keep, the song just kept.
+// prune 删除最久未播放的歌曲，直到不超过上限；keep 指定的歌曲保留。
 func (c *Cache) prune(keep string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.dropParts()
 	songs := c.songs()
-	slices.SortFunc(songs, func(a, b cachedSong) int { return a.used.Compare(b.used) })
 	var total int64
 	for _, f := range songs {
 		total += f.size
 	}
+	// 容量未超限时无需排序，减少下载完成后的锁占用。
+	if total <= c.limit {
+		return
+	}
+	slices.SortFunc(songs, func(a, b cachedSong) int { return a.used.Compare(b.used) })
 	for _, f := range songs {
 		if total <= c.limit {
 			return
@@ -244,8 +238,7 @@ func (c *Cache) prune(keep string) {
 	}
 }
 
-// dropParts removes the files of songs that never all came in, left by an
-// app that quit as they came: one coming in is written to every moment.
+// dropParts 删除一小时前未下载完成的临时文件。
 func (c *Cache) dropParts() {
 	parts, _ := filepath.Glob(filepath.Join(c.dir, "*.part"))
 	for _, path := range parts {

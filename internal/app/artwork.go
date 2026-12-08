@@ -24,60 +24,45 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// artwork is a cover, decoded and ready to draw, with what the player
-// derives from it: its color, and a blurred copy to fill a backdrop.
+// artwork 保存可绘制封面及派生的主色和模糊背景。
 type artwork struct {
 	bmp      *ui.Bitmap
 	backdrop *ui.Bitmap
-	tint     ui.Color // the cover's most vivid color
+	tint     ui.Color // 封面最鲜艳的颜色
 	failed   bool
-	used     time.Time // when it was last asked for
-	size     int       // the bytes it keeps: its data, and the backdrop's pixels
+	used     time.Time // 上次请求时间
+	size     int       // 保留的字节数：封面数据及背景像素
 }
 
-// artCache loads covers on goroutines and keeps them, up to artLimit
-// bytes: their pixels on the GPU while they show, and on the CPU only
-// their data, which takes a fraction of the pixels. Its methods run on
-// the main thread; post runs a function there.
+// artCache 在协程中加载封面，缓存上限为 artLimit 字节；显示时保留 GPU 像素，CPU 只留压缩数据。
+// 所有方法由主线程调用，后台结果通过 post 返回。
 type artCache struct {
 	art map[string]*artwork
-	// gone are the covers dropped, for as long as something else holds
-	// them: Now Playing keeps the cover it shows, which comes back as it
-	// was rather than loading again.
+	// gone 弱引用已淘汰但仍被页面持有的封面，重新获取时复用，避免重复加载。
 	gone map[string]weak.Pointer[artwork]
 	busy map[string]bool
-	// loads are the covers loading, by their key of sized, and sources the
-	// data they are of, by url: the sizes of a cover asked for at once
-	// fetch it once between them, and a backdrop decodes with the cover
-	// it is of. Each goes once the last that wants it has loaded, so it
-	// keeps no data or pixels past that.
+	// loads 按尺寸键共享加载，sources 按 URL 共享下载；背景与封面共享解码，最后一个加载完成后释放中间数据。
 	loads   map[string]*artLoad
 	sources map[string]*artSource
 	sem     chan struct{}
-	pixels  *pixelBudget // of the covers decoding at once
+	pixels  *pixelBudget // 并发解码的封面数
 	post    func(func())
 	now     func() time.Time
-	size    int // the bytes the covers in art keep
+	size    int // art 中封面占用的字节数
 	limit   int
-	// decoded counts the pixels of the covers decoded since the heap
-	// last went back to the system, which tidy has it do once they stop.
+	// decoded 统计上次归还堆内存后解码的像素，空闲时由 tidy 触发归还。
 	decoded int
 	tidy    *time.Timer
 }
 
-// artLimit is how many bytes of covers the cache keeps. A cover keeps its
-// data, some 50–100 KB for Now Playing's and a few for a row's, so this
-// is thousands: going back to a page shows its covers as they were,
-// however long ago it showed them, rather than loading them again.
+// artLimit 限制压缩封面数据的总字节数；不按时间过期，返回旧页面可直接复用。
 const artLimit = 64 << 20
 
 func newArtCache(post func(func())) *artCache {
 	return &artCache{art: map[string]*artwork{}, gone: map[string]weak.Pointer[artwork]{}, busy: map[string]bool{}, loads: map[string]*artLoad{}, sources: map[string]*artSource{}, sem: make(chan struct{}, 8), pixels: newPixelBudget(decodePixels), post: post, now: time.Now, limit: artLimit}
 }
 
-// add keeps a cover, and drops those asked for least recently once the
-// covers take more than the limit, down to three quarters of it, so that
-// it sorts them seldom. Those showing were asked for last, and stay.
+// 超限时按最近使用顺序淘汰到上限的四分之三，减少排序频率，正在显示的封面因刚被访问而保留。
 func (c *artCache) add(key string, a *artwork) {
 	c.art[key] = a
 	c.size += a.size
@@ -105,7 +90,7 @@ func (c *artCache) add(key string, a *artwork) {
 	}
 }
 
-// get returns the cover at url, or nil while it loads.
+// get 返回封面，加载期间返回 nil。
 func (c *artCache) get(url string, backdrop bool) *artwork {
 	if url == "" {
 		return nil
@@ -146,23 +131,21 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 				c.add(key, &artwork{failed: true, used: c.now()})
 				return
 			}
-			// A backdrop shares the bitmap of the cover it is of, which
-			// each counts: the cache keeps either without the other.
+			// 背景与封面共享位图但各计容量，因为任意一项都可能单独保留。
 			a := &artwork{bmp: l.bmp, tint: l.tint, used: c.now(), size: l.size}
 			if blurred != nil {
 				a.backdrop = ui.NewBitmap(blurred)
 				a.size += len(blurred.Pix)
 			}
 			c.add(key, a)
-			// Shown by the frame post draws, the cover drops its pixels,
-			// which its data decodes again if they are needed.
+			// 保留到 post 触发的显示帧之后再释放像素，后续可从压缩数据重新解码。
 			time.AfterFunc(artRelease, func() { mygo.RunOnMain(l.bmp.ReleasePixels) })
 		})
 	}()
 	return nil
 }
 
-// artLoad is a cover loading at a size, for the cover and its backdrop.
+// artLoad 在同一尺寸下供封面和背景共享。
 type artLoad struct {
 	once sync.Once
 	src  *artSource
@@ -171,23 +154,21 @@ type artLoad struct {
 	tint ui.Color
 	size int
 	err  error
-	n    int // those waiting for it, counted on the main thread
-	// pixels are those of the cover as it came, which decoding it took.
+	n    int // 等待该加载的数量，在主线程计数
+	// pixels 记录原始封面解码所需的像素数。
 	pixels int
 }
 
-// artSource is the data of a cover being fetched, for its sizes loading:
-// those its image server makes at the size asked fetch one each.
+// artSource 共享下载数据；支持服务端缩放的不同尺寸各自下载。
 type artSource struct {
 	url  string
 	once sync.Once
 	data []byte
 	err  error
-	n    int // the loads of it, counted on the main thread
+	n    int // 引用该加载的数量，在主线程计数
 }
 
-// hold returns the load of the cover a key of sized names, the one
-// loading already if there is one, until letGo.
+// hold 获取并持有指定尺寸的共享加载，直到 letGo。
 func (c *artCache) hold(key string) *artLoad {
 	l := c.loads[key]
 	if l == nil {
@@ -205,8 +186,7 @@ func (c *artCache) hold(key string) *artLoad {
 	return l
 }
 
-// letGo lets go of a load that hold returned, and of its data once
-// nothing loading wants either.
+// letGo 释放加载引用，无其他使用者时一并释放下载数据。
 func (c *artCache) letGo(key string, l *artLoad) {
 	if l.n--; l.n > 0 {
 		return
@@ -220,15 +200,12 @@ func (c *artCache) letGo(key string, l *artLoad) {
 	}
 }
 
-// load fetches and decodes the cover a key of sized names, on a goroutine,
-// unless another has: those after the first wait for it.
+// load 在协程中下载并解码；同键后续请求等待首个请求完成。
 func (c *artCache) load(key string, l *artLoad) {
 	l.once.Do(func() {
 		_, px := splitSized(key)
 		s := l.src
-		// A cover holds its place from its fetch to its decode, so that
-		// covers fetch no faster than they decode: those fetched waiting
-		// kept their data, megabytes each as sources give them.
+		// 从下载到解码持续占用并发槽，防止下载快于解码而堆积数 MB 的原图。
 		c.sem <- struct{}{}
 		defer func() { <-c.sem }()
 		s.once.Do(func() { s.data, s.err = music.Fetch(s.url) })
@@ -245,15 +222,10 @@ func (c *artCache) load(key string, l *artLoad) {
 	})
 }
 
-// decodePixels is how many pixels of covers decode at once: a cover as a
-// source gives it can be 3000 pixels across, which decodes into some
-// 25 MB before it shrinks to a row's, and eight of those at once took
-// hundreds of megabytes. Small covers decode eight at a time as before;
-// covers that big, two or three.
+// decodePixels 限制并发解码像素总量；3000 像素宽的图缩小前可占约 25 MB，大图只允许两三张，小图仍可八张并行。
 const decodePixels = 24 << 20
 
-// coverPixels returns how many pixels the cover of data has, or 0 if its
-// header doesn't say.
+// coverPixels 从图像头读取像素数，无法读取时返回 0。
 func coverPixels(data []byte) int {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(stillCover(data)))
 	if err != nil {
@@ -262,17 +234,13 @@ func coverPixels(data []byte) int {
 	return cfg.Width * cfg.Height
 }
 
-// tidyAfter is how long after the last cover of many decoded the heap
-// they took goes back to the system, and tidyPixels how many pixels of
-// covers that takes: Go keeps the memory a burst of decoding took for
-// minutes, which the system counts as the app's all that while.
+// 大量解码结束并空闲 tidyAfter 后归还堆内存，tidyPixels 为触发阈值，避免 Go 长时间保留峰值占用。
 const (
 	tidyAfter  = 3 * time.Second
 	tidyPixels = 32 << 20
 )
 
-// tidyUp has the heap the covers decoded took go back to the system, once
-// enough decoded and none has for a while.
+// tidyUp 在大量解码结束且空闲一段时间后归还堆内存。
 func (c *artCache) tidyUp() {
 	if c.decoded < tidyPixels {
 		return
@@ -288,7 +256,7 @@ func (c *artCache) tidyUp() {
 				return
 			}
 			c.tidy = nil
-			// Those still loading tidy up once they have.
+			// 仍有加载任务时，由它们完成后再清理。
 			if len(c.loads) > 0 {
 				return
 			}
@@ -299,7 +267,7 @@ func (c *artCache) tidyUp() {
 	c.tidy = t
 }
 
-// pixelBudget lets those that take pixels of it go on while they fit.
+// pixelBudget 按可用像素容量限制并发。
 type pixelBudget struct {
 	mu         sync.Mutex
 	cond       sync.Cond
@@ -312,8 +280,7 @@ func newPixelBudget(size int) *pixelBudget {
 	return b
 }
 
-// take waits until n pixels are free, and takes them: all of them, for
-// more than there are. It returns how many it took, to give back.
+// take 等待并占用 n 个像素；单图超限时占满预算以便独占处理，返回实际占用量供释放。
 func (b *pixelBudget) take(n int) int {
 	n = min(n, b.size)
 	b.mu.Lock()
@@ -332,14 +299,10 @@ func (b *pixelBudget) give(n int) {
 	b.cond.Broadcast()
 }
 
-// artRelease is how long a cover keeps its pixels once loaded: past the
-// frame that first shows it, and the smaller copies it shows from there.
+// artRelease 保留像素至首次显示帧及其缩略图生成之后。
 const artRelease = 2 * time.Second
 
-// artOf decodes the data of a cover to show at px, as a bitmap to draw and an
-// image to measure, with the bytes of its data. One much bigger than it shows
-// is kept smaller: a file's embedded cover can be thousands of pixels across.
-// Its bitmap is made only of the smaller copy, never of the cover as it came.
+// artOf 解码封面并按 px 缩小，只为缩小后的图像创建位图，避免嵌入式大封面产生完整位图。
 func artOf(b []byte, px int) (*ui.Bitmap, image.Image, int, error) {
 	b = stillCover(b)
 	img, err := decodeImage(b)
@@ -362,14 +325,12 @@ func artOf(b []byte, px int) (*ui.Bitmap, image.Image, int, error) {
 	return bmp, img, len(b), nil
 }
 
-// fetchURL is the URL to fetch the cover a key of sized names from: one
-// the size it shows, from a source whose image server makes it so.
+// fetchURL 优先使用音源提供的服务端缩放地址。
 func fetchURL(key string) string {
 	url, px := splitSized(key)
 	return music.SizedImage(url, px)
 }
 
-// splitSized takes a key of sized apart.
 func splitSized(key string) (string, int) {
 	i := strings.LastIndexByte(key, '#')
 	if i < 0 {
@@ -382,8 +343,7 @@ func splitSized(key string) (string, int) {
 	return key[:i], px
 }
 
-// shrinkArt scales img to px on its longer side, and encodes it for a bitmap,
-// which keeps its data to decode its pixels again.
+// shrinkArt 将长边缩至 px 并编码，位图保留数据以便重新解码像素。
 func shrinkArt(img image.Image, px int) (image.Image, []byte, error) {
 	size := img.Bounds().Size()
 	w, h := px, size.Y*px/size.X
@@ -400,10 +360,7 @@ func shrinkArt(img image.Image, px int) (image.Image, []byte, error) {
 	return small, buf.Bytes(), nil
 }
 
-// halveTo halves img while it stays at least twice px on its longer side,
-// each pixel the mean of the four it covers: a scale that blends many
-// pixels into each, as one to a row's size from 3000 pixels does, takes
-// three times as long without.
+// halveTo 先逐次按四像素均值减半，直到长边不足 px 的两倍；大图直接高质量缩放约慢三倍。
 func halveTo(img image.Image, px int) image.Image {
 	size := img.Bounds().Size()
 	for max(size.X, size.Y) >= 4*px {
@@ -414,22 +371,12 @@ func halveTo(img image.Image, px int) image.Image {
 	return img
 }
 
-func fetchImage(url string) (image.Image, error) {
-	b, err := music.Fetch(url)
-	if err != nil {
-		return nil, err
-	}
-	return decodeImage(b)
-}
-
 func decodeImage(b []byte) (image.Image, error) {
 	img, _, err := image.Decode(bytes.NewReader(stillCover(b)))
 	return img, err
 }
 
-// stillCover returns the data of a cover that the decoders read. Some
-// covers are animated WebP, whatever their name says, which they cannot:
-// those show their first frame.
+// stillCover 将动态 WebP 转为首帧静态图，不依赖文件扩展名，避免静态解码器失败。
 func stillCover(b []byte) []byte {
 	if still := firstWebPFrame(b); still != nil {
 		return still
@@ -437,8 +384,7 @@ func stillCover(b []byte) []byte {
 	return b
 }
 
-// firstWebPFrame returns the first frame of an animated WebP as a still
-// WebP of its own, or nil if b is not one.
+// firstWebPFrame 提取动态 WebP 首帧，非动态 WebP 返回 nil。
 func firstWebPFrame(b []byte) []byte {
 	if len(b) < 12 || string(b[:4]) != "RIFF" || string(b[8:12]) != "WEBP" {
 		return nil
@@ -471,8 +417,7 @@ func firstWebPFrame(b []byte) []byte {
 		if name != "ANMF" || len(body) < 16 {
 			continue
 		}
-		// A frame: where it sits, its size, how long it shows, then its
-		// image as the chunks of a still WebP, its alpha first if any.
+		// 帧头包含位置、尺寸和时长，随后是静态 WebP 数据块，透明度块在前。
 		w, h := body[6:9], body[9:12]
 		frame := body[16:]
 		var alpha []byte
@@ -491,7 +436,7 @@ func firstWebPFrame(b []byte) []byte {
 				if alpha == nil {
 					return riff(whole)
 				}
-				// Alpha needs the extended header, which carries the size.
+				// 带透明度时必须用含尺寸的扩展头。
 				vp8x := []byte{'V', 'P', '8', 'X', 10, 0, 0, 0, 0x10, 0, 0, 0}
 				vp8x = append(append(vp8x, w...), h...)
 				return riff(vp8x, alpha, whole)
@@ -502,7 +447,6 @@ func firstWebPFrame(b []byte) []byte {
 	}
 }
 
-// shrink averages img down to n×n pixels.
 func shrink(img image.Image, n int) *image.RGBA {
 	b := img.Bounds()
 	out := image.NewRGBA(image.Rect(0, 0, n, n))
@@ -523,8 +467,7 @@ func shrink(img image.Image, n int) *image.RGBA {
 	return out
 }
 
-// dominantColor returns the most vivid color that covers much of img: the
-// hue that its saturated pixels share most, at their mean.
+// dominantColor 取覆盖较广的鲜艳色相，并平均该色相的饱和像素。
 func dominantColor(img image.Image) ui.Color {
 	small := shrink(img, 24)
 	const buckets = 18
@@ -581,15 +524,13 @@ func hsv(r, g, b float64) (h, s, v float64) {
 	return h, s, v
 }
 
-// blurImage returns img shrunk and blurred, more saturated, to fill a
-// backdrop behind what plays, scaled up as smooth as it is.
+// blurImage 缩小并模糊封面、增强饱和度，用作平滑放大的背景。
 func blurImage(img image.Image) *image.RGBA {
 	const n = 48
 	small := shrink(img, n)
 	px := make([][3]float64, n*n)
 	for i := range px {
 		r, g, b := float64(small.Pix[4*i]), float64(small.Pix[4*i+1]), float64(small.Pix[4*i+2])
-		// More saturated, as light through colored glass.
 		l := 0.3*r + 0.59*g + 0.11*b
 		px[i] = [3]float64{l + (r-l)*1.5, l + (g-l)*1.5, l + (b-l)*1.5}
 	}
@@ -607,8 +548,7 @@ func blurImage(img image.Image) *image.RGBA {
 	return out
 }
 
-// boxBlur blurs px of n×n pixels by a box of radius r, across then down,
-// clamping at the edges.
+// boxBlur 先横向再纵向做半径 r 的均值模糊，边缘使用钳制采样。
 func boxBlur(px, tmp [][3]float64, n, r int) {
 	at := func(i int) int { return max(0, min(n-1, i)) }
 	for y := range n {

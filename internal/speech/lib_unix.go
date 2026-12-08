@@ -4,8 +4,7 @@ package speech
 
 import "github.com/ebitengine/purego"
 
-// openLibrary loads the library at path, its symbols global so that the
-// libraries loaded after it link to them.
+// openLibrary 加载动态库并公开符号，供后续加载的库链接。
 func openLibrary(path string) (uintptr, error) {
 	return purego.Dlopen(path, purego.RTLD_NOW|purego.RTLD_GLOBAL)
 }

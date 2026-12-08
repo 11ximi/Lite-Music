@@ -6,9 +6,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// setMenu gives the app its menu bar, in the listener's language and named as
-// the app is, with the settings in the app menu and the player's controls in a
-// menu of their own. A change of language sets it again.
+// setMenu 按当前语言创建应用和播放菜单，切换语言后重建。
 func (a *app) setMenu() {
 	run := func(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 		return func(*mygo.MenuItem, *mygo.Window) {
@@ -21,16 +19,12 @@ func (a *app) setMenu() {
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: Tf("About %s", name)},
 	}
-	if a.updates {
-		appMenu = append(appMenu, &mygo.MenuItem{Label: T("Check for Updates…"), Click: run(checkForUpdates)})
-	}
 	appMenu = append(appMenu,
 		mygo.Separator(),
 		&mygo.MenuItem{Label: T("Settings…"), Accelerator: accel("settings"), Click: run(a.openSettings)},
 		mygo.Separator(),
 	)
-	// Services and hiding are macOS's alone. Elsewhere MyGo leaves their
-	// items out but keeps the separators around them, which then stack.
+	// 服务和隐藏仅适用于 macOS；其他平台连同分隔线一起省略，避免连续分隔线。
 	if runtime.GOOS == "darwin" {
 		appMenu = append(appMenu,
 			&mygo.MenuItem{Role: mygo.RoleServices, Label: T("Services")},

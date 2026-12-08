@@ -10,8 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Each artist's name opens their page: from Now Playing, which closes, and
-// from a song's row, which doesn't play the song as the row's click would.
+// 点击歌手名打开歌手页：关闭正在播放页，点击歌曲行中的名字也不会播放歌曲。
 func TestArtistNameOpensTheirPage(t *testing.T) {
 	a := newTestApp()
 	duet := music.Track{ID: "1", Name: "广寒宫", Artists: []music.Artist{{ID: "11", Name: "甲"}, {ID: "12", Name: "乙"}}, Duration: 200000}
@@ -27,7 +26,6 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 
-	// The second of two artists credited.
 	if err := tt.Click("乙"); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +36,6 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 
 	tt.Advance(time.Second)
 	tt.Frame()
-	// Their name, at the start of the line it fills.
 	r, ok := tt.Find("丙")
 	if !ok {
 		t.Fatal("no artist in the row")
@@ -52,7 +49,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 		t.Errorf("a click on a row's artist played %+v", cur)
 	}
 
-	// Back goes to the artist before.
+	// 返回上一位歌手。
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
 	if a.route.id != "12" {
@@ -60,8 +57,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	}
 }
 
-// An artist's Albums tab lists their albums, each opening its page, and is
-// still chosen on the way back.
+// 歌手页的专辑标签列出可打开的专辑，返回后仍保留所选标签。
 func TestArtistAlbums(t *testing.T) {
 	a := newTestApp()
 	a.artists["12"] = &artistData{page: &music.ArtistPage{
@@ -92,8 +88,7 @@ func TestArtistAlbums(t *testing.T) {
 	}
 }
 
-// Follow follows an artist at once, and asks the source to; a second click
-// waits for the first, and a follow the source refuses goes back.
+// 关注操作立即生效，请求期间阻止重复点击，音源拒绝时回滚。
 func TestFollowArtist(t *testing.T) {
 	asked := make(chan bool, 4)
 	var answer error

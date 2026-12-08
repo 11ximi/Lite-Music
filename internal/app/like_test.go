@@ -7,7 +7,6 @@ import (
 	"image/draw"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -17,8 +16,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The player bar's heart likes the song at once and asks the source to, and
-// again unlikes it.
+// 播放器的心形按钮立即切换喜欢状态并请求音源。
 func TestLikeFromPlayerBar(t *testing.T) {
 	calls := make(chan bool, 4)
 	a := newTestApp()
@@ -51,53 +49,10 @@ func TestLikeFromPlayerBar(t *testing.T) {
 	}
 }
 
-// The heart of an episode playing likes the episode, once the source was
-// asked, once, whether the listener likes it already.
-func TestLikeEpisode(t *testing.T) {
-	asked := make(chan []string, 4)
-	type call struct {
-		id   string
-		like bool
-	}
-	calls := make(chan call, 4)
-	a := newTestApp()
-	fake(a).isLiked = func(ids []string) (map[string]bool, error) { asked <- ids; return nil, nil }
-	fake(a).like = func(string, bool) error { t.Error("liked the episode as a song"); return nil }
-	fake(a).likeEpisode = func(id string, like bool) error { calls <- call{id, like}; return nil }
-	a.account = &music.Account{ID: "1"}
-	a.pl.Cue([]music.Track{{ID: "13", Name: "第一期", ShowID: "5", Duration: 600000}})
-	tt := ui.NewTester(a.view, 1200, 800)
-	tt.Advance(time.Second)
-	tt.Frame()
-	if ids := wait(t, asked, "whether the episode is liked"); !slices.Equal(ids, []string{"13"}) {
-		t.Fatalf("asked of %v", ids)
-	}
-	if err := tt.Click("Like"); err != nil {
-		t.Fatal(err)
-	}
-	if !a.liked["13"] {
-		t.Fatal("the heart did not fill at once")
-	}
-	if c := wait(t, calls, "the like"); c != (call{"13", true}) {
-		t.Errorf("asked the source for %+v", c)
-	}
-	tt.Frame()
-	if err := tt.Click("Unlike"); err != nil {
-		t.Fatal(err)
-	}
-	if c := wait(t, calls, "the unlike"); c != (call{"13", false}) || a.liked["13"] {
-		t.Errorf("asked the source for %+v, liked %v", c, a.liked["13"])
-	}
-	if len(asked) > 0 {
-		t.Error("asked again whether the episode is liked")
-	}
-}
-
-// An episode of a source that likes songs but not episodes has no heart, and
-// ⌘D leaves it be: a service's liked songs may refuse episodes, so every like failed.
+// 支持的音源才能喜欢节目；内置音源不支持，节目不显示心形按钮，⌘D 也不操作。
 func TestNoLikeForEpisodeSourceCantLike(t *testing.T) {
 	a := newTestApp()
-	without(a, "likeEpisode")
+	without(a, "like")
 	fake(a).like = func(string, bool) error { t.Error("liked the episode as a song"); return nil }
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{{ID: "13", Name: "第一期", ShowID: "5", Duration: 600000}})
@@ -113,8 +68,7 @@ func TestNoLikeForEpisodeSourceCantLike(t *testing.T) {
 	}
 }
 
-// A heart clicked while the source still answers whether the listener likes
-// the song keeps what the click made it.
+// 喜欢状态查询尚未返回时，点击产生的新状态应保留。
 func TestLikeClickBeatsAnswer(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -130,8 +84,7 @@ func TestLikeClickBeatsAnswer(t *testing.T) {
 	}
 }
 
-// An answer about the last listener's likes is dropped once they signed out: it
-// crashed, writing to the likes signing out forgot.
+// 退出登录后丢弃旧账号的喜欢状态结果；此前向已清空的映射写入会崩溃。
 func TestLikeAnswerAfterSignOut(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -140,7 +93,7 @@ func TestLikeAnswerAfterSignOut(t *testing.T) {
 	a.liked = map[string]bool{}
 	a.askLiked(a.library, []string{"5"})
 	a.signOut(a.library)
-	// The answer, the playlists and Home.
+	// 处理喜欢状态、歌单和首页的返回。
 	for range 3 {
 		runPost(t, ch)
 	}
@@ -149,8 +102,7 @@ func TestLikeAnswerAfterSignOut(t *testing.T) {
 	}
 }
 
-// An answer about the last listener's likes doesn't count for the next, who
-// signed in before it came.
+// 新账号登录后，旧账号的喜欢状态结果不能生效。
 func TestLikeAnswerForTheNextListener(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -166,8 +118,7 @@ func TestLikeAnswerForTheNextListener(t *testing.T) {
 	}
 }
 
-// A heart the source refuses after the listener signed out goes nowhere: it
-// crashed, putting it back in the likes signing out forgot.
+// 退出登录后丢弃喜欢操作的失败结果；此前回滚时写入已清空映射会崩溃。
 func TestLikeRefusedAfterSignOut(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -175,7 +126,7 @@ func TestLikeRefusedAfterSignOut(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.toggleLike(&music.Track{ID: "3"})
 	a.signOut(a.library)
-	// The refusal, the playlists and Home.
+	// 处理失败结果、歌单和首页的返回。
 	for range 3 {
 		runPost(t, ch)
 	}
@@ -184,7 +135,7 @@ func TestLikeRefusedAfterSignOut(t *testing.T) {
 	}
 }
 
-// A heart the source refuses goes back, and says so.
+// 音源拒绝喜欢操作时回滚并提示。
 func TestLikeGoesBack(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -207,38 +158,7 @@ func TestLikeGoesBack(t *testing.T) {
 	}
 }
 
-// On a show's page, a liked episode's heart shows, and another's as the
-// pointer is on it, which likes that one.
-func TestLikeEpisodeRow(t *testing.T) {
-	liked := make(chan string, 4)
-	a := catalogApp()
-	fake(a).likeEpisode = func(id string, like bool) error { liked <- id; return nil }
-	a.account = &music.Account{ID: "1"}
-	a.liked = map[string]bool{"40": true}
-	a.open(route{page: pageShow, id: "5"})
-	tt := ui.NewTester(a.view, 1200, 800)
-	tt.Frame()
-	if _, ok := tt.Find("Unlike"); !ok {
-		t.Fatal("the liked episode shows no heart")
-	}
-	if _, ok := tt.Find("Like"); ok {
-		t.Fatal("a heart shows with the pointer on no episode")
-	}
-	r, _ := tt.Find(a.shows["5"].episodes[2].Name)
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Frame()
-	if err := tt.Click("Like"); err != nil {
-		t.Fatal(err)
-	}
-	if id := wait(t, liked, "the like"); id != "42" || !a.liked["42"] {
-		t.Errorf("liked %s", id)
-	}
-	if a.pl.Current() != nil {
-		t.Error("the heart played the episode")
-	}
-}
-
-// ⌘D likes the song playing, and again unlikes it, saying so in a toast.
+// ⌘D 切换当前歌曲的喜欢状态并显示提示。
 func TestLikeCurrent(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("7", "宝船")})
@@ -254,8 +174,7 @@ func TestLikeCurrent(t *testing.T) {
 	}
 }
 
-// The liked songs load a page at a time from where the last ended, and a song
-// unliked leaves them once its source took it.
+// 喜欢列表按页加载，取消喜欢在音源确认后移除歌曲。
 func TestLikedPagePaging(t *testing.T) {
 	asked := make(chan int, 4)
 	a := newTestApp()
@@ -302,8 +221,7 @@ func TestLikedPagePaging(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set to a directory, saves the like burst at moments after
-// the click there, side by side, to look at.
+// 设置 MM_FRAMES 后，拼接点击后的爱心动画。
 func TestLikeBurstFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -338,8 +256,7 @@ func TestLikeBurstFrames(t *testing.T) {
 	saveFrame(t, dir, "burst.png", strip)
 }
 
-// With MM_FRAMES set, saves the lyrics stage in each of its styles at
-// moments through a line.
+// 设置 MM_FRAMES 后，保存各歌词舞台样式在一行内的多个时刻。
 func TestStageFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -394,8 +311,7 @@ func stageFrames(t *testing.T, style, path string) {
 	saveFrame(t, filepath.Dir(path), filepath.Base(path), grid)
 }
 
-// coveredSong is a song whose cover is ready, for a look at what its colors
-// do.
+// coveredSong 提供封面已就绪的歌曲，用于检查颜色效果。
 func coveredSong(a *app) music.Track {
 	tr := song("7", "Northern Lights", "Solveig")
 	tr.Album = music.Album{ID: "8", Name: "Polar Night", ImageURL: "cover:polar"}
@@ -403,7 +319,7 @@ func coveredSong(a *app) music.Track {
 	return tr
 }
 
-// With MM_FRAMES set, saves Now Playing with a cover, to look at its backdrop.
+// 设置 MM_FRAMES 后，保存带封面的播放页背景。
 func TestBackdropFrame(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -422,8 +338,7 @@ func TestBackdropFrame(t *testing.T) {
 	saveFrame(t, dir, "backdrop.png", tt.Image())
 }
 
-// With MM_FRAMES set, saves the progress bar's comet at moments, in Now
-// Playing and in the player bar.
+// 设置 MM_FRAMES 后，保存播放页和播放器进度条的彗星动画。
 func TestSmokeFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -464,8 +379,7 @@ func TestSmokeFrames(t *testing.T) {
 	shots("smoke-bar", false)
 }
 
-// With MM_FRAMES set, saves the player bar at window widths from the
-// narrowest up.
+// 设置 MM_FRAMES 后，保存从最窄宽度起的多种播放器布局。
 func TestPlayerBarWidths(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -494,7 +408,7 @@ func TestPlayerBarWidths(t *testing.T) {
 	saveFrame(t, dir, "bar-widths.png", strip)
 }
 
-// With MM_FRAMES set, saves the volume popover open, light and dark.
+// 设置 MM_FRAMES 后，保存明暗主题下的音量弹窗。
 func TestVolumePopoverFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -531,8 +445,7 @@ func TestVolumePopoverFrames(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the segmented control of the settings, light
-// and dark, at twice the scale.
+// 设置 MM_FRAMES 后，以双倍缩放保存明暗主题下的设置分段控件。
 func TestSegmentedFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {

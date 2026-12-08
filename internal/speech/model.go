@@ -16,17 +16,16 @@ import (
 	"strconv"
 )
 
-// A file of the model, at its path in the model's directory.
+// modelFile 描述模型目录中的文件。
 type modelFile struct {
 	path   string
 	size   int64
 	sha256 string
-	// from is its path in ModelScope's repository, which differs from
-	// Hugging Face's.
+	// from 是 ModelScope 仓库路径，与 Hugging Face 不同。
 	from string
 }
 
-// The model: Qwen3-ASR-0.6B, quantized to int8, as sherpa-onnx packs it.
+// sherpa-onnx 打包的 Qwen3-ASR-0.6B int8 模型。
 var modelFiles = []modelFile{
 	{"conv_frontend.onnx", 44148281, "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e", "model_0.6B/conv_frontend.onnx"},
 	{"encoder.int8.onnx", 182491662, "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9", "model_0.6B/encoder.int8.onnx"},
@@ -36,11 +35,10 @@ var modelFiles = []modelFile{
 	{"tokenizer/vocab.json", 2776833, "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910", "tokenizer/vocab.json"},
 }
 
-// ModelName names the model, for the transcripts it writes.
+// ModelName 标识生成转写结果所用的模型。
 const ModelName = "qwen3-asr-0.6b-int8"
 
-// Where the model downloads from: ModelScope first, which listeners in
-// China reach, then Hugging Face. Tests replace them.
+// 优先使用国内可访问的 ModelScope，再尝试 Hugging Face；测试会替换下载源。
 var modelSources = []func(f modelFile) string{
 	func(f modelFile) string {
 		return "https://www.modelscope.cn/models/zengshuishui/Qwen3-ASR-onnx/resolve/master/" + f.from
@@ -50,26 +48,22 @@ var modelSources = []func(f modelFile) string{
 	},
 }
 
-// A nativeFile is a library of sherpa-onnx, or the VAD, as the app's
-// release has it gzipped (scripts/sherpa): signed, on macOS, by the app's
-// team, whose hardened runtime loads no other.
+// nativeFile 描述 scripts/sherpa 发布的 gzip 库或 VAD 文件。
+// macOS 库由应用所属团队签名，以满足强化运行时的加载要求。
 type nativeFile struct {
 	name, asset      string
 	size, gzSize     int64
 	sha256, gzSHA256 string
 }
 
-// natives returns the libraries of this platform and the VAD, which
-// Download downloads with the model; tests replace it.
+// natives 返回随模型下载的平台动态库和 VAD，测试可替换。
 var natives = func() []nativeFile {
 	return append(slices.Clone(libFiles[platform()]), vadFile)
 }
 
-// nativeURL is where a native file downloads from; tests replace it.
 var nativeURL = func(f nativeFile) string { return libBase + f.asset }
 
-// ModelSize is how many bytes Download downloads: the model, and the
-// libraries that run it.
+// ModelSize 返回下载总字节数，包含模型和压缩后的动态库、VAD。
 func ModelSize() int64 {
 	var n int64
 	for _, f := range modelFiles {
@@ -81,8 +75,7 @@ func ModelSize() int64 {
 	return n
 }
 
-// Installed reports whether the model and its libraries are in root,
-// whole.
+// Installed 按文件存在性和大小检查模型、动态库及 VAD 是否已安装。
 func Installed(root string) bool {
 	if !Available() {
 		return false
@@ -102,16 +95,14 @@ func Installed(root string) bool {
 	return true
 }
 
-// Download downloads the model and the libraries that run it into root,
-// telling progress how many of their bytes are in, until ctx ends. What
-// came in of a file before goes on from where it stopped; each file is
-// checked against its digest.
+// Download 支持断点续传，将模型及运行库保存到 root，并报告字节进度。
+// ctx 可取消下载；新下载文件均校验摘要。
 func Download(ctx context.Context, root string, progress func(done, total int64)) error {
 	if !Available() {
 		return ErrUnavailable
 	}
 	total := ModelSize()
-	var before int64 // the bytes of the files done
+	var before int64 // 已完成文件的下载字节数
 	libs := libDir(root)
 	if err := os.MkdirAll(libs, 0o755); err != nil {
 		return err
@@ -161,11 +152,9 @@ func Download(ctx context.Context, root string, progress func(done, total int64)
 	return nil
 }
 
-// errDigest says a file came in other than the model's.
 var errDigest = errors.New("speech: the download does not match the model")
 
-// fetch downloads url to path, through path.part, which it goes on from
-// where it stopped, calling got with how much of the file is in.
+// fetch 通过 path.part 断点续传，校验后重命名为 path；got 报告已下载字节数。
 func fetch(ctx context.Context, url, path string, f modelFile, got func(int64)) error {
 	part := path + ".part"
 	out, err := os.OpenFile(part, os.O_CREATE|os.O_RDWR, 0o644)
@@ -174,7 +163,7 @@ func fetch(ctx context.Context, url, path string, f modelFile, got func(int64)) 
 	}
 	defer out.Close()
 	h := sha256.New()
-	// What is in already counts toward the digest.
+	// 已有内容也参与摘要计算。
 	have, err := io.Copy(h, out)
 	if err != nil {
 		return err
@@ -190,7 +179,7 @@ func fetch(ctx context.Context, url, path string, f modelFile, got func(int64)) 
 		}
 	}
 	if hex.EncodeToString(h.Sum(nil)) != f.sha256 {
-		// It is no good to go on from: the next try starts over.
+		// 摘要错误的文件不可续传，下次从头下载。
 		out.Close()
 		os.Remove(part)
 		return errDigest
@@ -201,8 +190,7 @@ func fetch(ctx context.Context, url, path string, f modelFile, got func(int64)) 
 	return os.Rename(part, path)
 }
 
-// get appends what url has from have on to out, which has have bytes of
-// its size, and adds it to h.
+// get 从 have 处续传至 out，并更新摘要和进度。
 func get(ctx context.Context, url string, out *os.File, h hash.Hash, have, size int64, got func(int64)) error {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
@@ -219,7 +207,7 @@ func get(ctx context.Context, url string, out *os.File, h hash.Hash, have, size 
 	switch {
 	case res.StatusCode == http.StatusPartialContent && have > 0:
 	case res.StatusCode == http.StatusOK:
-		// The whole file, from its start.
+		// 服务器返回完整文件时，清除已有内容并从头写入。
 		if have > 0 {
 			have = 0
 			h.Reset()
@@ -254,7 +242,7 @@ func get(ctx context.Context, url string, out *os.File, h hash.Hash, have, size 
 	return nil
 }
 
-// gunzip unpacks the file at gz to path, as f, and removes gz.
+// gunzip 解压并校验摘要，成功后删除压缩文件。
 func gunzip(gz, path string, f nativeFile) error {
 	in, err := os.Open(gz)
 	if err != nil {
@@ -287,7 +275,7 @@ func gunzip(gz, path string, f nativeFile) error {
 	return os.Rename(tmp, path)
 }
 
-// digest returns the SHA-256 of the file at path, or "".
+// digest 返回文件的 SHA-256，读取失败则返回空字符串。
 func digest(path string) string {
 	f, err := os.Open(path)
 	if err != nil {
@@ -301,7 +289,6 @@ func digest(path string) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// Remove removes the model and its libraries from root.
 func Remove(root string) error {
 	err := os.RemoveAll(filepath.Join(root, ModelName))
 	if e := os.RemoveAll(libDir(root)); err == nil {

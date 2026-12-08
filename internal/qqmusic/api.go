@@ -120,12 +120,6 @@ func str(v any) string {
 }
 func number(v any) int64 {
 	n, _ := strconv.ParseInt(str(v), 10, 64)
-	switch x := v.(type) {
-	case int:
-		return int64(x)
-	case int64:
-		return x
-	}
 	return n
 }
 func first(v ...any) any {

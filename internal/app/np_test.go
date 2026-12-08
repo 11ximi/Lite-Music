@@ -11,8 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Now Playing closes as one layer, covering the page and the sidebar alike on
-// its way out, and is gone once it has.
+// 正在播放页关闭时作为整体覆盖内容页和侧栏，动画结束后移除。
 func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
@@ -26,7 +25,7 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	if !tt.HasText("Up Next") {
 		t.Fatal("now playing did not open")
 	}
-	// Mid-way out, it still covers the page and the sidebar alike.
+	// 关闭动画中仍覆盖内容页和侧栏。
 	a.nowPlaying = false
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
@@ -47,7 +46,7 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	}
 }
 
-// A click on a song of the queue plays it, the songs before it staying listed.
+// 点击队列歌曲立即播放，之前的歌曲仍保留在列表。
 func TestQueueStaysAsATrackIsPlayed(t *testing.T) {
 	a := newTestApp()
 	var tracks []music.Track
@@ -67,7 +66,6 @@ func TestQueueStaysAsATrackIsPlayed(t *testing.T) {
 	if got := a.pl.Current().Name; got != "歌05" {
 		t.Fatalf("playing %q, want 歌05", got)
 	}
-	// The tracks before it are still listed, as they were.
 	for _, s := range []string{"歌01", "歌04", "歌06", "歌09"} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q in %q", s, tt.Texts())
@@ -75,8 +73,7 @@ func TestQueueStaysAsATrackIsPlayed(t *testing.T) {
 	}
 }
 
-// The app chooses Now Playing's pane before it makes the player: it
-// crashed on start when the choice asked the player what played.
+// 选择播放页标签时播放器可能尚未初始化；此前启动时查询播放器会崩溃。
 func TestLyricsPaneBeforePlayer(t *testing.T) {
 	a := &app{settings: settings{LyricsStage: true}}
 	if pane := a.lyricsPaneChosen(); pane != paneStage {
@@ -84,8 +81,7 @@ func TestLyricsPaneBeforePlayer(t *testing.T) {
 	}
 }
 
-// Previous plays the song before, however far this one has played: a few
-// seconds in, it went back to this one's start, and took a second click.
+// 上一首始终切换歌曲；此前播放数秒后会先回到本曲开头，需要再点一次。
 func TestPrevGoesBackASong(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "一"), song("2", "二")})
@@ -105,8 +101,7 @@ func TestPrevGoesBackASong(t *testing.T) {
 	}
 }
 
-// Now Playing holds still as the quality's badge goes, while the next song
-// loads, and comes back: the row of times grew with it, moving the column.
+// 音质标记在切歌时消失和恢复都不移动布局；此前时间行高度变化会带动整列。
 func TestNowPlayingHoldsStillWithoutBadge(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "一")})
@@ -130,12 +125,11 @@ func TestNowPlayingHoldsStillWithoutBadge(t *testing.T) {
 	}
 }
 
-// ⌘ and a number choose Now Playing's tab in that place, for a song and
-// for an episode, whose tabs are others: its last is the comments.
+// ⌘加数字按位置选择标签，歌曲和节目的标签不同，最后一个都是评论。
 func TestCmdNumberChoosesTab(t *testing.T) {
 	for _, c := range []struct {
 		track music.Track
-		keys  []int // from 1, 0 for the last tab
+		keys  []int // 从 1 开始，最后一个标签为 0
 		panes []int
 	}{
 		{song("1", "宝船"), []int{4, 2, 1}, []int{paneWall, paneStage, paneLyrics}},
@@ -160,10 +154,7 @@ func TestCmdNumberChoosesTab(t *testing.T) {
 	}
 }
 
-// Now Playing's tabs stay where they are going from one pane to another,
-// and as the comments' count changes: the lyrics, the queue and the
-// comments had them over the pane, and the stage and the wall at the top
-// on the right, where a longer count pushed the others along.
+// 切换播放页标签和评论数变化时标签位置固定；此前不同面板位置不一致，长计数还会挤动其他标签。
 func TestNowPlayingTabsStayPut(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "一")})
@@ -202,10 +193,7 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 	}
 }
 
-// pullNowPlaying opens Now Playing on the queue and pulls it down from the
-// gap between the cover and the queue, by dy over steps moves 16 ms apart,
-// and lets go after rest: the pointer still for that long, it throws
-// nothing.
+// pullNowPlaying 在队列页封面与列表间每 16 ms 下拉一次，静止 rest 后松手以控制甩动速度。
 func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*app, *ui.Tester) {
 	t.Helper()
 	a := newTestApp()
@@ -229,7 +217,7 @@ func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*a
 	return a, tt
 }
 
-// Pulled down far and let go, Now Playing closes.
+// 大幅下拉后松手关闭正在播放页。
 func TestPullNowPlayingDownCloses(t *testing.T) {
 	a, tt := pullNowPlaying(t, 320, 12, 300*time.Millisecond)
 	if a.nowPlaying || tt.HasText("Up Next") {
@@ -237,7 +225,7 @@ func TestPullNowPlayingDownCloses(t *testing.T) {
 	}
 }
 
-// A short, slow pull springs back, Now Playing still open and at rest.
+// 短距离慢速下拉会回弹，页面保持打开并静止。
 func TestShortPullSpringsBack(t *testing.T) {
 	a, tt := pullNowPlaying(t, 60, 6, 300*time.Millisecond)
 	if !a.nowPlaying || !tt.HasText("Up Next") {
@@ -248,7 +236,7 @@ func TestShortPullSpringsBack(t *testing.T) {
 	}
 }
 
-// A flick down closes Now Playing, though it went only a little way.
+// 快速下甩即使距离很短也会关闭播放页。
 func TestFlickNowPlayingDownCloses(t *testing.T) {
 	a, _ := pullNowPlaying(t, 80, 3, 0)
 	if a.nowPlaying {
@@ -256,9 +244,7 @@ func TestFlickNowPlayingDownCloses(t *testing.T) {
 	}
 }
 
-// The bar's cover shows in every frame as Now Playing shrinks back into
-// it: in the frame its cover got there, Now Playing was gone and the bar
-// still hid its own, which blinked.
+// 播放页缩回播放器时每帧都显示封面；此前浮层消失的当帧播放器仍隐藏封面，导致闪烁。
 func TestClosingCoverLandsWithoutABlink(t *testing.T) {
 	a := newTestApp()
 	a.settings.GrowFromCover = true
@@ -269,16 +255,16 @@ func TestClosingCoverLandsWithoutABlink(t *testing.T) {
 	tt.Advance(time.Second)
 	a.nowPlaying = false
 	tt.Frame()
-	// A millisecond at a time, to look at every frame.
+	// 逐毫秒推进以检查每一帧。
 	for i := range 1500 {
 		tt.Advance(time.Millisecond)
 		if a.npT > 0.05 {
-			continue // not near the bar yet
+			continue // 尚未靠近播放器
 		}
 		img := tt.Image()
 		sc := float32(img.Bounds().Dx()) / 1180
 		at := a.npFromRect(1180, 780)
-		// The cover is colored, where the bar is gray, light or dark.
+		// 封面为彩色，播放器背景在明暗主题下均为灰色。
 		r, g, b, _ := img.At(int((at.X+at.W/2)*sc), int((at.Y+at.H/2)*sc)).RGBA()
 		if max(r, g, b)-min(r, g, b) < 0x2000 {
 			t.Fatalf("at %d ms: no cover where the bar's is", i)
@@ -286,13 +272,9 @@ func TestClosingCoverLandsWithoutABlink(t *testing.T) {
 	}
 }
 
-// Now Playing slides up from below the window as it opens, as it is,
-// rather than fading in, unless it grows out of the bar's cover, which
-// leaves the top of the window alone at first.
+// 播放页从窗口底部滑入；从封面展开时则先保持窗口顶部不变。
 func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
-	// opening is the window's top right and bottom right corners, before and
-	// a little way into opening, and how far below its place the queue's
-	// title is then.
+	// opening 记录打开前后窗口右侧两角及队列标题的下移距离。
 	opening := func(grow bool) (before, during [2][3]uint32, below float32) {
 		a := newTestApp()
 		a.settings.GrowFromCover = grow
@@ -332,8 +314,7 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		t.Fatalf("growing, the top right changed at once: %v to %v", before[0], during[0])
 	}
 	before, during, below := opening(false)
-	// Its backdrop is dark, where the bar under it is light: half faded
-	// in, it would be between the two.
+	// 背景比底层播放器更暗，半透明时颜色会介于两者之间。
 	light := func(px [3]uint32) uint32 { return (px[0] + px[1] + px[2]) / 3 }
 	if light(during[1]) > light(before[1])/2 {
 		t.Errorf("sliding, the bottom right went from %v to only %v: not covered, or not yet all there", before[1], during[1])
@@ -343,10 +324,7 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 	}
 }
 
-// In a window taller than wide, the lyrics start under the tabs, the line
-// sung a third of the way down: they started level with the cover, which
-// sits ever lower in the middle of its column as the window grows taller,
-// leaving the top of the window empty and the lines before cut off.
+// 竖长窗口的歌词从标签下方开始，当前行在约三分之一处；此前跟随居中的封面下移，导致顶部空白和前文裁切。
 func TestLyricsFillATallWindow(t *testing.T) {
 	var lines []lyrics.Line
 	for i := range 30 {
@@ -372,8 +350,7 @@ func TestLyricsFillATallWindow(t *testing.T) {
 			t.Fatalf("%dx%d: the line sung isn't shown", w, h)
 		}
 		cover, _ := tt.Find("Album Cover")
-		// The pane starts level with the cover where the cover fills its
-		// column's height, and right under the tabs where it can't.
+		// 封面占满列高时面板与其顶对齐，否则紧随标签栏。
 		top := max(cover.Y, tab.Y+tab.H+8)
 		if h > w {
 			top = tab.Y + tab.H + 8

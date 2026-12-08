@@ -7,11 +7,9 @@ import (
 	"github.com/jfreymuth/oggvorbis"
 )
 
-// Tags don't say how long a song is, and decoding it all to find out would make
-// a scan take as long as the music does. MP3 and FLAC say near their start, and
-// Ogg on its last page.
+// 直接从格式信息计算时长，避免扫描时解码整首歌曲：MP3、FLAC 读开头，Ogg 读末页。
 
-// id3v2Size is how many bytes an ID3v2 tag at the start takes, if there's one.
+// id3v2Size 返回文件开头 ID3v2 标签的字节数，不存在则返回 0。
 func id3v2Size(r io.ReaderAt) int64 {
 	var h [10]byte
 	if _, err := r.ReadAt(h[:], 0); err != nil || string(h[:3]) != "ID3" {
@@ -19,14 +17,13 @@ func id3v2Size(r io.ReaderAt) int64 {
 	}
 	size := int64(h[6]&0x7f)<<21 | int64(h[7]&0x7f)<<14 | int64(h[8]&0x7f)<<7 | int64(h[9]&0x7f)
 	size += 10
-	if h[5]&0x10 != 0 { // a footer
+	if h[5]&0x10 != 0 { // 含页脚
 		size += 10
 	}
 	return size
 }
 
-// flacDuration reads the milliseconds in STREAMINFO, which is always the first
-// block, or 0 if it doesn't say.
+// flacDuration 从首个 STREAMINFO 块读取毫秒时长，无法确定时返回 0。
 func flacDuration(r io.ReaderAt) int64 {
 	var b [4 + 4 + 18]byte
 	if _, err := r.ReadAt(b[:], id3v2Size(r)); err != nil || string(b[:4]) != "fLaC" || b[4]&0x7f != 0 {
@@ -41,23 +38,23 @@ func flacDuration(r io.ReaderAt) int64 {
 	return samples * 1000 / rate
 }
 
-// frameHeader is what an MP3 frame's first four bytes say.
+// frameHeader 保存 MP3 帧头前四字节的信息。
 type frameHeader struct {
-	version int // 1 or 2, and 25 for MPEG 2.5
+	version int // 1、2，或用 25 表示 MPEG 2.5
 	layer   int
-	bitRate int // in kilobits a second
-	rate    int // in samples a second
+	bitRate int // kbps
+	rate    int // 每秒采样数
 	mono    bool
-	samples int // in the frame
-	length  int // of the frame, in bytes
+	samples int // 每帧采样数
+	length  int // 帧长，单位为字节
 }
 
 var mp3BitRates = [5][15]int{
-	{0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448}, // MPEG 1, layer I
-	{0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384},    // layer II
-	{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320},     // layer III
-	{0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256},    // MPEG 2 and 2.5, layer I
-	{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},         // layers II and III
+	{0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448}, // MPEG 1，层 I
+	{0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384},    // 层 II
+	{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320},     // 层 III
+	{0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256},    // MPEG 2 和 2.5，层 I
+	{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160},         // 层 II 和 III
 }
 
 var mp3Rates = map[int][3]int{
@@ -66,9 +63,7 @@ var mp3Rates = map[int][3]int{
 	25: {11025, 12000, 8000},
 }
 
-// parseFrameHeader reads a frame's header, if b starts with one. Free-format
-// frames count as none: they don't say their bit rate, so nothing can be told
-// from them.
+// parseFrameHeader 解析 MP3 帧头；自由格式帧不提供比特率，因此不支持。
 func parseFrameHeader(b []byte) (frameHeader, bool) {
 	var h frameHeader
 	if len(b) < 4 || b[0] != 0xff || b[1]&0xe0 != 0xe0 {
@@ -114,13 +109,11 @@ func parseFrameHeader(b []byte) (frameHeader, bool) {
 	return h, true
 }
 
-// mp3Search is how far past the tag the audio may start, after what some
-// taggers leave there.
+// mp3Search 限制标签之后的音频起点搜索范围，兼容标签工具留下的填充。
 const mp3Search = 128 << 10
 
-// mp3Duration reads an MP3's milliseconds from the first frame: a VBR file says
-// how many frames it has there, and otherwise all frames are alike, so its
-// size tells. It answers 0 if no frame is found.
+// mp3Duration 优先使用首帧中的 VBR 帧数，否则按文件大小和比特率估算毫秒时长。
+// 未找到帧时返回 0。
 func mp3Duration(r io.ReaderAt, size int64) int64 {
 	start := id3v2Size(r)
 	if start >= size {
@@ -150,21 +143,19 @@ func mp3Duration(r io.ReaderAt, size int64) int64 {
 	return 0
 }
 
-// followed reports whether the frame at i has a like one after it, as a real
-// one does, and a chance pair of bytes doesn't.
+// followed 检查下一帧是否匹配，避免将偶然的同步字节当作音频起点。
 func followed(buf []byte, i int, h frameHeader) bool {
 	next := i + h.length
 	if next+4 > len(buf) {
-		return true // nothing there to tell by
+		return true // 数据不足，无法进一步判断
 	}
 	n, ok := parseFrameHeader(buf[next:])
 	return ok && n.version == h.version && n.layer == h.layer && n.rate == h.rate
 }
 
-// countedFrames reads the count of frames in a Xing, Info or VBRI header, which
-// takes the place of the audio in the first frame: 0 if it has none.
+// countedFrames 从首帧的 Xing、Info 或 VBRI 头读取帧数，没有则返回 0。
 func countedFrames(frame []byte, h frameHeader) int64 {
-	side := 32 // Xing goes after the side information
+	side := 32 // Xing 位于边信息之后
 	switch {
 	case h.version == 1 && h.mono:
 		side = 17
@@ -181,15 +172,14 @@ func countedFrames(frame []byte, h frameHeader) int64 {
 			}
 		}
 	}
-	const vbri = 4 + 32 // always here
+	const vbri = 4 + 32 // VBRI 固定偏移
 	if len(frame) >= vbri+18 && string(frame[vbri:vbri+4]) == "VBRI" {
 		return int64(binary.BigEndian.Uint32(frame[vbri+14:]))
 	}
 	return 0
 }
 
-// oggDuration reads an Ogg Vorbis file's milliseconds from its last page, or 0
-// if it isn't one, or is one the decoder panics on.
+// oggDuration 从 Ogg Vorbis 末页读取毫秒时长，格式错误或解码器 panic 时返回 0。
 func oggDuration(r io.ReaderAt, size int64) (ms int64) {
 	defer func() {
 		if recover() != nil {

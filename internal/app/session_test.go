@@ -12,9 +12,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// The session is kept a while after playback changes and every while as
-// it plays, and paused nothing more is due. It was kept by a ticker that
-// woke the app, and redrew its window, every half minute even at rest.
+// 播放变化后延迟保存，播放中定期保存，暂停后不再调度；此前定时器每半分钟唤醒并重绘静止窗口。
 func TestSessionRestsWhilePaused(t *testing.T) {
 	var due []func()
 	defer func(after func(time.Duration, func())) { sessionAfter = after }(sessionAfter)
@@ -46,8 +44,7 @@ func TestSessionRestsWhilePaused(t *testing.T) {
 	}
 }
 
-// keptSession keeps a session as the app would have on quitting, and takes it
-// away with the test.
+// keptSession 模拟退出时保存会话，并随测试清理。
 func keptSession(t *testing.T, s player.Session) {
 	t.Helper()
 	path, err := sessionPath()
@@ -64,8 +61,7 @@ func keptSession(t *testing.T, s player.Session) {
 	t.Cleanup(func() { os.Remove(path) })
 }
 
-// Started again, the app picks up the station it played, paused where it was,
-// and the station's source goes on feeding it.
+// 重启后恢复电台并暂停在原位置，继续播放时音源仍可补充歌曲。
 func TestRestoreSessionReattachesRadio(t *testing.T) {
 	asked := make(chan string, 4)
 	a := newTestApp()
@@ -94,8 +90,7 @@ func TestRestoreSessionReattachesRadio(t *testing.T) {
 	}
 }
 
-// A session whose radio's source went away picks up its songs without a crash,
-// the radio adding nothing more.
+// 电台音源消失时仍可恢复歌曲且不崩溃，但不再补充电台歌曲。
 func TestRestoreSessionOfGoneSource(t *testing.T) {
 	a := newTestApp()
 	tr := song("1", "一")

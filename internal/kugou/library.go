@@ -10,7 +10,7 @@ import (
 
 func jsonNumber(s string) json.Number { return json.Number(s) }
 
-// Local collections are device-wide, as in the reference plugin.
+// 收藏保存在本机。
 func (s *Source) Liked(offset int) (*music.Page, error) {
 	if e := checkOffset(offset); e != nil {
 		return nil, e
@@ -22,12 +22,7 @@ func (s *Source) Liked(offset int) (*music.Page, error) {
 	}
 	start := min(offset, len(s.library.Tracks))
 	end := min(start+pageSize, len(s.library.Tracks))
-	tracks := append([]music.Track(nil), s.library.Tracks[start:end]...)
-	// 早期保存的歌曲可能没有来源字段，读取时一并补全。
-	for i := range tracks {
-		tracks[i].Source = ID
-	}
-	return &music.Page{Tracks: tracks, More: end < len(s.library.Tracks)}, nil
+	return &music.Page{Tracks: append([]music.Track(nil), s.library.Tracks[start:end]...), More: end < len(s.library.Tracks)}, nil
 }
 func (s *Source) IsLiked(ids []string) (map[string]bool, error) {
 	for _, id := range ids {

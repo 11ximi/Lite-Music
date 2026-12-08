@@ -12,18 +12,16 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Song is a track's audio found for the listener to keep a copy of, in a file
-// of their own: kept in the cache, a file on disk, or at its source.
+// Song 是供听众另存一份的曲目音频：可能来自缓存、磁盘文件或音源。
 type Song struct {
-	// Type is its file's: one of songTypes, as its source said.
+	// Type 是文件类型，取自音源声明的 songTypes 之一。
 	Type string
-	file *os.File      // kept in the cache, or on disk
-	st   *music.Stream // or else where it streams from
+	file *os.File      // 缓存中或磁盘上的文件
+	st   *music.Stream // 否则为流来源
 }
 
-// FindSong finds track t of src at quality, to save, as the player would play
-// it: kept in the cache, or as src streams it. It blocks, for src is asked; run
-// it off the main thread, and close what it returns, or save it.
+// FindSong 按播放器的方式找到 src 中 t 在 quality 下的音频以便保存：优先缓存，
+// 否则使用 src 的流。它会阻塞（需要询问 src），应在主线程外运行，并关闭返回值或保存它。
 func (p *Player) FindSong(src music.Source, t music.Track, quality string) (*Song, error) {
 	if f, st, ok := p.Cache.find(t.Source, t.ID, quality); ok {
 		return &Song{Type: st.Type, file: f}, nil
@@ -47,12 +45,11 @@ func (p *Player) FindSong(src music.Source, t music.Track, quality string) (*Son
 	return s, nil
 }
 
-// songTypes are the types of song the app knows, which name their files.
+// songTypes 是应用认识的歌曲类型，用于命名文件。
 var songTypes = []string{"mp3", "flac", "ogg", "wav", "m4a", "aac"}
 
-// songType is the type a stream says it is, to name its file by: one the app
-// knows, or else mp3, as the cache takes it. What a source sent may hold
-// anything.
+// songType 返回用于命名文件的类型：应用认识的类型，否则按缓存约定用 mp3。
+// 音源发送的值可能任意。
 func songType(typ string) string {
 	if typ = strings.ToLower(typ); slices.Contains(songTypes, typ) {
 		return typ
@@ -60,16 +57,15 @@ func songType(typ string) string {
 	return "mp3"
 }
 
-// Close lets go of the song, unsaved.
+// Close 释放歌曲，不保存。
 func (s *Song) Close() {
 	if s.file != nil {
 		s.file.Close()
 	}
 }
 
-// SaveTo writes the song to path, in place of what's there, and closes it. It
-// comes into a file of its own beside path first, so one cut short leaves path
-// as it was.
+// SaveTo 把歌曲写入 path（覆盖原内容）并关闭。先写入 path 旁的临时文件，
+// 中断时 path 保持原样。
 func (s *Song) SaveTo(path string) error {
 	defer s.Close()
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.part")
@@ -89,7 +85,7 @@ func (s *Song) SaveTo(path string) error {
 	return err
 }
 
-// copy writes all of the song to w.
+// copy 把整首歌曲写入 w。
 func (s *Song) copy(w io.Writer) error {
 	if s.file != nil {
 		_, err := io.Copy(w, s.file)
