@@ -55,7 +55,7 @@ func (s *Source) SignIn() (*music.Account, error) {
 			s.state = next
 			account := sess.Account
 			a = &account
-			// Persisting the new account and invalidating old requests are one locked operation.
+			// 保存新账号和作废旧请求在同一锁内完成。
 			s.resetLocked()
 		}
 	}

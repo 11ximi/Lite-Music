@@ -8,8 +8,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// newSongCache returns the cache of songs played, in the app's cache
-// directory, or nil without one.
+// newSongCache 在应用缓存目录创建歌曲缓存，无目录时返回 nil。
 func newSongCache(mb int) *player.Cache {
 	dir, err := mygo.App.Path(mygo.PathCache)
 	if err != nil {
@@ -18,7 +17,6 @@ func newSongCache(mb int) *player.Cache {
 	return player.NewCache(filepath.Join(dir, "songs"), int64(mb)<<20)
 }
 
-// applyCacheLimit gives the cache the limit the settings say.
 func (a *app) applyCacheLimit() {
 	if cache := a.pl.Cache; cache != nil {
 		limit := int64(a.settings.CacheMB) << 20
@@ -29,8 +27,7 @@ func (a *app) applyCacheLimit() {
 	}
 }
 
-// measureCache finds how much the cache takes, on a goroutine, for the
-// settings to show.
+// measureCache 在协程中统计缓存占用，供设置页显示。
 func (a *app) measureCache() {
 	cache := a.pl.Cache
 	if cache == nil {
@@ -57,7 +54,7 @@ func (a *app) clearCache() {
 	}
 }
 
-// cacheUsage says how much the cache takes, once measured.
+// cacheUsage 返回最近一次测量的缓存占用。
 func (a *app) cacheUsage() string {
 	switch n := a.cacheUsed; {
 	case n < 0:

@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// goFiles parses each non-test Go file of the app's packages, but this one.
+// goFiles 解析除本包外的非测试 Go 文件。
 func goFiles(t *testing.T, visit func(path string, f *ast.File, fset *token.FileSet)) {
 	t.Helper()
 	for _, dir := range []string{filepath.Join("..", "..", "internal")} {
@@ -38,8 +38,7 @@ func goFiles(t *testing.T, visit func(path string, f *ast.File, fset *token.File
 	}
 }
 
-// keyOf returns the text of a call that marks text for translation, as T("...")
-// or i18n.Tf("...", n), and TC("...", "context") as the catalog has it.
+// keyOf 提取翻译调用的字面量键，TC 的上下文与词条格式一致。
 func keyOf(call *ast.CallExpr) (string, bool) {
 	var name string
 	switch fn := call.Fun.(type) {
@@ -76,8 +75,7 @@ func literal(e ast.Expr) (string, bool) {
 	return text, err == nil
 }
 
-// Every text the code translates has its Simplified Chinese, or a new string
-// would show in English among the Chinese. A text with verbs keeps them.
+// 所有待翻译文本必须有简体中文译文，且格式占位符保持一致。
 func TestCatalogHasEveryKey(t *testing.T) {
 	verbs := regexp.MustCompile(`%(\[\d+\])?[-+# 0-9.]*[a-zA-Z]`)
 	norm := func(s string) string {
@@ -115,8 +113,7 @@ func TestCatalogHasEveryKey(t *testing.T) {
 	}
 }
 
-// No Chinese is left in the code outside the catalogs and what reads lyrics,
-// where it's data: a string written in place shows whatever the language.
+// 界面文案通过词条翻译，歌词等数据允许包含中文。
 func TestNoChineseInCode(t *testing.T) {
 	han := regexp.MustCompile(`\p{Han}`)
 	goFiles(t, func(path string, f *ast.File, fset *token.FileSet) {
@@ -132,7 +129,7 @@ func TestNoChineseInCode(t *testing.T) {
 	})
 }
 
-// A language the app doesn't have is English, and switching applies at once.
+// 不支持的语言回退英文，切换语言立即生效。
 func TestSwitchingLanguage(t *testing.T) {
 	defer SetLanguage(English)
 	SetLanguage(Chinese)
@@ -148,8 +145,7 @@ func TestSwitchingLanguage(t *testing.T) {
 	}
 }
 
-// A text in a context has its own translation, and reads as itself in English:
-// keeping a playlist's new name isn't adding it to the library.
+// 上下文区分不同含义的同一原文，英文仍显示原文。
 func TestTextInContext(t *testing.T) {
 	defer SetLanguage(English)
 	SetLanguage(Chinese)
@@ -165,7 +161,7 @@ func TestTextInContext(t *testing.T) {
 	}
 }
 
-// How long ago reads by the size of the gap, in the language.
+// 距今时间按间隔大小和当前语言显示。
 func TestAgo(t *testing.T) {
 	defer SetLanguage(English)
 	now := time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC)
@@ -191,7 +187,7 @@ func TestAgo(t *testing.T) {
 	}
 }
 
-// Counts read shortly, by how people count in the language.
+// 数字缩写遵循当前语言的计数习惯。
 func TestCount(t *testing.T) {
 	defer SetLanguage(English)
 	for _, c := range []struct {
@@ -209,8 +205,7 @@ func TestCount(t *testing.T) {
 	}
 }
 
-// Following the system picks the first language it prefers that the app has, in
-// whatever form it's named, and a language chosen wins over it.
+// 跟随系统时选择首个支持的语言，手动设置优先。
 func TestResolve(t *testing.T) {
 	for _, c := range []struct {
 		setting   string

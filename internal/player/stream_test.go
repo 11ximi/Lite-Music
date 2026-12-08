@@ -15,7 +15,7 @@ import (
 )
 
 func TestFrameSize(t *testing.T) {
-	// MPEG-1 layer III, 320 kbps, 44.1 kHz, no padding.
+	// MPEG-1 Layer III，320 kbps，44.1 kHz，无填充。
 	if n := frameSize([]byte{0xff, 0xfb, 0xe0, 0x44}); n != 1044 {
 		t.Errorf("frame size %d", n)
 	}
@@ -24,7 +24,7 @@ func TestFrameSize(t *testing.T) {
 	}
 }
 
-// decodeAll decodes the whole of a song from its start.
+// decodeAll 从开头解码整首歌曲。
 func decodeAll(t *testing.T, b []byte) []float32 {
 	t.Helper()
 	s, err := openStream(downloaded(b), 600000)
@@ -42,8 +42,7 @@ func decodeAll(t *testing.T, b []byte) []float32 {
 	}
 }
 
-// maxDiff returns how far apart a and b are at most, over the length of
-// the shorter.
+// maxDiff 返回 a 与 b 在较短长度内的最大差值。
 func maxDiff(a, b []float32) float64 {
 	d := 0.0
 	for i := range min(len(a), len(b)) {
@@ -52,8 +51,8 @@ func maxDiff(a, b []float32) float64 {
 	return d
 }
 
-// A seek into the middle of a 128 kbps MP3, whose frames borrow bits from
-// two frames back, plays the music there, not a burst of noise.
+// 跳到 128 kbps MP3 中间时（其帧会借用前两帧的数据），
+// 播放的是该处音乐而非一段噪声。
 func TestMP3SeekIsClean(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
@@ -72,8 +71,7 @@ func TestMP3SeekIsClean(t *testing.T) {
 			t.Fatal(err)
 		}
 		n, _ := s.Read(buf)
-		// Where the decoder started, counted in MP3 frames from the first,
-		// and what it played from there on.
+		// 解码器起点（从第一帧起按 MP3 帧计数）及其后播放的内容。
 		var at int64
 		if from := frame - preroll; from > 0 {
 			off := s.start + int64(float64(dl.size-s.start)*float64(from)/float64(s.frames))
@@ -92,7 +90,7 @@ func TestMP3SeekIsClean(t *testing.T) {
 	}
 }
 
-// A FLAC plays as its samples are, and a seek lands on the very sample.
+// FLAC 按采样原样播放，跳转可精确到采样点。
 func TestFLACSeek(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.flac")
 	if err != nil {
@@ -124,18 +122,16 @@ func TestFLACSeek(t *testing.T) {
 	}
 }
 
-// A FLAC whose metadata block is of a length with bit 2 set plays from its
-// first frame. The block's length was ORed into the 4 bytes of its header
-// rather than added to them, so most lossless songs started 4
-// bytes early, failed to decode and were skipped.
+// 元数据块长度第 2 位被置位时，FLAC 应从第一个帧开始播放。此前把块长度
+// 按位或进头部 4 字节，而不是加到其后，导致多数无损歌曲提前 4 字节开始，
+// 解码失败并被跳过。
 func TestFLACMetadataLength(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.flac")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref := decodeAll(t, b)
-	// The last block's header is no longer the last: a padding block of 6
-	// bytes follows it.
+	// 最后一个块的头部不再位于末尾：其后跟一个 6 字节的填充块。
 	off := int64(4)
 	for b[off]&0x80 == 0 {
 		off += 4 + (int64(b[off+1])<<16 | int64(b[off+2])<<8 | int64(b[off+3]))
@@ -160,9 +156,8 @@ func TestFLACMetadataLength(t *testing.T) {
 	}
 }
 
-// A song plays as it streams into a file of the cache, rather than the
-// app's memory, and the cache keeps it once it has all come in; one cut
-// short leaves no file behind.
+// 歌曲流入缓存文件（而非应用内存）即可播放，全部到达后由缓存保留；
+// 下载中断则不留文件。
 func TestStreamIntoCache(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
@@ -225,10 +220,8 @@ func TestStreamIntoCache(t *testing.T) {
 	}
 }
 
-// A stream whose type would lead out of the cache's folder is played but not
-// kept, nor is one asked for at a quality that would. They name the file, taken
-// as the source sent them, so a type of "/../../x" wrote the song and its JSON
-// beside the cache instead.
+// 类型或音质可能使文件写到缓存目录之外时，歌曲仍可播放但不保留。
+// 两者直接用于命名文件，因此类型为 "/../../x" 时曾把歌曲和 JSON 写到缓存目录旁。
 func TestCacheKeepsOnlyKnownNames(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
@@ -265,7 +258,7 @@ func TestCacheKeepsOnlyKnownNames(t *testing.T) {
 	}
 }
 
-// What a source says a stream needs goes with the request for it.
+// 音源声明流所需的请求头会随请求发送。
 func TestStreamHeaders(t *testing.T) {
 	got := make(chan http.Header, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -283,33 +276,31 @@ func TestStreamHeaders(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("no request")
 	}
-	// It ends before the test does: the cache kept the song as the folder was
-	// being removed, and the test failed for what was left in it.
+	// 在测试结束前完成下载：此前缓存会在测试目录删除过程中保留歌曲，
+	// 导致测试因残留文件失败。
 	dl.waitFor(1 << 30)
 }
 
-// fileSource answers a file for any track, as the built-in source does.
+// fileSource 对任意曲目返回一个文件，行为类似内置音源。
 type fileSource struct {
 	nothing
 	path string
 }
 
-func (s fileSource) Info() music.Info { return music.Info{ID: "disk", Playback: music.PlaybackStream} }
+func (s fileSource) Info() music.Info { return music.Info{ID: "disk"} }
 func (s fileSource) Stream(id, quality string) (*music.Stream, error) {
 	return &music.Stream{URL: music.FileURL(s.path), Type: "mp3"}, nil
 }
 
-// A file:// stream plays from disk, leaving nothing in the cache and asking the
-// network for nothing, and a seek lands by where the file's frames really start:
-// a variable bit rate would go wrong by proportion.
+// file:// 流直接从磁盘播放，不写入缓存、不访问网络；跳转依据文件各帧的
+// 真实起点，否则可变比特率会按比例推算出错。
 func TestFileStreamSeeks(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ref := decodeAll(t, b)
-	// Bytes that aren't sound, after the frames, make time and bytes out of
-	// proportion, as a variable bit rate does.
+	// 帧后的非音频字节会使时间与字节比例失真，效果类似可变比特率。
 	path := filepath.Join(t.TempDir(), "my song #1.mp3")
 	if err := os.WriteFile(path, append(slices.Clone(b), make([]byte, len(b)/2)...), 0o600); err != nil {
 		t.Fatal(err)
@@ -343,10 +334,9 @@ func TestFileStreamSeeks(t *testing.T) {
 	}
 }
 
-// A song of no known size seeks while it comes in, by its bit rate, and lands
-// where it would with its size known. It used to wait for all of it: a
-// plugin's, converted as it's fetched, has no size, and a click past what had
-// come in played nothing for as long as the rest of the song took.
+// 大小未知的歌曲可在下载中按比特率跳转，落点与已知大小时一致。此前会等待
+// 全部下载：插件边获取边转换的歌曲没有大小，点击已下载位置之后会一直无声
+// 直到剩余部分下载完。
 func TestSeekBeforeAllIsIn(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
@@ -396,7 +386,7 @@ func TestSeekBeforeAllIsIn(t *testing.T) {
 	}
 }
 
-// A song with no duration says how long it is once its frames are counted.
+// 没有时长的歌曲在统计帧后给出长度。
 func TestFileStreamLengthOfFrames(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
@@ -422,8 +412,8 @@ func TestFileStreamLengthOfFrames(t *testing.T) {
 	}
 }
 
-// A song the cache won't keep sets aside no more memory than maxPrealloc,
-// whatever size the API says it is, which it set aside in full before.
+// 缓存不保留的歌曲最多预留 maxPrealloc 内存，无论 API 声明多大；
+// 此前会按声明全额预留。
 func TestStreamSizeIsNotTrusted(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("short")) }))
 	defer srv.Close()
@@ -437,7 +427,7 @@ func TestStreamSizeIsNotTrusted(t *testing.T) {
 	}
 }
 
-// An Ogg Vorbis file gives its length and lands on the frame it's asked for.
+// Ogg Vorbis 文件能给出长度，并跳到指定帧。
 func TestOggSeek(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.ogg")
 	if err != nil {
@@ -447,7 +437,7 @@ func TestOggSeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The encoder rounds a file up to its last block.
+	// 编码器会把文件补齐到最后一个块。
 	if n := straight.Len(); straight.SampleRate() != 44100 || n < 5*44100 || n > 5*44100+1024 {
 		t.Fatalf("rate %d, length %d", straight.SampleRate(), n)
 	}
@@ -475,15 +465,15 @@ func TestOggSeek(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Past the first block, which overlaps what a straight decode had before it.
+		// 跳过第一个块，它与顺序解码此前的内容重叠。
 		if d := maxDiff(buf[n/2:n], ref[frame*2+int64(n/2):]); d > 0.001 {
 			t.Errorf("seek to %d: off by up to %.4f", frame, d)
 		}
 	}
 }
 
-// One still coming in plays without waiting for its end, with the length its
-// source says, and only waits for the rest once it's asked to seek.
+// 边下边播时不等待文件末尾，使用音源给出的时长；
+// 只有请求跳转时才等待剩余部分。
 func TestOggComingIn(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.ogg")
 	if err != nil {
@@ -517,9 +507,8 @@ func TestOggComingIn(t *testing.T) {
 	}
 }
 
-// The spectrum keeps the last seconds decoded, however long the audio: hours
-// in, it measures what plays, forgets what played long ago, and measures again
-// after a seek back.
+// 频谱只保留最近数秒的解码内容，与音频总长无关：数小时后仍测量当前播放内容，
+// 忘记很久以前的内容，并在跳回后重新测量。
 func TestSpectrumKeepsRecentChunks(t *testing.T) {
 	const rate = 44100
 	s := newSpectrum(rate)
@@ -539,7 +528,7 @@ func TestSpectrumKeepsRecentChunks(t *testing.T) {
 		return ok
 	}
 
-	// Ten hours in, as an audiobook seeks to where it was left.
+	// 模拟有声书跳到 10 小时处的续播位置。
 	start := int64(10 * 60 * 60 * rate)
 	tone(start, 30*rate)
 	end := time.Duration(start/rate)*time.Second + 30*time.Second
@@ -556,7 +545,7 @@ func TestSpectrumKeepsRecentChunks(t *testing.T) {
 		t.Errorf("%v before the end decoded isn't kept", spectrumKeep-time.Second)
 	}
 
-	// A seek back decodes, and measures, again.
+	// 跳回会重新解码并测量。
 	back := time.Duration(start/rate)*time.Second + 2*time.Second
 	tone(int64(back.Seconds()*rate), rate)
 	if !measured(back + 500*time.Millisecond) {

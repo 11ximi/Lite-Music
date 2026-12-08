@@ -29,13 +29,11 @@ import (
 )
 
 const (
-	// indexVersion changes when what's kept of a file does, for all of them to
-	// be read again.
+	// 缓存字段变化时递增版本，强制重读所有文件。
 	indexVersion = 2
-	// scanBatch is how many newly read files make a scan show what it has.
+	// scanBatch 控制每读取多少个新文件发布一次进度。
 	scanBatch = 300
-	// indexEvery is how often a long scan saves what it has, for quitting not to
-	// lose it all.
+	// 长扫描定期保存索引，减少退出时丢失的进度。
 	indexEvery = 5 * time.Second
 )
 
@@ -47,7 +45,7 @@ type indexFile struct {
 func (s *Source) indexPath() string { return filepath.Join(s.dir, "index.json") }
 func (s *Source) coverDir() string  { return filepath.Join(s.dir, "covers") }
 
-// loadIndex returns what the last scan found in the folders.
+// loadIndex 读取指定目录上次的扫描结果。
 func (s *Source) loadIndex(folders []string) []entry {
 	b, err := os.ReadFile(s.indexPath())
 	if err != nil {
@@ -79,7 +77,7 @@ func (s *Source) saveIndex(entries map[string]entry) {
 	}
 }
 
-// Rescan starts a scan on its own goroutine, in place of one under way.
+// Rescan 在新 goroutine 中启动扫描，取消上一次扫描。
 func (s *Source) Rescan() {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -98,7 +96,7 @@ func (s *Source) Rescan() {
 	go func() {
 		defer close(done)
 		defer cancel()
-		// One at a time: the last one in charge of index.json is the latest.
+		// 等待上次扫描结束，保证最终由最新扫描写入 index.json。
 		if prev != nil {
 			<-prev
 		}
@@ -106,7 +104,6 @@ func (s *Source) Rescan() {
 	}()
 }
 
-// found is a file a walk came across.
 type found struct {
 	path    string
 	size    int64
@@ -120,8 +117,7 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 		return
 	}
 
-	// What hasn't changed needs no reading. What has stays as it was until read,
-	// for it not to blink out of what's listed.
+	// 未变化的文件复用缓存；有变化的文件读完前保留旧信息，避免列表闪烁。
 	prev := s.cat.Load()
 	current := make(map[string]entry, len(files))
 	var fresh []found
@@ -171,8 +167,7 @@ func (s *Source) scan(ctx context.Context, gen int64, folders []string) {
 	s.publish(gen, current, true)
 }
 
-// publish makes the entries what's listed, and says so, unless a newer scan has
-// taken over. The last one of a scan ends it.
+// publish 仅发布当前扫描的结果并通知；最后一批同时标记扫描结束。
 func (s *Source) publish(gen int64, entries map[string]entry, last bool) {
 	cat := buildCatalog(slices.Collect(maps.Values(entries)))
 	s.mu.Lock()
@@ -189,8 +184,7 @@ func (s *Source) publish(gen int64, entries map[string]entry, last bool) {
 	}
 }
 
-// coverKept reports whether the kept picture of a file is still there, asking
-// the disk once for each.
+// coverKept 检查缓存封面是否存在，同一路径只访问磁盘一次。
 func coverKept(path string, seen map[string]bool) bool {
 	if path == "" {
 		return true
@@ -204,9 +198,8 @@ func coverKept(path string, seen map[string]bool) bool {
 	return kept
 }
 
-// walk finds the music in the folders, and the picture beside it if any.
-// Hidden files and folders are left out, as are links to folders, which could
-// lead round in circles; a folder chosen may be a link or hidden itself.
+// walk 查找音乐及同目录封面，跳过隐藏项和子目录符号链接以免循环。
+// 用户选中的根目录可以隐藏或为符号链接。
 func walk(ctx context.Context, folders []string) []found {
 	var files []found
 	seen := map[string]bool{}
@@ -215,14 +208,14 @@ func walk(ctx context.Context, folders []string) []found {
 	for _, root := range folders {
 		start := root
 		if !strings.HasSuffix(start, string(filepath.Separator)) {
-			start += string(filepath.Separator) // WalkDir follows it, if it's a link
+			start += string(filepath.Separator) // 末尾分隔符使 WalkDir 跟随根目录链接
 		}
 		filepath.WalkDir(start, func(path string, d fs.DirEntry, err error) error {
 			if ctx.Err() != nil {
 				return filepath.SkipAll
 			}
 			if err != nil {
-				return nil // what can't be read is as good as gone
+				return nil // 无法读取的文件按已移除处理
 			}
 			name := d.Name()
 			if d.IsDir() {
@@ -232,7 +225,7 @@ func walk(ctx context.Context, folders []string) []found {
 				return nil
 			}
 			if strings.HasPrefix(name, ".") {
-				return nil // such as macOS's ._song.mp3
+				return nil // 例如 macOS 的 ._song.mp3
 			}
 			if rank := sidecarRank(name); rank >= 0 {
 				dir := filepath.Dir(path)
@@ -248,10 +241,10 @@ func walk(ctx context.Context, folders []string) []found {
 				return nil
 			}
 			if seen[path] {
-				return nil // a folder within another also chosen
+				return nil // 避免重复扫描嵌套的已选目录
 			}
 			seen[path] = true
-			info, err := os.Stat(path) // through a link, if it's one
+			info, err := os.Stat(path) // 跟随文件符号链接
 			if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 				return nil
 			}
@@ -265,8 +258,7 @@ func walk(ctx context.Context, folders []string) []found {
 	return files
 }
 
-// sidecarRank says how much a file's name makes it a folder's cover, lowest
-// first, or -1 if it doesn't.
+// sidecarRank 返回封面文件名的优先级，越小越优先；不匹配返回 -1。
 func sidecarRank(name string) int {
 	name = strings.ToLower(name)
 	ext := filepath.Ext(name)
@@ -281,8 +273,8 @@ func sidecarRank(name string) int {
 	return n*3 + e
 }
 
-// readFiles reads the files on a few goroutines, answering each as it's done.
-// The channel closes once all are read, or soon after ctx ends.
+// readFiles 并发读取文件，完成一个便发送一个。
+// 全部完成或取消后，等待正在读取的文件结束再关闭通道。
 func (s *Source) readFiles(ctx context.Context, files []found) <-chan entry {
 	jobs := make(chan found)
 	out := make(chan entry)
@@ -313,7 +305,6 @@ func (s *Source) readFiles(ctx context.Context, files []found) <-chan entry {
 	return out
 }
 
-// readFile reads what's known of a file, as far as there is any.
 func (s *Source) readFile(file found) (entry, bool) {
 	f, err := os.Open(file.path)
 	if err != nil {
@@ -327,7 +318,7 @@ func (s *Source) readFile(file found) (entry, bool) {
 	case "m4a":
 		var ok bool
 		if track, ok = m4aTrack(f, file.size); !ok {
-			return entry{}, false // HE-AAC, say, which the player doesn't decode
+			return entry{}, false // 例如播放器不支持的 HE-AAC
 		}
 	case "aac":
 		if !adtsPlayable(f) {
@@ -369,8 +360,7 @@ func (s *Source) readFile(file found) (entry, bool) {
 	return e, true
 }
 
-// nameOfFile makes a title of a file's name, and an artist if it reads
-// "Artist - Title". "01 - Title" names no artist.
+// nameOfFile 从“Artist - Title”提取艺术家和标题；“01 - Title”不视为艺术家。
 func nameOfFile(path string) (title, artist string) {
 	name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	before, after, ok := strings.Cut(name, " - ")
@@ -384,7 +374,6 @@ func nameOfFile(path string) (title, artist string) {
 	return after, before
 }
 
-// tags is what a file's tags say.
 type tags struct {
 	title, artist, album, albumArtist string
 	year, track, disc                 int
@@ -393,9 +382,7 @@ type tags struct {
 	picture                           *tag.Picture
 }
 
-// readTags reads a file's tags. The library panics on some malformed files, and
-// answers nothing if it can't make them out: either way, what's found so far
-// stands.
+// readTags 保留已读到的标签；无法解析或遇到库的 panic 时返回已有结果。
 func readTags(f *os.File, typ string, size int64) (t tags) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -403,14 +390,13 @@ func readTags(f *os.File, typ string, size int64) (t tags) {
 		}
 	}()
 	var src io.ReadSeeker = f
-	// The library takes a FLAC behind an ID3 tag for an MP3.
+	// 跳过 ID3 标签，避免库将后面的 FLAC 误认成 MP3。
 	start := int64(0)
 	switch typ {
 	case "flac":
 		start = id3v2Size(f)
 	case "wav":
-		// It reads no WAV: its tags are an ID3 tag in a chunk, or else
-		// RIFF's own.
+		// 库不支持 WAV，需提取 ID3 块或读取 RIFF 标签。
 		id3 := wavID3(f, size)
 		if id3 == nil {
 			return wavInfo(f, size)
@@ -446,12 +432,9 @@ func cleanTag(s string) string {
 	return strings.Trim(decodeLegacy(s), " \t\r\n\x00")
 }
 
-// decodeLegacy undoes text the library read in the wrong encoding. ID3 has no
-// way to say GBK, so Chinese taggers wrote it where ISO-8859-1 belongs, and the
-// library hands it back a rune a byte; ID3v1 comes back as the bytes
-// themselves. Some taggers wrote UTF-8 there too. A byte that's ASCII after a
-// high one is taken for Latin-1, for "Motörhead" not to turn Chinese: GB2312,
-// which nearly every such tag keeps to, has both bytes high.
+// decodeLegacy 修复被当作 Latin-1 或原始字节读取的 GBK、UTF-8 标签。
+// ID3 无法声明 GBK，部分工具却将其写入 ISO-8859-1 字段。
+// 仅对高位字节成对的文本尝试 GBK，避免误转 Motörhead 等 Latin-1 文本。
 func decodeLegacy(s string) string {
 	var b []byte
 	if utf8.ValidString(s) {
@@ -480,7 +463,7 @@ func decodeLegacy(s string) string {
 			return string(out)
 		}
 	}
-	// Latin-1 after all.
+	// 按 Latin-1 还原。
 	r := make([]rune, len(b))
 	for i, c := range b {
 		r[i] = rune(c)
@@ -488,7 +471,7 @@ func decodeLegacy(s string) string {
 	return string(r)
 }
 
-// gbkPairs tells whether every high byte of b is in a pair of two.
+// gbkPairs 检查高位字节是否两两成对。
 func gbkPairs(b []byte) bool {
 	for i := 0; i < len(b); i++ {
 		if b[i] < 0x80 {
@@ -502,8 +485,7 @@ func gbkPairs(b []byte) bool {
 	return true
 }
 
-// yearOf is the year the library found, or else from a date it can't parse, of
-// which it may say the year 1.
+// yearOf 优先采用库解析的年份，否则从原始日期提取，避开误报的年份 1。
 func yearOf(year int, raw map[string]any) int {
 	if year >= 1000 {
 		return year
@@ -518,8 +500,7 @@ func yearOf(year int, raw map[string]any) int {
 	return 0
 }
 
-// replayGain finds the track's replay gain, in decibels, and peak: under their
-// own names in Vorbis comments, and in a TXXX frame of ID3.
+// replayGain 读取 Vorbis 标签或 ID3 TXXX 中的轨道增益（dB）和峰值。
 func replayGain(raw map[string]any) (gain, peak float64) {
 	for key, v := range raw {
 		var text string
@@ -541,7 +522,6 @@ func replayGain(raw map[string]any) (gain, peak float64) {
 	return gain, peak
 }
 
-// parseGain reads the number of "-6.5 dB".
 func parseGain(text string) float64 {
 	text = strings.TrimRightFunc(strings.TrimSpace(text), func(r rune) bool { return unicode.IsLetter(r) || unicode.IsSpace(r) })
 	v, err := strconv.ParseFloat(text, 64)
@@ -551,9 +531,7 @@ func parseGain(text string) float64 {
 	return v
 }
 
-// keepCover writes a picture to where covers are, under what's in it, for a
-// whole album's copies to be one file. It returns the path, or "" if it's not
-// a picture the app can show.
+// keepCover 按内容哈希缓存封面以去重；不支持的图片返回空路径。
 func (s *Source) keepCover(pic *tag.Picture) string {
 	ext := coverExt(pic)
 	if ext == "" {
@@ -571,8 +549,7 @@ func (s *Source) keepCover(pic *tag.Picture) string {
 	return path
 }
 
-// coverExt goes by what the picture holds, since taggers often say wrong, and
-// else by what it says it is.
+// coverExt 优先按内容判断图片格式，再回退到声明的 MIME 类型。
 func coverExt(pic *tag.Picture) string {
 	if len(pic.Data) == 0 {
 		return ""
@@ -592,8 +569,7 @@ func coverExt(pic *tag.Picture) string {
 	return ""
 }
 
-// fileType says whether a file is an mp3, a flac, an ogg, a wav, an m4a or an
-// aac: by what it holds if that tells, and else by its name.
+// fileType 优先按内容识别音频格式，无法确定时使用扩展名。
 func fileType(f io.ReaderAt, path string) string {
 	var head [12]byte
 	if _, err := f.ReadAt(head[:], 0); err == nil {
@@ -612,7 +588,7 @@ func fileType(f io.ReaderAt, path string) string {
 		return "ogg"
 	}
 	if head[0] == 0xff && head[1]&0xf6 == 0xf0 {
-		return "aac" // ADTS: MP3's layer bits are never 0
+		return "aac" // ADTS；MP3 的层标志不会为 0
 	}
 	if _, ok := parseFrameHeader(head[:4]); ok {
 		return "mp3"

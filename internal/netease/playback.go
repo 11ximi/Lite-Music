@@ -139,5 +139,5 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 			actual = "standard"
 		}
 	}
-	return &music.Stream{URL: u.String(), Type: typ, Quality: actual, BitRate: int(number(item["br"])), Size: number(item["size"]), Gain: finite(item["gain"]), Peak: finite(item["peak"]), Headers: map[string]string{"User-Agent": userAgent, "Referer": origin + "/"}}, nil
+	return &music.Stream{URL: u.String(), Type: typ, Quality: actual, Size: number(item["size"]), Gain: finite(item["gain"]), Peak: finite(item["peak"]), Headers: map[string]string{"User-Agent": userAgent, "Referer": origin + "/"}}, nil
 }

@@ -9,11 +9,9 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// likes are the songs and episodes the listener likes, which hearts show
-// filled. A source can't always list them all: those shown are asked about, a
-// frame's at a time, once each.
+// likes 保存歌曲喜欢状态；音源未必能列出全部，按帧批量查询可见歌曲，每首仅查一次。
 
-// wantLike notes that the heart of tr may show, to ask its source about it.
+// wantLike 标记本帧可能显示的心形按钮，供批量查询。
 func (a *app) wantLike(tr *music.Track) {
 	lib := a.trackLib(tr)
 	if !lib.can("isLiked") {
@@ -28,7 +26,7 @@ func (a *app) wantLike(tr *music.Track) {
 	lib.wantLikes = append(lib.wantLikes, tr.ID)
 }
 
-// askLikes asks the sources about the hearts this frame showed, as it ends.
+// askLikes 在帧末向各音源批量查询可见曲目的喜欢状态。
 func (a *app) askLikes() {
 	for _, lib := range a.libs {
 		if len(lib.wantLikes) > 0 {
@@ -38,7 +36,7 @@ func (a *app) askLikes() {
 	}
 }
 
-// askLiked asks a source about tracks, which show not liked until it answers.
+// askLiked 在音源返回前按未喜欢显示。
 func (a *app) askLiked(lib *library, ids []string) {
 	seen := make(map[string]bool, len(ids))
 	var ask []string
@@ -54,7 +52,7 @@ func (a *app) askLiked(lib *library, ids []string) {
 	if lib.liked == nil {
 		lib.liked = map[string]bool{}
 	}
-	// Asked: they don't come up again, whatever it answers.
+	// 查询后标记为已请求，无论结果如何都不重复查询。
 	for _, id := range ask {
 		lib.liked[id] = false
 	}
@@ -65,8 +63,7 @@ func (a *app) askLiked(lib *library, ids []string) {
 			return
 		}
 		a.post(func() {
-			// Forgotten meanwhile, as the listener signed out, it's asked anew;
-			// and it's no one else's who signed in since.
+			// 账号退出后缓存可能已清空，需要重查；旧账号结果也不能应用到新账号。
 			if lib.liked == nil || lib.listener() != who {
 				return
 			}
@@ -79,7 +76,7 @@ func (a *app) askLiked(lib *library, ids []string) {
 	}()
 }
 
-// listener is the ID of who is signed in to the source, or "".
+// listener 返回音源当前账号 ID，未登录为空。
 func (l *library) listener() string {
 	if l.account == nil {
 		return ""
@@ -87,21 +84,14 @@ func (l *library) listener() string {
 	return l.account.ID
 }
 
-// isLiked reports whether the listener likes tr.
 func (a *app) isLiked(tr *music.Track) bool { return a.trackLib(tr).liked[tr.ID] }
 
-// canLike reports whether tr's source likes it: an episode it may not, though
-// it likes songs.
+// canLike 只允许歌曲点赞；播客单集没有点赞入口。
 func (l *library) canLike(tr *music.Track) bool {
-	if tr.ShowID != "" {
-		return l.can("likeEpisode")
-	}
-	return l.can("like")
+	return tr.ShowID == "" && l.can("like")
 }
 
-// toggleLike likes a song or an episode, or unlikes it, at once in the app
-// and then with its source, which may refuse: the heart goes back then.
-// Signed out, it asks the listener to sign in.
+// toggleLike 立即切换喜欢状态，音源拒绝时回滚；未登录则提示登录。
 func (a *app) toggleLike(tr *music.Track) {
 	lib := a.trackLib(tr)
 	if lib.signedOut() {
@@ -117,12 +107,8 @@ func (a *app) toggleLike(tr *music.Track) {
 	id, like := tr.ID, !lib.liked[tr.ID]
 	lib.liked[id] = like
 	liked := *tr
-	send := lib.src.Like
-	if tr.ShowID != "" {
-		send = lib.src.LikeEpisode
-	}
 	go func() {
-		err := send(id, like)
+		err := lib.src.Like(id, like)
 		a.post(func() {
 			if err != nil {
 				if lib.liked != nil {
@@ -136,9 +122,9 @@ func (a *app) toggleLike(tr *music.Track) {
 	}()
 }
 
-// likedChanged shows on the liked songs' page what was liked or unliked.
+// likedChanged 同步喜欢列表中的增删。
 func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
-	// A new list: the player may be playing the old one.
+	// 创建新列表，避免修改播放器仍在使用的旧列表。
 	var list []music.Track
 	if like {
 		list = append(list, tr)
@@ -151,8 +137,7 @@ func (a *app) likedChanged(lib *library, tr music.Track, like bool) {
 	lib.likedList = list
 }
 
-// likeCurrent likes the song playing, or unlikes it, from the keyboard (⌘D),
-// which shows no heart: a toast says which it did.
+// likeCurrent 由 ⌘D 切换当前曲目的喜欢状态，并用提示反馈。
 func (a *app) likeCurrent() {
 	tr := a.pl.Current()
 	if tr == nil {
@@ -165,7 +150,7 @@ func (a *app) likeCurrent() {
 	a.toggleLike(tr)
 	switch {
 	case lib.signedOut():
-		return // asked to sign in
+		return // 已提示登录
 	case !a.isLiked(tr):
 		a.toast = T("Removed from Liked Songs")
 	default:
@@ -173,9 +158,7 @@ func (a *app) likeCurrent() {
 	}
 }
 
-// likeButton is a heart that likes tr: filled in red once liked. Liking
-// pops it in on a spring while a ring swells around it and confetti flies
-// out; unliking lets it give a little. A source that has no likes shows none.
+// likeButton 按音源能力显示心形按钮，喜欢时弹跳并播放圆环和彩屑，取消时轻微收缩。
 func (a *app) likeButton(c *ui.Context, tr *music.Track, size float32, color ui.Color) ui.Element {
 	lib := a.trackLib(tr)
 	if !lib.canLike(tr) {
@@ -187,7 +170,7 @@ func (a *app) likeButton(c *ui.Context, tr *music.Track, size float32, color ui.
 	if liked {
 		icon, color, label = iconHeartFill, a.pal.accent, T("Unlike")
 	}
-	// The burst goes on a wrapper, which the heart's pop does not scale.
+	// 爆发动画放在外层，避免随心形弹跳缩放。
 	wrap := ui.Box(c).Center()
 	var b ui.Element
 	wrap.Children(func() { b = iconButton(c, icon, size, color, label) })
@@ -216,7 +199,6 @@ func (a *app) likeButton(c *ui.Context, tr *music.Track, size float32, color ui.
 	return wrap
 }
 
-// burstColors are the confetti's colors, around the heart's red.
 var burstColors = []ui.Color{
 	ui.Hex("#ff4d6d"), ui.Hex("#ff9f1c"), ui.Hex("#ffd166"),
 	ui.Hex("#c77dff"), ui.Hex("#4cc9f0"), ui.Hex("#ff70a6"),
@@ -224,17 +206,16 @@ var burstColors = []ui.Color{
 
 const burstTime = 750 * time.Millisecond
 
-// drawBurst draws the burst of a heart of size in r, at elapsed since the
-// like, and reports whether it goes on.
+// drawBurst 绘制点击喜欢后的动画，返回是否仍在继续。
 func drawBurst(p *ui.Painter, r ui.Rect, size float32, elapsed time.Duration, accent ui.Color) bool {
 	t := float32(elapsed) / float32(burstTime)
 	if t >= 1 || t < 0 {
 		return false
 	}
 	cx, cy := r.X+r.W/2, r.Y+r.H/2
-	out := func(x float32) float32 { return 1 - (1-x)*(1-x)*(1-x) } // ease out
+	out := func(x float32) float32 { return 1 - (1-x)*(1-x)*(1-x) } // 缓出
 
-	// The ring swells from the heart and thins away, in the first half.
+	// 前半程圆环扩张并逐渐变细。
 	if rt := t * 2; rt < 1 {
 		radius := size * (0.35 + 0.65*out(rt))
 		width := size * 0.22 * (1 - rt)
@@ -242,8 +223,7 @@ func drawBurst(p *ui.Painter, r ui.Rect, size float32, elapsed time.Duration, ac
 		p.StrokePath(ring, width, accent.Alpha(0.9*(1-rt)))
 	}
 
-	// Two rings of confetti fly out, slowing, shrinking and fading; the
-	// inner one a little behind and turned, as if thrown at once.
+	// 两圈彩屑减速、缩小和淡出，内圈稍晚并错开角度。
 	for ring := range 2 {
 		lag := float32(ring) * 0.08
 		pt := (t - 0.12 - lag) / (0.88 - lag)

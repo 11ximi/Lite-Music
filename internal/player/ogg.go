@@ -8,20 +8,19 @@ import (
 	"github.com/jfreymuth/oggvorbis"
 )
 
-// oggStream decodes an Ogg Vorbis download for package audio. Finding the
-// length takes the file's last page, and a seek takes pages all over it. So
-// one still coming in starts playing right away, with the length its source
-// says, and only waits for the rest of the file if it's asked to seek.
+// oggStream 为 audio 包解码 Ogg Vorbis 下载。确定时长需要文件末页，跳转需要
+// 读取多处页面。因此边下边播时会立即开始，使用音源给出的时长；
+// 只有请求跳转时才等待剩余文件。
 type oggStream struct {
 	dl       *download
 	r        *oggvorbis.Reader
 	seekable bool
-	frames   int64 // the length, or 0 if unknown
+	frames   int64 // 总帧数；未知时为 0
 	channels int
 	pos      int64
 	buf      []float32
 	spec     *spectrum
-	drop     func() // lets the download go, as the stream closes
+	drop     func() // 关闭流时释放下载
 	once     sync.Once
 }
 
@@ -35,7 +34,7 @@ func openOggStream(dl *download, durationMs int64) (*oggStream, error) {
 		s.r, err = oggvorbis.NewReader(&downloadSeeker{downloadReader{d: dl}})
 		s.seekable = true
 	} else {
-		// As a plain reader, so it doesn't look for the end first.
+		// 用普通 reader，避免一开始就查找文件末尾。
 		s.r, err = oggvorbis.NewReader(&downloadReader{d: dl})
 	}
 	if err != nil {
@@ -63,9 +62,8 @@ func (s *oggStream) Len() int64 {
 	return s.frames
 }
 
-// Read gives stereo, whatever the file has: a mono file in both ears, and the
-// front left and right of one with more, which Vorbis orders differently only
-// past those for up to two channels; 3 and up have the centre between them.
+// Read 始终输出立体声：单声道文件复制到双耳；多声道取前左和前右两个声道
+// （Vorbis 仅在超过两声道时调整顺序；3 声道及以上时中置位于两者之间）。
 func (s *oggStream) Read(dst []float32) (int, error) {
 	frames := len(dst) / 2
 	if frames == 0 {
@@ -99,8 +97,8 @@ func (s *oggStream) Read(dst []float32) (int, error) {
 	return 0, err
 }
 
-// SetPosition goes to the frame, starting over with a reader that can seek if
-// this one can't. That waits for the rest of the download.
+// SetPosition 跳到指定帧；若当前 reader 不能跳转，则换用可跳转的 reader
+// 重新开始，这会等待剩余下载。
 func (s *oggStream) SetPosition(frame int64) error {
 	if !s.seekable {
 		s.dl.waitFor(1 << 62)
@@ -127,8 +125,8 @@ func (s *oggStream) Close() error {
 
 func (s *oggStream) source() (*download, *spectrum) { return s.dl, s.spec }
 
-// downloadSeeker is a downloadReader that can also go anywhere in the song. The
-// end takes the whole of it, if the size isn't known.
+// downloadSeeker 是可在歌曲中任意定位的 downloadReader。
+// 大小未知时，定位到末尾会等待整个下载完成。
 type downloadSeeker struct{ downloadReader }
 
 func (r *downloadSeeker) Seek(offset int64, whence int) (int64, error) {

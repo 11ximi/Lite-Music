@@ -59,6 +59,6 @@ func TestLiveReadOnly(t *testing.T) {
 	} else if err != nil {
 		t.Errorf("公开音频 186016 失败：%v", err)
 	} else {
-		t.Logf("游客音频 186016：格式 %s，实际音质 %s，码率 %d，大小 %d", stream.Type, stream.Quality, stream.BitRate, stream.Size)
+		t.Logf("游客音频 186016：格式 %s，实际音质 %s，大小 %d", stream.Type, stream.Quality, stream.Size)
 	}
 }

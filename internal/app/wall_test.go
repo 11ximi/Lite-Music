@@ -12,8 +12,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// wallApp is an app showing the wall of a queue of n songs, the at-th
-// playing.
+// wallApp 创建 n 首歌的封面墙，并播放第 at 首。
 func wallApp(t *testing.T, n, at int) (*app, *ui.Tester) {
 	a := newTestApp()
 	var tracks []music.Track
@@ -33,8 +32,7 @@ func wallApp(t *testing.T, n, at int) (*app, *ui.Tester) {
 	return a, tt
 }
 
-// find returns where the cover of the song named s shows, failing the
-// test if it is not built.
+// find 查找指定歌曲封面的位置，未构建时使测试失败。
 func find(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 	t.Helper()
 	r, ok := tt.Find(s)
@@ -44,8 +42,7 @@ func find(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 	return r
 }
 
-// A click on a cover plays its song; a drag that starts on one moves the
-// wall and plays nothing.
+// 点击封面播放歌曲，从封面开始拖动则只移动墙面。
 func TestWallPlaysTheCoverClicked(t *testing.T) {
 	a, tt := wallApp(t, 300, 0)
 	r := find(t, tt, "歌003")
@@ -65,12 +62,10 @@ func TestWallPlaysTheCoverClicked(t *testing.T) {
 	}
 }
 
-// While the song plays, the rows sway, and a click plays the cover where
-// it shows, not where it would rest: near its edge, which is far from
-// where its row rests.
+// 播放时行随音乐摆动，点击命中应按实际显示位置计算，特别是远离静止位置的边缘。
 func TestWallPlaysTheCoverSwaying(t *testing.T) {
 	a, tt := wallApp(t, 300, 0)
-	a.pl.Hold(0) // playing
+	a.pl.Hold(0) // 播放中
 	for range 8 {
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -79,7 +74,7 @@ func TestWallPlaysTheCoverSwaying(t *testing.T) {
 		if sway > -12 && sway < 12 {
 			continue
 		}
-		x := r.X + 4 // the edge its row leads with
+		x := r.X + 4 // 所在行最先出现的边缘
 		if sway > 0 {
 			x = r.X + r.W - 4
 		}
@@ -93,8 +88,7 @@ func TestWallPlaysTheCoverSwaying(t *testing.T) {
 	t.Fatal("the rows never swayed")
 }
 
-// Thrown, the wall glides on past where the pointer let it go, and stops
-// at its edge rather than leaving it.
+// 甩动后继续惯性滑行，到边缘停止而不越界。
 func TestWallGlidesAndStops(t *testing.T) {
 	a, tt := wallApp(t, 300, 0)
 	ws := &a.wallState
@@ -106,7 +100,7 @@ func TestWallGlidesAndStops(t *testing.T) {
 	if ws.shown.X > from-480 {
 		t.Errorf("thrown 240 DIPs, the wall went from %v to %v", from, ws.shown.X)
 	}
-	// Thrown hard the other way, it stops with its first column in view.
+	// 反向大力甩动后停在首列可见的位置。
 	drag(tt, r, 3000, 0)
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -115,7 +109,7 @@ func TestWallGlidesAndStops(t *testing.T) {
 	}
 }
 
-// Two fingers on the trackpad move the wall with them, at once.
+// 触控板双指滚动立即带动墙面。
 func TestWallFollowsTheTrackpad(t *testing.T) {
 	_, tt := wallApp(t, 300, 0)
 	r := find(t, tt, "歌003")
@@ -127,8 +121,7 @@ func TestWallFollowsTheTrackpad(t *testing.T) {
 	}
 }
 
-// The wall opens on the song playing, however far into the queue, and
-// goes to the next one played when it is out of view.
+// 打开封面墙时定位当前歌曲，切歌到视口外歌曲时自动滚动过去。
 func TestWallShowsTheSongPlaying(t *testing.T) {
 	a, tt := wallApp(t, 300, 250)
 	in := func(s string) bool {
@@ -147,7 +140,7 @@ func TestWallShowsTheSongPlaying(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the wall of a long queue and a short one.
+// 设置 MM_FRAMES 后，保存长队列和短队列的封面墙。
 func TestWallFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -164,14 +157,14 @@ func TestWallFrames(t *testing.T) {
 		tt.Advance(time.Second)
 		tt.Frame()
 		saveFrame(t, dir, fmt.Sprintf("wall-%d.png", n), tt.Image())
-		// Scrolled up halfway into the frost.
+		// 向上滚动一半进入磨砂区域。
 		tt.Scroll(600, 600, 0, 70)
 		tt.Frame()
 		saveFrame(t, dir, fmt.Sprintf("wall-%d-up.png", n), tt.Image())
 	}
 }
 
-// solidBitmap is a cover of col, lighter toward its foot.
+// solidBitmap 创建底部较亮的纯色封面。
 func solidBitmap(col ui.Color) *ui.Bitmap {
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
 	for y := range 32 {

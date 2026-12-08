@@ -4,94 +4,68 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/egoist/mygo"
 
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 )
 
-// settings are the listener's choices, kept in settings.json in the user
-// data directory.
+// settings 是用户设置，保存在用户数据目录的 settings.json。
 type settings struct {
-	// Language is what the app speaks: i18n.English or i18n.Chinese, or
-	// i18n.System for the system's.
+	// Language 是界面语言：i18n.English、i18n.Chinese 或跟随系统。
 	Language string `json:"language"`
-	// Source is the ID of the source last used.
+	// Source 是最后使用的音源 ID。
 	Source string `json:"source,omitempty"`
-	// Captions writes down episodes as they play, for their captions, on this
-	// device, once the listener has the model.
+	// Captions 在播放时于本机生成字幕，需要先下载模型。
 	Captions bool `json:"captions"`
-	// DisabledPlugins are the IDs of the plugins turned off. All are on until
-	// then, the built-in one included.
-	DisabledPlugins []string `json:"disabledPlugins,omitempty"`
-	// PluginsChecked is when plugins were last checked for new versions, once a
-	// day, and PluginUpdates the versions found, by plugin.
-	PluginsChecked time.Time         `json:"pluginsChecked,omitzero"`
-	PluginUpdates  map[string]string `json:"pluginUpdates,omitempty"`
-	// Notch shows the quick player around the notch: the listener turns
-	// it on.
+	// DisabledSources 是已停用的音源 ID。
+	DisabledSources []string `json:"disabledSources,omitempty"`
+	// Notch 显示刘海旁的快捷播放器。
 	Notch bool `json:"notch"`
-	// NotchActivity shows the cover and the music's levels beside the
-	// notch while music plays, which hides the menu bar there.
+	// NotchActivity 在播放时于刘海旁显示封面和音量，并隐藏菜单栏。
 	NotchActivity bool `json:"notchActivity"`
-	// NotchVirtual keeps a notch of the app's own showing at the top of a
-	// display without one; else it shows only while the pointer asks.
+	// NotchVirtual 在没有刘海的屏幕上保留一个应用内刘海；
+	// 关闭时只在指针靠近时显示。
 	NotchVirtual bool `json:"notchVirtual"`
-	// NotchGreeted says the notch showed itself, once, as the first song
-	// played (greet).
+	// NotchGreeted 表示首次播放时已展示过刘海。
 	NotchGreeted bool `json:"notchGreeted"`
-	// Quality is what's asked of sources: standard, high or lossless. A source
-	// may ignore it.
+	// Quality 是请求的音质：standard、high 或 lossless，音源可以忽略。
 	Quality string `json:"quality"`
-	// Appearance is light, dark, or system to follow the system.
+	// Appearance 是 light、dark 或 system。
 	Appearance string `json:"appearance"`
-	// GrowFromCover opens Now Playing out of the player bar's cover, and
-	// closes it back into it: an experiment the listener turns on. Off, it
-	// slides up from the bottom of the window.
+	// GrowFromCover 让正在播放从播放栏封面展开并收回；
+	// 关闭时从窗口底部滑入。
 	GrowFromCover bool `json:"growFromCover"`
-	// Smoke makes the progress bars comets trailing smoke as music plays,
-	// for a few percent of a core: the listener turns it on.
+	// Smoke 让进度条在播放时拖出烟雾。
 	Smoke bool `json:"smoke"`
-	// LyricsStage shows lyrics on the stage, Folia's style, in Now
-	// Playing, rather than scrolling.
+	// LyricsStage 在正在播放中用舞台样式显示歌词。
 	LyricsStage bool `json:"lyricsStage"`
-	// StageStyle is how the stage sets its lyrics (stageStyles): empty for
-	// Folia's classic, or the id of another of its visualizers.
+	// StageStyle 是舞台歌词样式（stageStyles）；空为 Folia 经典样式。
 	StageStyle string `json:"stageStyle,omitempty"`
-	// PlayerStyle is how Now Playing shows the song playing
-	// (playerStyles): empty for its cover, or a retro player's id.
+	// PlayerStyle 是正在播放的播放器样式（playerStyles）；空为封面样式。
 	PlayerStyle string `json:"playerStyle,omitempty"`
-	// StageSparks throws sparks off each word on the stage as it is sung,
-	// whatever its style.
+	// StageSparks 在舞台歌词唱到每个词时迸出火花。
 	StageSparks bool `json:"stageSparks,omitempty"`
-	// Volume is where the volume was left, from 0 to 1.
+	// Volume 是上次的音量，0 到 1。
 	Volume float64 `json:"volume"`
-	// Normalize evens out the loudness of tracks, by what their source
-	// measured of each.
+	// Normalize 按音源提供的响度数据均衡歌曲音量。
 	Normalize bool `json:"normalize"`
-	// HotComments shows a song's top comments in its quiet parts, in place of
-	// the lyrics (quietComment), for a source with comments: the listener
-	// turns it on.
+	// HotComments 在歌曲间奏用热门评论替代歌词，需要音源支持评论。
 	HotComments bool `json:"hotComments"`
-	// Fog fills Now Playing's backdrop with fog of the cover's color,
-	// rising and swelling with the bass: an experiment the listener turns
-	// on.
+	// Fog 用封面颜色的雾气填充正在播放的背景，并随低音起伏。
 	Fog bool `json:"fog"`
-	// AppIcon is where the app's icon shows on macOS (appIcons); elsewhere
-	// it is always in the notification area.
+	// AppIcon 是 macOS 上图标的位置（appIcons）；其他平台固定在通知区域。
 	AppIcon string `json:"appIcon"`
-	// CacheMB is how many megabytes the songs kept on disk may take; 0
-	// keeps none.
+	// CacheMB 是磁盘歌曲缓存上限（MB），0 表示不缓存。
 	CacheMB int `json:"cacheMB"`
-	// SearchHistory keeps submitted keywords, most recent first.
+	// SearchHistory 保存搜索关键词，最近的在前。
 	SearchHistory []string `json:"searchHistory,omitempty"`
 	// Shortcuts 保存用户修改的应用内快捷键，未设置的操作使用默认绑定。
 	Shortcuts map[string]keyBinding `json:"shortcuts,omitempty"`
 	// GlobalShortcuts 保存应用在后台也生效的快捷键；没有默认绑定。
 	GlobalShortcuts map[string]keyBinding `json:"globalShortcuts,omitempty"`
 
-	path string // where they were loaded from, and are saved to
+	path string // 设置加载和保存的位置
 }
 
 func defaultSettings() settings {
@@ -106,7 +80,7 @@ func settingsPath() (string, error) {
 	return filepath.Join(dir, "settings.json"), nil
 }
 
-// loadSettings reads the settings, or returns the defaults.
+// loadSettings 读取设置，失败时返回默认值。
 func loadSettings() settings {
 	s := defaultSettings()
 	if path, err := settingsPath(); err == nil {
@@ -118,8 +92,7 @@ func loadSettings() settings {
 	return s
 }
 
-// save keeps the settings where they were loaded from; defaults that were
-// never loaded, as in tests, are not saved.
+// save 把设置写回加载位置；测试中没有路径时不写。
 func (s settings) save() error {
 	path := s.path
 	if path == "" {
@@ -135,9 +108,7 @@ func (s settings) save() error {
 	return os.WriteFile(path, b, 0o600)
 }
 
-// applyAppearance makes the windows light, dark, or follow the system. Only
-// a new one: it repaints every window, waiting for the main thread, and any
-// setting changed applies it.
+// applyAppearance 应用浅色、深色或跟随系统，仅在变化时重绘所有窗口。
 func (s settings) applyAppearance() {
 	src := mygo.ThemeSystem
 	switch s.Appearance {
@@ -151,14 +122,12 @@ func (s settings) applyAppearance() {
 	}
 }
 
-// qualityLevels are what can be asked of sources, by what they sound like.
 var qualityLevels = []struct{ level, label string }{
 	{"standard", N("Standard")},
 	{"high", N("High")},
 	{"lossless", N("Lossless")},
 }
 
-// cacheLimits are the sizes the song cache may take, in megabytes.
 var cacheLimits = []struct {
 	mb    int
 	label string

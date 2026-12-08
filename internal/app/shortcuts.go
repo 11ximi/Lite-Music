@@ -35,8 +35,7 @@ var shortcutActions = []shortcutAction{
 	{"settings", N("Settings"), keyBinding{",", ui.Cmd}},
 }
 
-// globalShortcutActions work while Lite is in the background. None is bound
-// by default, so the app claims no keys from the desktop until asked to.
+// globalShortcutActions 在应用后台也生效，默认不绑定，避免占用系统按键。
 var globalShortcutActions = []shortcutAction{
 	{"play", N("Play/Pause"), keyBinding{}},
 	{"next", N("Next"), keyBinding{}},
@@ -44,7 +43,7 @@ var globalShortcutActions = []shortcutAction{
 	{"like", N("Like/Unlike"), keyBinding{}},
 }
 
-// Registered through variables so tests don't claim keys from the desktop.
+// 注册入口可由测试替换，避免占用真实系统按键。
 var (
 	registerGlobalShortcut   = mygo.GlobalShortcut.Register
 	unregisterGlobalShortcut = mygo.GlobalShortcut.Unregister
@@ -84,8 +83,6 @@ func (s settings) shortcut(id string) keyBinding {
 	return keyBinding{}
 }
 
-// globalShortcut has no default: an unbound action stays out of the desktop's
-// way.
 func (s settings) globalShortcut(id string) keyBinding {
 	return s.GlobalShortcuts[id]
 }
@@ -261,7 +258,7 @@ func (a *app) applyGlobalShortcuts() string {
 	return strings.Join(failed, " ")
 }
 
-// stopGlobalShortcuts releases what applyGlobalShortcuts registered.
+// stopGlobalShortcuts 释放已注册的全局快捷键。
 func (a *app) stopGlobalShortcuts() {
 	for _, acc := range a.registeredGlobalShortcuts {
 		unregisterGlobalShortcut(acc)

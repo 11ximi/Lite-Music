@@ -7,20 +7,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// suggestDelay is how long typing pauses before suggestions are asked for.
+// suggestDelay 是停止输入到请求建议的延迟。
 const suggestDelay = 220 * time.Millisecond
 
-// suggestState is what a search may be after, as its query is typed.
 type suggestState struct {
-	query   string   // what they are for
-	items   []string // what the source says it may be after
+	query   string   // 用途
+	items   []string // 音源返回的可能查询
 	loading bool
 	failed  bool
-	timer   *time.Timer // waiting for typing to pause
+	timer   *time.Timer // 等待输入暂停
 }
 
-// suggest asks the source for suggestions for q, once typing pauses, if it has
-// any to give.
+// suggest 在输入暂停后向支持建议的音源查询。
 func (a *app) suggest(q string) {
 	s := &a.suggestions
 	if q == s.query {
@@ -36,7 +34,7 @@ func (a *app) suggest(q string) {
 	s.timer = time.AfterFunc(suggestDelay, func() {
 		items, err := lib.src.Suggest(q)
 		a.post(func() {
-			// Typed on, or searched since.
+			// 输入或搜索已变化，丢弃旧结果。
 			if q != s.query {
 				return
 			}
@@ -54,13 +52,10 @@ func (a *app) dismissSuggestions() {
 	*s = suggestState{}
 }
 
-// searchField is the search field atop the sidebar, which suggests what
-// its query may be after as it is typed, and, empty, lists the searches
-// before.
+// searchField 输入时显示建议，空输入时显示历史。
 func (a *app) searchField(c *ui.Context) {
 	p := a.pal
-	// The input fills the field, under its icon, so a click anywhere on the
-	// field focuses it.
+	// 输入框延伸到图标下方，点击任意位置都能聚焦。
 	field := ui.Row(c).Height(32).Radius(9).AlignItems(ui.Stretch).Margin(0, 0, 14, 0)
 	if c.Focused(a.searchBox) {
 		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
@@ -68,9 +63,7 @@ func (a *app) searchField(c *ui.Context) {
 		field.Background(p.hover).Border(1, p.hairline)
 	}
 	field.Children(func() {
-		// With something to clear, it ends in a button that clears it, as
-		// NSSearchField's does: the query, and the results the sidebar
-		// goes back to.
+		// 非空时提供清除按钮，同时清除关键词与侧栏结果入口。
 		clearable := a.query != "" || a.searched.query != "" && a.searched.src == a.id
 		end := float32(10)
 		if clearable {
@@ -105,13 +98,11 @@ func (a *app) searchField(c *ui.Context) {
 		case s.query != "":
 			a.dismissSuggestions()
 		}
-		// Empty, it lists the searches before, if any.
+		// 空输入时列出已有历史。
 		if q == "" && len(a.settings.SearchHistory) == 0 {
 			cb.SetOpen(false)
 		}
-		// It drops down as NSSearchField's menu does, in the colors of the
-		// sidebar's other dropdowns: a header, the options, and clearing
-		// the searches before last.
+		// 弹窗与侧栏菜单配色一致，依次显示标题、选项和清除历史。
 		pop := popoverColors(p.dark)
 		cb.Popup(func(panel ui.Element) {
 			panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).
@@ -144,7 +135,7 @@ func (a *app) searchField(c *ui.Context) {
 				return
 			}
 			panel.Label(T("Suggestions"))
-			// The query first, which Enter searches as typed.
+			// 原查询排在首位，Enter 按原文搜索。
 			option("query", Tf("Search for “%s”", q), 500)
 			if s.query == q && len(s.items) > 0 {
 				ui.Box(c).Height(0.5).Margin(4, 8).Background(pop.edge)
@@ -163,7 +154,7 @@ func (a *app) searchField(c *ui.Context) {
 	})
 }
 
-// choose goes where the option chosen in the search field's popup goes.
+// choose 执行搜索弹窗中所选项目的操作。
 func (a *app) choose(key, q string) {
 	if key == "clear" {
 		a.clearSearchHistory()

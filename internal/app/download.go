@@ -12,9 +12,8 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// saveSongAs asks the listener where to save a song with the native dialog,
-// suggesting name in their Downloads folder, and returns the path, or "" if
-// they didn't pick one. It blocks, so it runs on a goroutine; tests replace it.
+// saveSongAs 用原生对话框选择保存位置，默认下载目录；取消返回空字符串。
+// 对话框会阻塞，因此在协程运行，测试可替换。
 var saveSongAs = func(a *app, name string) string {
 	dir, _ := mygo.App.Path(mygo.PathDownloads)
 	path, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
@@ -30,17 +29,14 @@ var saveSongAs = func(a *app, name string) string {
 	return path
 }
 
-// canDownload reports whether tr can be saved to a file of the listener's: a
-// song its source streams for the app to play, rather than one already on disk
-// or one that plays elsewhere.
+// 音源支持音频流且歌曲可用时允许下载，本地文件除外。
 func (a *app) canDownload(tr *music.Track) bool {
 	lib := a.trackLib(tr)
 	return lib != nil && lib.id != local.ID && lib.can("stream") &&
-		lib.src.Info().Playback == music.PlaybackStream && !tr.Unavailable
+		!tr.Unavailable
 }
 
-// download saves a copy of tr where the listener picks, at the quality the
-// settings say, from the cache if it's kept there; toasts say how it goes.
+// download 按设置音质保存歌曲，优先使用缓存，并提示进度和结果。
 func (a *app) download(tr music.Track) {
 	lib := a.trackLib(&tr)
 	quality := a.settings.Quality
@@ -67,8 +63,7 @@ func (a *app) download(tr music.Track) {
 	}()
 }
 
-// songFileName names the file of a song of type ext as its credits read,
-// "Artists - Title.ext", with what no file name may hold taken out.
+// songFileName 生成 Artists - Title.ext，移除非法文件名字符。
 func songFileName(tr *music.Track, ext string) string {
 	name := tr.Name
 	if artists := tr.ArtistNames(); artists != "" {
@@ -80,12 +75,12 @@ func songFileName(tr *music.Track, ext string) string {
 		}
 		return r
 	}, name)
-	// Most systems take 255 bytes, with room left for the extension.
+	// 多数系统限制 255 字节，为扩展名预留空间。
 	for len(name) > 200 {
 		_, size := utf8.DecodeLastRuneInString(name)
 		name = name[:len(name)-size]
 	}
-	// Windows drops a trailing dot or space, and a leading dot hides the file.
+	// Windows 会移除末尾点和空格，开头点会使文件隐藏。
 	name = strings.Trim(name, ". ")
 	if name == "" {
 		name = T("Song")

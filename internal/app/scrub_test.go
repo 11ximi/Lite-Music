@@ -10,9 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Dragging the progress bar seeks once, where it is let go: not as the
-// pointer moves, even off the thin bar, and not to the end, which would
-// play the next song, before it is let go.
+// 进度条仅在松手时跳转一次，即使指针移出细轨道；拖到末尾也不能提前切歌。
 func TestScrubSeeksOnRelease(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("7", "宝船"), {ID: "8", Name: "下一首"}})
@@ -35,9 +33,9 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 
 	tt.Press(at(0.25), y)
 	tt.Frame()
-	tt.Move(at(0.6), y-40) // off the bar, above it
+	tt.Move(at(0.6), y-40) // 轨道外，上方
 	tt.Frame()
-	tt.Move(at(1)+30, y+30) // past its end, below it
+	tt.Move(at(1)+30, y+30) // 越过末端，下方
 	tt.Frame()
 	if pos := a.pl.Position(); pos > 10*time.Second {
 		t.Fatalf("seeked to %v while dragging", pos)

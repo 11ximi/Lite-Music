@@ -12,8 +12,7 @@ type nsRect struct {
 }
 type nsEdgeInsets struct{ Top, Left, Bottom, Right float64 }
 
-// notchSize returns the size of the camera housing of the display with the
-// menu bar in points, or false if it has none.
+// notchSize 返回菜单栏所在屏幕的刘海尺寸（点），无刘海时返回 false。
 func notchSize() (w, h float64, ok bool) {
 	s := menuBarScreen()
 	if s == 0 || !objc.Send[bool](s, objc.RegisterName("respondsToSelector:"), objc.RegisterName("safeAreaInsets")) {
@@ -29,7 +28,7 @@ func notchSize() (w, h float64, ok bool) {
 	return frame.Size.W - left.Size.W - right.Size.W, insets.Top, true
 }
 
-// menuBarHeight returns the height of the menu bar of the display with it.
+// menuBarHeight 返回菜单栏所在屏幕的菜单栏高度。
 func menuBarHeight() float64 {
 	s := menuBarScreen()
 	if s == 0 {
@@ -40,31 +39,26 @@ func menuBarHeight() float64 {
 	return f.Origin.Y + f.Size.H - (v.Origin.Y + v.Size.H)
 }
 
-// raiseAboveMenuBar puts a window above the menu bar, where the notch is,
-// on every Space and over apps in full screen.
+// raiseAboveMenuBar 让窗口在所有空间及全屏应用上方覆盖菜单栏。
 func raiseAboveMenuBar(handle uintptr) {
 	win := objc.ID(handle)
-	// MyGo makes every window titled, its title bar hidden, and AppKit
-	// keeps titled windows below the menu bar: make this one borderless,
-	// keeping its panel's style, which never activates the app.
+	// 框架创建的隐藏标题栏窗口仍有标题样式，AppKit 会将其限制在菜单栏下方；改为无边框并保留不激活应用的面板样式。
 	const nonactivatingPanel, fullSizeContentView = 1 << 7, 1 << 15
 	win.Send(objc.RegisterName("setStyleMask:"), uint(nonactivatingPanel|fullSizeContentView))
 	const mainMenuLevel = 24 // NSMainMenuWindowLevel
 	win.Send(objc.RegisterName("setLevel:"), mainMenuLevel+3)
-	// Joins all Spaces, stays as Spaces switch, full-screen auxiliary,
-	// out of the window cycle.
+	// 加入所有空间，切换时常驻，可覆盖全屏应用，且不参与窗口轮换。
 	win.Send(objc.RegisterName("setCollectionBehavior:"), uint(1|1<<4|1<<8|1<<6))
-	// Hover while another app is active: MyGo tracks the pointer only in
-	// the active app, and the notch is always over another one.
+	// 框架只跟踪活动应用的指针，灵动岛覆盖其他应用时需单独跟踪。
 	if view := surfaceView(win.Send(objc.RegisterName("contentView"))); view != 0 {
-		const options = 0x01 | 0x02 | 0x04 | 0x80 | 0x200 // entered/exited, moved, cursor, always, visible rect
+		const options = 0x01 | 0x02 | 0x04 | 0x80 | 0x200 // 进入/退出、移动、光标、始终可见、可见区域
 		area := objc.ID(objc.GetClass("NSTrackingArea")).Send(objc.RegisterName("alloc"))
 		area = area.Send(objc.RegisterName("initWithRect:options:owner:userInfo:"), nsRect{}, uint(options), view, objc.ID(0))
 		view.Send(objc.RegisterName("addTrackingArea:"), area)
 	}
 }
 
-// surfaceView finds the view MyGo draws native UI in.
+// surfaceView 查找框架绘制原生界面的视图。
 func surfaceView(v objc.ID) objc.ID {
 	if v == 0 {
 		return 0
@@ -81,9 +75,7 @@ func surfaceView(v objc.ID) objc.ID {
 	return 0
 }
 
-// pinToTop moves a window of w×h points to the top middle of the display
-// with the menu bar, over the menu bar, where AppKit would
-// not otherwise let a window go.
+// pinToTop 将窗口放到菜单栏所在屏幕的顶部中央，绕过 AppKit 的菜单栏避让。
 func pinToTop(handle uintptr, w, h float64) {
 	screen := menuBarScreen()
 	if screen == 0 {
@@ -94,7 +86,7 @@ func pinToTop(handle uintptr, w, h float64) {
 	objc.ID(handle).Send(objc.RegisterName("setFrame:display:"), r, true)
 }
 
-// menuBarScreen returns the screen with the menu bar: the first.
+// menuBarScreen 返回首个屏幕，即菜单栏所在屏幕。
 func menuBarScreen() objc.ID {
 	screens := objc.ID(objc.GetClass("NSScreen")).Send(objc.RegisterName("screens"))
 	if objc.Send[uint](screens, objc.RegisterName("count")) == 0 {
@@ -103,10 +95,9 @@ func menuBarScreen() objc.ID {
 	return screens.Send(objc.RegisterName("objectAtIndex:"), uint(0))
 }
 
-// watchPointer calls fn on the main thread as the pointer moves, over this
-// app's windows or another's, until stop is called.
+// watchPointer 在主线程监听全局指针移动，调用 stop 后停止。
 func watchPointer(fn func()) (stop func(), ok bool) {
-	// mouse moved, and left, right and other mouse dragged
+	// 监听移动及左、右、其他鼠标键拖动。
 	const mask = uint64(1<<5 | 1<<6 | 1<<7 | 1<<27)
 	events := objc.ID(objc.GetClass("NSEvent"))
 	global := objc.NewBlock(func(_ objc.Block, _ objc.ID) { fn() })

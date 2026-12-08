@@ -10,7 +10,7 @@ import (
 )
 
 func TestCatalogFallbackAndBrowsePages(t *testing.T) {
-	// Album and artist fallback filters unrelated mids, while chart and release pages carry continuation offsets.
+	// 专辑和歌手结果按 mid 筛选，榜单和新专辑保留翻页偏移。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "search_for_qq_cp") {
 			reply(w, object{"data": object{"song": object{"list": []any{object{"mid": "songA", "name": "Song", "album": object{"mid": "albumA", "name": "Album"}, "singer": []any{object{"mid": "artistA", "name": "Singer"}}}, object{"mid": "songB", "album": object{"mid": "albumB", "name": "Album"}, "singer": []any{object{"mid": "artistB", "name": "Singer"}}}}}}})
@@ -85,13 +85,13 @@ func TestCatalogFallbackAndBrowsePages(t *testing.T) {
 	}
 }
 func TestResponseLimitsAndRedirects(t *testing.T) {
-	// Invalid JSON, oversized responses and redirects fail without following an untrusted destination.
+	// 拒绝无效 JSON、过大响应及重定向。
 	for _, mode := range []string{"redirect", "large", "extra", "bad"} {
 		t.Run(mode, func(t *testing.T) {
 			s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 				switch mode {
 				case "redirect":
-					http.Redirect(w, r, "https://example.invalid/", 302)
+					http.Redirect(w, r, "https://example.invalid/", http.StatusFound)
 				case "large":
 					fmt.Fprint(w, strings.Repeat(" ", responseLimit+1))
 				case "extra":

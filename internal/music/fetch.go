@@ -14,24 +14,17 @@ import (
 	"time"
 )
 
-// Agent is who the app says it is when fetching what it plays and shows.
-const Agent = "MyGoMusic/1.0"
+// Agent 是应用获取播放与展示内容时声明的身份。
+const Agent = "Lite/0.2"
 
-// fetchClient gets covers: they're small, and a slow one shouldn't hold a
-// slot for long.
+// fetchClient 用于获取封面：封面较小，慢请求不应长时间占用连接。
 var fetchClient = &http.Client{Timeout: 30 * time.Second}
 
-// maxFetch is the most a cover may take.
+// maxFetch 是封面允许的最大字节数。
 const maxFetch = 64 << 20
 
-// ImageHeaders, when set, answers the headers to fetch the picture at u with,
-// such as the cookie of a source that keeps its covers behind its session.
-// It may answer nil.
-var ImageHeaders func(u *url.URL) map[string]string
-
-// SizedImage returns the URL to fetch the picture at u with to show it px
-// pixels across: u with its size filled in, where it says it goes with
-// {size}, else u itself.
+// SizedImage 返回以 px 像素宽显示图片 u 时应获取的 URL：
+// URL 中用 {size} 占位时填入尺寸，否则原样返回。
 func SizedImage(u string, px int) string {
 	if px <= 0 {
 		px = placeholderSize
@@ -42,15 +35,14 @@ func SizedImage(u string, px int) string {
 	return sizePlaceholder.ReplaceAllLiteralString(u, strconv.Itoa(px))
 }
 
-// placeholderSize is the size a picture whose URL says where its size goes
-// is fetched at where nothing asks for one: the most the app shows one at.
+// placeholderSize 是未指定尺寸时请求图片所用的尺寸：应用显示图片的最大尺寸。
 const placeholderSize = 600
 
-// sizePlaceholder is where a picture's URL says its size goes, in the URL
-// as a source gives it or escaped, as a URL parsed and written again has it.
+// sizePlaceholder 匹配图片 URL 中的尺寸占位符，兼容音源给出的原始形式和
+// URL 解析重写后的转义形式。
 var sizePlaceholder = regexp.MustCompile(`\{size\}|%7[Bb]size%7[Dd]`)
 
-// Fetch returns what's at url, of the web or a file://, such as a cover.
+// Fetch 返回 url 的内容（网页或 file://），如图片封面。
 func Fetch(u string) ([]byte, error) {
 	if path, ok := PathOf(u); ok {
 		return os.ReadFile(path)
@@ -60,14 +52,7 @@ func Fetch(u string) ([]byte, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", Agent)
-	var headers map[string]string
-	if ImageHeaders != nil {
-		headers = ImageHeaders(req.URL)
-	}
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	res, err := HeadersStay(fetchClient, req.URL.Hostname(), headers).Do(req)
+	res, err := fetchClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -78,10 +63,9 @@ func Fetch(u string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(res.Body, maxFetch))
 }
 
-// HeadersStay returns client, or, with headers to send, one like it that
-// asks a redirect to a host other than host, or one below it, without them,
-// so that what a source asks with, such as its token, reaches no one else.
-// It's the rule Go keeps for Cookie and Authorization, for every header.
+// HeadersStay 在需要发送 headers 时返回 client 的副本：重定向到 host 及其
+// 子域之外时去掉这些请求头，避免音源的令牌等泄露给他人。Go 仅对 Cookie 和
+// Authorization 执行此规则，这里扩展到所有请求头。
 func HeadersStay(client *http.Client, host string, headers map[string]string) *http.Client {
 	if len(headers) == 0 {
 		return client
@@ -102,7 +86,7 @@ func HeadersStay(client *http.Client, host string, headers map[string]string) *h
 	return &c
 }
 
-// FileURL is the file:// URL of a path.
+// FileURL 返回路径对应的 file:// URL。
 func FileURL(path string) string {
 	path = filepath.ToSlash(path)
 	if !strings.HasPrefix(path, "/") {
@@ -111,7 +95,7 @@ func FileURL(path string) string {
 	return (&url.URL{Scheme: "file", Path: path}).String()
 }
 
-// PathOf returns the path a file:// URL names, and whether u is one.
+// PathOf 返回 file:// URL 指向的路径，以及 u 是否为 file:// URL。
 func PathOf(u string) (string, bool) {
 	if !strings.HasPrefix(u, "file:") {
 		return "", false

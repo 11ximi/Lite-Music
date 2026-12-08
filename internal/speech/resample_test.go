@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tone is seconds of a sine of freq Hz at rate, in stereo.
+// tone 生成指定频率、采样率和时长的双声道正弦波。
 func tone(freq float64, rate int, seconds float64) []float32 {
 	n := int(seconds * float64(rate))
 	out := make([]float32, 2*n)
@@ -16,8 +16,7 @@ func tone(freq float64, rate int, seconds float64) []float32 {
 	return out
 }
 
-// rms is the loudness of x, but for its first and last tenth, where the
-// filter starts and stops.
+// rms 计算均方根，忽略首尾各一成的滤波过渡区。
 func rms(x []float32) float64 {
 	x = x[len(x)/10 : len(x)*9/10]
 	var sum float64
@@ -27,9 +26,7 @@ func rms(x []float32) float64 {
 	return math.Sqrt(sum / float64(len(x)))
 }
 
-// A song's rate comes down to the models' 16 kHz in mono: speech's
-// frequencies as loud as they were, those above 8 kHz gone rather than
-// folded down among them.
+// 重采样为 16 kHz 单声道时保留语音频段幅度，抑制 8 kHz 以上频率以避免混叠。
 func TestResample(t *testing.T) {
 	for _, rate := range []int{44100, 48000, 16000} {
 		out := newResampler(rate, 2).push(nil, tone(1000, rate, 1))
@@ -48,7 +45,7 @@ func TestResample(t *testing.T) {
 	}
 }
 
-// Audio resamples the same in chunks as at once, as it decodes.
+// 分块和整段重采样结果一致。
 func TestResampleChunks(t *testing.T) {
 	in := tone(440, 44100, 0.5)
 	whole := newResampler(44100, 2).push(nil, in)

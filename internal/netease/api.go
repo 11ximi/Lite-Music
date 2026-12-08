@@ -270,10 +270,6 @@ func number(v any) int64 {
 	case string:
 		n, _ := strconv.ParseInt(x, 10, 64)
 		return n
-	case int:
-		return int64(x)
-	case int64:
-		return x
 	}
 	return 0
 }

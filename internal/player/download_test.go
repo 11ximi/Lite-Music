@@ -12,22 +12,21 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// streamer answers the same stream for any track, counting how often it's asked.
+// streamer 对任意曲目返回同一个流，并统计被请求次数。
 type streamer struct {
 	nothing
 	st    music.Stream
 	asked *int
 }
 
-func (s streamer) Info() music.Info { return music.Info{ID: "src", Playback: music.PlaybackStream} }
+func (s streamer) Info() music.Info { return music.Info{ID: "src"} }
 func (s streamer) Stream(id, quality string) (*music.Stream, error) {
 	*s.asked++
 	st := s.st
 	return &st, nil
 }
 
-// A song saved comes from its source with the headers the source says it
-// needs, and a song kept in the cache is saved from there, without asking.
+// 保存歌曲时按音源要求带上请求头；缓存中的歌曲直接从缓存保存，不再询问音源。
 func TestSaveSong(t *testing.T) {
 	audio := []byte("ID3 not really a song")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,8 +81,7 @@ func TestSaveSong(t *testing.T) {
 	}
 }
 
-// A song cut short on its way leaves the file it was to replace as it was, and
-// nothing beside it.
+// 下载中途截断时，待替换文件保持原样，且不留临时文件。
 func TestSaveSongCutShort(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.Itoa(1000))

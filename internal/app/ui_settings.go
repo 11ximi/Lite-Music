@@ -1,11 +1,9 @@
 package app
 
 import (
-	"os"
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
@@ -13,14 +11,12 @@ import (
 
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/local"
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/plugin"
 )
 
-// openSettings shows the settings window, opening it the first time.
+// openSettings 首次创建、之后显示设置窗口。
 func (a *app) openSettings() {
 	if a.win == nil {
-		return // no app to show a window in, as in tests
+		return // 测试中没有应用可显示窗口
 	}
 	if a.settingsWin != nil {
 		a.settingsWin.Show()
@@ -35,16 +31,15 @@ func (a *app) openSettings() {
 		Height:    640,
 		MinWidth:  640,
 		MinHeight: 420,
-		// Its sidebar reaches up under the window buttons, as the main window's does.
+		// 侧栏与主窗口一样延伸到窗口按钮下方。
 		TitleBarStyle:        mygo.TitleBarHidden,
 		TitleBarHeight:       buttonsHeight,
 		TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
-		// A new key: the size kept for the old, narrower window doesn't fit this.
+		// 更换窗口键，避免复用旧窄窗口的尺寸。
 		StateKey:        "settings-pages",
 		DisableMaximize: true,
 		DisableMinimize: true,
-		// The app's menu has nothing for this window: on Linux and
-		// Windows it stays out of sight until Alt shows it.
+		// 设置窗口不使用应用菜单，Linux 和 Windows 下按 Alt 才显示。
 		AutoHideMenuBar: true,
 		BackgroundColor: "light-dark(#f4f4f6, #1c1c1f)",
 		Content:         ui.View(a.settingsView),
@@ -61,14 +56,15 @@ func (a *app) openSettings() {
 	a.syncDock()
 }
 
-// openPlugins shows the Plugins page in the main window, on its Installed tab,
-// where plugins are set up.
-func (a *app) openPlugins() {
-	a.showMain()
-	a.open(route{page: pagePlugins})
+// openSourceSettings 打开设置中的内置音源页。
+func (a *app) openSourceSettings() {
+	a.settingsPage = "sources"
+	a.settingsQuery = ""
+	a.openSettings()
+	a.redraw()
 }
 
-// changed applies the settings everywhere and keeps them.
+// changed 应用并保存设置。
 func (a *app) changed() {
 	a.settings.save()
 	a.settings.applyAppearance()
@@ -78,11 +74,10 @@ func (a *app) changed() {
 	a.redraw()
 }
 
-// systemLanguages are the languages the system prefers; tests replace it.
+// systemLanguages 可由测试替换。
 var systemLanguages = func() []string { return mygo.App.PreferredLanguages() }
 
-// setLanguage speaks another language from now on: the views say it as they
-// redraw; the menus, and what the sources wrote out in it, are made anew.
+// setLanguage 更新后续视图，并重建菜单及音源生成的本地化内容。
 func (a *app) setLanguage(code string) {
 	a.settings.Language = code
 	i18n.SetLanguage(i18n.Resolve(code, systemLanguages()))
@@ -97,13 +92,9 @@ func (a *app) setLanguage(code string) {
 	if lib := a.libOf(local.ID); lib != nil {
 		a.libraryChanged(lib)
 	}
-	// A plugin's pages are in the language it was asked in.
-	if lib := a.library; pluginOf(lib) != nil {
-		a.libraryChanged(lib)
-	}
 	// 内置在线音源也会生成翻译后的标题，切换语言后重新加载。
 	for _, lib := range a.allLibs {
-		if !isBuiltInSource(lib.id) || lib.id == local.ID {
+		if lib.id == local.ID {
 			continue
 		}
 		if lib == a.library {
@@ -114,8 +105,7 @@ func (a *app) setLanguage(code string) {
 	}
 }
 
-// choice is a select of labels, to translate, reporting the index of the one
-// chosen once it changes.
+// choice 翻译选项标签，选择变化时返回索引。
 func choice(c *ui.Context, key, label string, labels []string, at int) (int, bool) {
 	names := make([]string, len(labels))
 	for i, l := range labels {
@@ -132,22 +122,20 @@ func choice(c *ui.Context, key, label string, labels []string, at int) (int, boo
 	return at, false
 }
 
-// settingsRow is a setting of the settings window: what it is, what it means,
-// and its control. It shows if a search finds it.
+// settingsRow 描述可搜索的设置名称、说明和控件。
 type settingsRow func(label, desc string, control func())
 
-// settingsBlock is anything else in the settings, which a search finds by text.
+// settingsBlock 为其他设置内容提供搜索文本。
 type settingsBlock func(text string, draw func())
 
-// settingsSection is a page of the settings. Its build only says what it has
-// through row and block, for a search to go through them without drawing.
+// settingsSection 通过 row 和 block 描述页面，搜索时可遍历而不绘制。
 type settingsSection struct {
 	id, title string
 	icon      *ui.SVG
 	build     func(row settingsRow, block settingsBlock)
 }
 
-// settingsMatch reports whether a search, lower case, finds any of the texts.
+// settingsMatch 使用已转小写的查询匹配任一文本。
 func settingsMatch(query string, texts ...string) bool {
 	for _, t := range texts {
 		if strings.Contains(strings.ToLower(t), query) {
@@ -183,8 +171,7 @@ func (a *app) settingsView(c *ui.Context) {
 	query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
 
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
-		// Under the window buttons where they sit over the sidebar. Where nothing
-		// takes the press, it moves the window, as the title bar it reaches into would.
+		// 为窗口按钮留出顶部区域，侧栏空白处可拖动窗口。
 		top := float32(14)
 		if c.TitleBar().Left > 0 {
 			top = topBar(c) + 4
@@ -196,8 +183,7 @@ func (a *app) settingsView(c *ui.Context) {
 			}
 		})
 		ui.Box(c).Width(1).Shrink(0).Background(p.hairline)
-		// The page's title is in the header, the strip the window buttons leave. What
-		// scrolls goes under a hard edge there, showing only once there's something under it.
+		// 标题置于窗口按钮预留的顶栏内，滚动内容延伸到其下方时显示边缘。
 		pad := max(24, topBar(c)+6)
 		ui.Box(c).Grow(1).MinWidth(0).Children(func() {
 			ui.Scroll(c.Key(current.id+"\x00"+query)).Fill().Padding(pad, 28, 32, 28).Gap(8).Children(func() {
@@ -226,14 +212,13 @@ func (a *app) settingsView(c *ui.Context) {
 			if query != "" {
 				title = T("Search Results")
 			}
-			// The + keeps clear of the window buttons where they sit at the
-			// right (Linux, Windows).
+			// 右侧有窗口按钮时，关闭按钮避开它们（Linux、Windows）。
 			right := max(32, c.TitleBar().Right+12)
 			header := ui.Row(c.Key("header")).Absolute().Top(0).Left(0).Right(0).Height(topBar(c)).Padding(0, right, 0, 32).AlignItems(ui.Center).DragWindow()
 			header.Children(func() {
 				ui.Text(c, title).FontSize(15).FontWeight(700).SingleLine().Shrink(1).MinWidth(0)
 			})
-			// The pointer over it brings the edge up too, as AppKit's does.
+			// 悬停时也显示边缘，保持系统行为。
 			edge.Opacity(edgeShown(edge, a.settingsUnderTop || header.Hovered()))
 		})
 	})
@@ -242,10 +227,9 @@ func (a *app) settingsView(c *ui.Context) {
 	}
 }
 
-// settingsSidebarWidth is the width of the list of the settings' pages.
 const settingsSidebarWidth = 220
 
-// settingsSearch is the field that finds settings across all the pages.
+// settingsSearch 跨全部设置页面搜索。
 func (a *app) settingsSearch(c *ui.Context, p palette) {
 	field := ui.Row(c).Height(30).Radius(8).AlignItems(ui.Stretch).Margin(0, 0, 10, 0)
 	if c.Focused(a.settingsSearchBox) {
@@ -254,15 +238,14 @@ func (a *app) settingsSearch(c *ui.Context, p palette) {
 		field.Background(p.hover).Border(1, p.hairline)
 	}
 	field.Children(func() {
-		// The input fills the field, under its icon, so a click anywhere on
-		// the field focuses it.
+		// 输入框铺满整个区域并延伸到图标下方，点击任意位置都能聚焦。
 		ui.TextInputBase(c.Key("search"), &a.settingsQuery).Bind(&a.settingsSearchBox).Grow(1).MinWidth(0).PaddingStart(29).PaddingEnd(9).
 			Placeholder(T("Search")).FontSize(13).Label(T("Search Settings"))
 		ui.Icon(c, iconSearch).Size(13, 13).TextColor(p.muted).Absolute().Left(9).Top(7.5).IgnoreInput(true)
 	})
 }
 
-// settingsNavItem opens a page of the settings, leaving a search.
+// settingsNavItem 打开设置页并退出搜索。
 func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, selected bool) {
 	b := ui.ButtonBase(c.Key(sec.id)).Height(32).PaddingX(9).Gap(9).Radius(8).AlignItems(ui.Center).Justify(ui.Start).
 		FocusRing(false).Label(sec.title)
@@ -287,8 +270,7 @@ func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, sel
 	}
 }
 
-// settingsFinds reports whether a search finds anything in a section: all of it,
-// if it's what the section is called.
+// settingsFinds 在页面名称匹配时选择整页，否则匹配页内项目。
 func (a *app) settingsFinds(sec settingsSection, query string) bool {
 	if settingsMatch(query, sec.title) {
 		return true
@@ -302,8 +284,7 @@ func (a *app) settingsFinds(sec settingsSection, query string) bool {
 	return found
 }
 
-// settingsGroup draws a section's rows, those a search finds if there is one,
-// under its title if it has one.
+// settingsGroup 按查询过滤分区行，并按需显示标题。
 func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title, query string) {
 	if title != "" {
 		ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
@@ -322,8 +303,6 @@ func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title
 	})
 }
 
-// settingsRowView is a row of the settings: what it is, said under it, and its
-// control at the end.
 func settingsRowView(c *ui.Context, p palette, label, desc string, control func()) {
 	ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
 		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
@@ -336,7 +315,7 @@ func settingsRowView(c *ui.Context, p palette, label, desc string, control func(
 	})
 }
 
-// settingsSections are the pages of the settings, those that apply here.
+// settingsSections 只包含当前平台适用的页面。
 func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	s := &a.settings
 	var sections []settingsSection
@@ -390,11 +369,10 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			if i, ok := choice(c, "player-style", T("Now Playing Style"), labels, at); ok {
 				s.PlayerStyle = playerStyles[i].id
 				a.changed()
-				go retroBitmaps() // rendered before Now Playing shows them
+				go retroBitmaps() // 播放页显示前已渲染
 			}
 		})
-		// Only on macOS: elsewhere the icon is always in the notification
-		// area.
+		// 仅 macOS 可选图标位置，其他平台固定使用托盘。
 		if runtime.GOOS == "darwin" {
 			row(T("App Icon"), T("Shown in the menu bar, it opens the window again after you close it"), func() {
 				labels := make([]string, len(appIcons))
@@ -414,7 +392,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		}
 	})
 
-	// Only on macOS, the one with a notch player.
+	// 灵动岛设置仅在 macOS 显示。
 	if a.notch != nil {
 		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
 			row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
@@ -438,22 +416,17 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	add("sources", T("Music Sources"), iconNote, func(row settingsRow, block settingsBlock) {
 		var names []string
 		for _, lib := range a.allLibs {
-			if isBuiltInSource(lib.id) {
-				names = append(names, lib.name())
-			}
+			names = append(names, lib.name())
 		}
-		block(T("Built-in sources are ready to use without installing plugins")+" "+strings.Join(names, " "), func() {
-			ui.Text(c, T("Built-in sources are ready to use without installing plugins")).FontSize(12).TextColor(p.muted).Padding(12, 16)
+		block(T("Built-in sources are ready to use")+" "+strings.Join(names, " "), func() {
+			ui.Text(c, T("Built-in sources are ready to use")).FontSize(12).TextColor(p.muted).Padding(12, 16)
 			for _, lib := range a.allLibs {
-				if !isBuiltInSource(lib.id) {
-					continue
-				}
 				if lib.id == local.ID {
 					if a.local != nil {
 						a.localCard(c.Key(lib.id), lib, p)
 					}
 				} else {
-					a.pluginCard(c.Key(lib.id), lib, p, a.promptSettingsSignIn)
+					a.sourceCard(c.Key(lib.id), lib, p, a.promptSettingsSignIn)
 				}
 			}
 		})
@@ -464,7 +437,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	})
 
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
-		row(T("Quality"), T("What's asked of plugins that have a choice, from the next song on"), func() {
+		row(T("Quality"), T("What's asked of sources that have a choice, from the next song on"), func() {
 			labels := make([]string, len(qualityLevels))
 			at := 1
 			for i, q := range qualityLevels {
@@ -485,7 +458,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				}
 			})
 		}
-		row(T("Even Out Loudness"), T("Adjust each song's volume by what its plugin measured of it, for them to sound as loud as each other"), func() {
+		row(T("Even Out Loudness"), T("Adjust each song's volume by what its source measured of it, for them to sound as loud as each other"), func() {
 			if ui.Switch(c.Key("normalize"), &s.Normalize).Label(T("Even Out Loudness")).Changed() {
 				a.pl.SetVolume(a.volume)
 				a.changed()
@@ -538,35 +511,10 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		})
 	})
 
-	if a.updates {
-		add("updates", T("Updates"), iconRefresh, func(row settingsRow, block settingsBlock) {
-			desc := T("Check for a new version once a day")
-			if t := lastUpdateCheck(); !t.IsZero() {
-				desc = Tf("Check for a new version once a day. Last checked: %s", i18n.Ago(t, time.Now()))
-			}
-			row(T("Check for Updates Automatically"), desc, func() {
-				on := updateChecks()
-				if ui.Switch(c.Key("update-checks"), &on).Label(T("Check for Updates Automatically")).Changed() {
-					setUpdateChecks(on)
-				}
-			})
-			row(T("Download and Install Automatically"), T("Download new versions in the background, to take effect the next time the app opens"), func() {
-				on := updateDownloads()
-				if ui.Switch(c.Key("update-downloads"), &on).Label(T("Download and Install Automatically")).Disabled(!updateChecks()).Changed() {
-					setUpdateDownloads(on)
-				}
-			})
-			row(Tf("Current Version %s", mygo.App.Version()), "", func() {
-				if ui.Button(c.Key("check-updates"), T("Check for Updates")).Clicked() {
-					checkForUpdates()
-				}
-			})
-		})
-	}
 	return sections
 }
 
-// anyCan reports whether any source does what's named.
+// anyCan 检查是否任一音源支持指定能力。
 func (a *app) anyCan(what string) bool {
 	for _, lib := range a.libs {
 		if lib.can(what) {
@@ -576,166 +524,22 @@ func (a *app) anyCan(what string) bool {
 	return false
 }
 
-// revealFolder shows a folder in the file manager, making it if need be;
-// tests replace it.
-var revealFolder = func(dir string) {
-	os.MkdirAll(dir, 0o755)
-	mygo.Shell.OpenPath(dir)
-}
-
-// setupNotice says what a plugin that needs setting up wants: what it said, or
-// else the settings still empty, or else only that it does. A plugin may need
-// something no field holds, such as a program installed or allowed, so the
-// fields alone aren't the answer.
-func setupNotice(lib *library, info music.Info) string {
+// setupNotice 返回音源需要完成的设置：优先使用音源给出的原因，
+// 否则列出仍为空的设置项。
+func setupNotice(lib *library) string {
 	if lib.setupReason != "" {
 		return lib.setupReason
-	}
-	var empty []string
-	for _, st := range info.Settings {
-		if strings.TrimSpace(lib.src.Setting(st.Key)) == "" {
-			empty = append(empty, st.Label)
-		}
-	}
-	if len(empty) > 0 {
-		return Tf("Fill in %s for it to work", strings.Join(empty, ", "))
 	}
 	return Tf("%s needs setting up first", lib.name())
 }
 
-// pluginEnabled reports whether a plugin is on.
-func (a *app) pluginEnabled(lib *library) bool { return slices.Contains(a.libs, lib) }
+func (a *app) sourceEnabled(lib *library) bool { return slices.Contains(a.libs, lib) }
 
-// pluginSwitch turns a plugin on or off; the last one on stays.
-func (a *app) pluginSwitch(c *ui.Context, lib *library) {
-	on := a.pluginEnabled(lib)
+// sourceSwitch 启停音源，但不能停用最后一个。
+func (a *app) sourceSwitch(c *ui.Context, lib *library) {
+	on := a.sourceEnabled(lib)
 	last := on && len(a.libs) == 1
 	if ui.Switch(c.Key("enabled"), &on).Label(Tf("Enable %s", lib.name())).Disabled(last).Changed() {
-		a.setPluginEnabled(lib, on)
+		a.setSourceEnabled(lib, on)
 	}
-}
-
-// guarded is a source with permissions: a plugin.
-type guarded interface {
-	Permissions() plugin.Permissions
-	Granted() bool
-	Grant(on bool) error
-}
-
-// programsWarning says which programs a plugin wants to start, before the
-// listener lets it.
-func programsWarning(programs plugin.Programs) string {
-	if programs.Any() {
-		return T("This plugin wants to start programs, which can do anything you can. Only allow it if you trust it.")
-	}
-	return Tf("This plugin wants to start %s, which can do anything you can. Only allow it if you trust it.", strings.Join(programs, ", "))
-}
-
-// grantPrograms changes the choice off the main thread, as the plugin starts
-// over for it, and has the source load again with what it can do now.
-func (a *app) grantPrograms(lib *library, g guarded, on bool) {
-	go func() {
-		err := g.Grant(on)
-		a.post(func() {
-			if err != nil {
-				a.actionFailed(lib, err, T("Couldn't change that"))
-				return
-			}
-			// Starting programs may be what it needed setting up for.
-			lib.needsSetup, lib.askedSetup, lib.setupReason = false, false, ""
-			a.libraryChanged(lib)
-		})
-	}()
-}
-
-// sourceSetting draws the control a source asks for, falling back to a text
-// field saved on submission or blur for legacy or unsupported metadata.
-func (a *app) sourceSetting(c *ui.Context, lib *library, st music.Setting, p palette) {
-	if a.typedSourceSetting(c, lib, st, p) {
-		return
-	}
-	key := lib.id + "\x00" + st.Key
-	text := a.settingText[key]
-	if text == nil {
-		v := lib.src.Setting(st.Key)
-		text = &v
-		a.settingText[key] = text
-	}
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, st.Label).FontSize(12.5).FontWeight(500)
-		in := ui.TextInput(c.Key("value"), text).AlignSelf(ui.Start).Width(320).MaxWidthPercent(100).Label(st.Label).FontSize(13)
-		if in.Submitted() || !in.Focused() && *text != a.pendingSetting(lib, st.Key) {
-			a.keepSetting(lib, st.Key, *text)
-		}
-		if st.Help != "" {
-			ui.Text(c, st.Help).FontSize(11.5).TextColor(p.muted).LineHeight(1.4)
-		}
-		if st.Link != "" {
-			ui.RichText(c).FontSize(11.5).Children(func() { ui.Link(c, st.Link, st.Link) })
-		}
-	})
-}
-
-// keepSetting gives a source a setting, off the main thread, and loads anew
-// what it may now be able to show.
-func (a *app) keepSetting(lib *library, key, value string) {
-	a.saveSetting(lib, key, value, nil)
-}
-
-type settingWrite struct{ value string }
-
-// pendingSetting includes a queued edit, even before the source starts saving it.
-func (a *app) pendingSetting(lib *library, key string) string {
-	if pending := a.settingPending[lib.id+"\x00"+key]; pending != nil {
-		return pending.value
-	}
-	return lib.src.Setting(key)
-}
-
-// saveSetting runs completion on the main thread. Typed controls suppress
-// duplicate writes themselves and must be able to retry a failed persistence
-// or plugin callback even if SetSetting already changed the in-memory value.
-func (a *app) saveSetting(lib *library, key, value string, done func(error)) {
-	if done == nil && a.pendingSetting(lib, key) == value {
-		return
-	}
-	if a.settingPending == nil {
-		a.settingPending = map[string]*settingWrite{}
-	}
-	pendingKey := lib.id + "\x00" + key
-	pending := &settingWrite{value: value}
-	a.settingPending[pendingKey] = pending
-	// SetSetting persists the whole source map. Keep UI writes in initiation
-	// order so controls cannot race the same settings.json temporary file.
-	if a.settingSaves == nil {
-		a.settingSaves = map[*library]<-chan struct{}{}
-	}
-	previous := a.settingSaves[lib]
-	finished := make(chan struct{})
-	a.settingSaves[lib] = finished
-	go func() {
-		if previous != nil {
-			<-previous
-		}
-		err := lib.src.SetSetting(key, value)
-		close(finished)
-		a.post(func() {
-			if a.settingSaves[lib] == finished {
-				delete(a.settingSaves, lib)
-			}
-			if a.settingPending[pendingKey] == pending {
-				delete(a.settingPending, pendingKey)
-			}
-			if done != nil {
-				done(err)
-			}
-			if err != nil {
-				a.toast = Tf("Couldn't keep the setting: %s", err.Error())
-				return
-			}
-			lib.needsSetup, lib.askedSetup, lib.setupReason = false, false, ""
-			a.libraryChanged(lib)
-			a.loadAccount(lib)
-		})
-	}()
 }

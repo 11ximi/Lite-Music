@@ -10,28 +10,23 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The listener's own playlists: making them, renaming them, deleting them,
-// and adding songs to them, taking songs out or moving them; and saving
-// others'. What a source can't do isn't offered.
+// 歌单支持创建、重命名、删除、歌曲增删移动及收藏；隐藏音源不支持的操作。
 
-// nameDialog asks for a playlist's name: a new one's, or one's new name.
 type nameDialog struct {
 	open   bool
 	name   string
-	rename string       // the playlist renamed, or "" to make one
-	add    *music.Track // the song to add to the playlist made, if any
-	busy   bool         // the source is making the playlist
+	rename string       // 重命名的歌单，空字符串表示新建
+	add    *music.Track // 新建歌单时加入的歌曲
+	busy   bool         // 音源正在创建歌单
 }
 
-// deleteDialog asks whether to delete one of the listener's playlists.
 type deleteDialog struct {
 	open bool
 	id   string
 	name string
 }
 
-// editable returns the listener's playlist id if they may edit its songs
-// and name, or nil: not one the source keeps itself.
+// editable 只返回可编辑的自建歌单，排除音源自动维护的歌单。
 func (a *app) editable(id string) *music.Playlist {
 	for i := range a.mine {
 		if a.mine[i].ID == id && !a.mine[i].Fixed {
@@ -41,77 +36,7 @@ func (a *app) editable(id string) *music.Playlist {
 	return nil
 }
 
-// isSaved reports whether the listener saved playlist pl, as its page or
-// the sidebar says.
-func (a *app) isSaved(pl *music.Playlist) bool {
-	return pl.Saved || slices.ContainsFunc(a.saved, func(s music.Playlist) bool { return s.ID == pl.ID })
-}
-
-// savable reports whether the listener may save playlist pl: anyone's but
-// their own, with a source that keeps saved playlists.
-func (a *app) savable(pl *music.Playlist) bool {
-	return a.can("savePlaylist") && !pl.Mine && !slices.ContainsFunc(a.mine, func(m music.Playlist) bool { return m.ID == pl.ID })
-}
-
-// toggleSaved saves playlist pl for the listener, or unsaves it, at once
-// in the app and then with the source, going back if it refuses. Signed
-// out, it asks the listener to sign in.
-func (a *app) toggleSaved(pl music.Playlist) {
-	lib := a.library
-	if lib.signedOut() {
-		a.promptSignIn(lib)
-		return
-	}
-	id := pl.ID
-	if lib.savingPl[id] {
-		return
-	}
-	if lib.savingPl == nil {
-		lib.savingPl = map[string]bool{}
-	}
-	lib.savingPl[id] = true
-	save := !a.isSaved(&pl)
-	at := lib.setSaved(pl, save, 0)
-	go func() {
-		err := lib.src.SavePlaylist(id, save)
-		a.post(func() {
-			delete(lib.savingPl, id)
-			switch {
-			case err != nil:
-				lib.setSaved(pl, !save, max(at, 0))
-				a.actionFailed(lib, err, T("That didn't work. Try again later."))
-			case save:
-				a.toast = T("Saved")
-			default:
-				a.toast = T("Removed from Saved")
-			}
-		})
-	}()
-}
-
-// setSaved marks playlist pl saved or not, on its page and in the sidebar,
-// where a saved one goes at index at, and returns where it was there, or
-// -1.
-func (l *library) setSaved(pl music.Playlist, save bool, at int) int {
-	if loaded := l.playlists[pl.ID]; loaded != nil {
-		loaded.Saved = save
-	}
-	// A new slice, not shifting the one the sidebar may be listing.
-	saved := slices.Clone(l.saved)
-	was := slices.IndexFunc(saved, func(s music.Playlist) bool { return s.ID == pl.ID })
-	if was >= 0 {
-		saved = slices.Delete(saved, was, was+1)
-	}
-	if save {
-		pl.Saved = true
-		pl.Tracks = nil
-		saved = slices.Insert(saved, min(at, len(saved)), pl)
-	}
-	l.saved = saved
-	return was
-}
-
-// loadMine loads the playlists the listener made and saved.
+// loadMine 加载自建和收藏歌单。
 func (a *app) loadMine(lib *library) {
 	if !lib.can("playlists") {
 		return
@@ -136,8 +61,7 @@ func (a *app) loadMine(lib *library) {
 	}()
 }
 
-// playlistChanged forgets what was loaded of playlist id, which its source
-// changed: loaded anew if shown, and the sidebar's covers with it.
+// playlistChanged 清除变化歌单的缓存，当前可见时重载，并更新侧栏封面。
 func (a *app) playlistChanged(lib *library, id string) {
 	delete(lib.playlists, id)
 	if a.route.page == pagePlaylist && a.route.src == lib.id && a.route.id == id {
@@ -146,8 +70,7 @@ func (a *app) playlistChanged(lib *library, id string) {
 	a.loadMine(lib)
 }
 
-// newPlaylist asks for the name of a playlist to make, then adds tr to it
-// if set. Signed out, it asks the listener to sign in.
+// newPlaylist 先命名，创建后按需加入 tr；未登录则提示登录。
 func (a *app) newPlaylist(tr *music.Track) {
 	if a.library.signedOut() {
 		a.promptSignIn(a.library)
@@ -159,13 +82,11 @@ func (a *app) newPlaylist(tr *music.Track) {
 	a.naming = nameDialog{open: true, add: tr}
 }
 
-// startRename asks for a new name for the listener's playlist pl.
 func (a *app) startRename(pl *music.Playlist) {
 	a.naming = nameDialog{open: true, name: pl.Name, rename: pl.ID}
 }
 
-// submitName makes the playlist named, or renames one: at once in the app,
-// as its source may refuse, when renaming.
+// submitName 创建或重命名歌单；重命名先在本地生效，失败回滚。
 func (a *app) submitName() {
 	d := &a.naming
 	name := strings.TrimSpace(d.name)
@@ -216,14 +137,11 @@ func (a *app) submitName() {
 	}()
 }
 
-// confirmDelete asks whether to delete the listener's playlist pl.
 func (a *app) confirmDelete(pl *music.Playlist) {
 	a.deleting = deleteDialog{open: true, id: pl.ID, name: pl.Name}
 }
 
-// deleteChosen deletes the playlist the dialog asked about: at once from
-// the sidebar, leaving its page, and then with its source, which may refuse:
-// it comes back then.
+// deleteChosen 立即移除侧栏项并离开该页，音源拒绝时恢复。
 func (a *app) deleteChosen() {
 	id := a.deleting.id
 	lib := a.library
@@ -234,7 +152,7 @@ func (a *app) deleteChosen() {
 	}
 	pl := lib.mine[i]
 	lib.mine = slices.Delete(slices.Clone(lib.mine), i, i+1)
-	// Leave no way back to its page, and leave it for the page before.
+	// 移除指向已删除歌单的历史，返回上一页。
 	gone := func(r route) bool { return r.page == pagePlaylist && r.src == lib.id && r.id == id }
 	a.history = slices.DeleteFunc(a.history, gone)
 	a.forward = slices.DeleteFunc(a.forward, gone)
@@ -270,7 +188,7 @@ func (l *library) setPlaylistName(id, name string) {
 	}
 }
 
-// addTo adds tr to the listener's playlist pid; a toast says how it went.
+// addTo 将歌曲加入用户歌单，并提示结果。
 func (a *app) addTo(lib *library, pid string, tr *music.Track) {
 	id := tr.ID
 	go func() {
@@ -286,14 +204,13 @@ func (a *app) addTo(lib *library, pid string, tr *music.Track) {
 	}()
 }
 
-// removeFrom takes tr out of the listener's playlist pid, at once in the
-// app and then with its source, which may refuse: the song comes back then.
+// removeFrom 立即移除歌曲，音源拒绝时恢复。
 func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 	id := tr.ID
 	pl := lib.playlists[pid]
 	var before []music.Track
 	if pl != nil {
-		// A new list: the player may be playing the old one.
+		// 创建新列表，避免修改播放器仍使用的旧列表。
 		before = pl.Tracks
 		pl.Tracks = slices.DeleteFunc(slices.Clone(before), func(t music.Track) bool { return t.ID == id })
 	}
@@ -307,15 +224,13 @@ func (a *app) removeFrom(lib *library, pid string, tr *music.Track) {
 				a.actionFailed(lib, err, T("Couldn't remove it from the playlist. Try again later."))
 				return
 			}
-			// The songs listed are right: only the sidebar's covers may
-			// have changed.
+			// 歌曲列表已正确，只需刷新可能变化的侧栏封面。
 			a.loadMine(lib)
 		})
 	}()
 }
 
-// moveTrack moves tr up or down the listener's playlist pid, at once in the
-// app and then with its source, which may refuse: it goes back then.
+// moveTrack 立即上下移动歌曲，音源拒绝时回滚。
 func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 	pl := lib.playlists[pid]
 	if pl == nil {
@@ -343,9 +258,7 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 	}()
 }
 
-// playlistItems are the items of a song's menu that put it in the
-// listener's playlists, or take it out of pid or move it there, the one it is
-// listed in, if set.
+// playlistItems 按当前歌单 pid 提供添加、移除及移动歌曲的菜单项。
 func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
 	lib := a.trackLib(tr)
 	if lib.signedOut() || !lib.can("addToPlaylist") && pid == "" {
@@ -392,8 +305,6 @@ func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
 	}
 }
 
-// playlistNameDialog asks for the name of a playlist to make, or a new
-// name for one.
 func (a *app) playlistNameDialog(c *ui.Context) {
 	p := a.pal
 	d := &a.naming
@@ -429,8 +340,7 @@ func (a *app) playlistNameDialog(c *ui.Context) {
 	})
 }
 
-// deletePlaylistDialog asks whether to delete a playlist, which can't be
-// undone.
+// deletePlaylistDialog 提醒删除不可撤销。
 func (a *app) deletePlaylistDialog(c *ui.Context) {
 	p := a.pal
 	d := &a.deleting

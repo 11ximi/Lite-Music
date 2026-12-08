@@ -11,14 +11,13 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// Choosing a style from the stage's menu sets its lyrics in it, and
-// choosing Flow goes back to the classic.
+// 舞台菜单选择样式后立即应用，选择 Flow 恢复经典样式。
 func TestStageStyleMenu(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
 	a.pl.Seek(2 * time.Second)
-	tt.Move(600, 400)       // the pointer in the window shows the bar the menu is in
-	tt.Advance(time.Second) // Now Playing slides into place
+	tt.Move(600, 400)       // 指针在窗口内时显示菜单所在的顶栏
+	tt.Advance(time.Second) // 播放页滑入到位
 	for _, c := range []struct{ item, want string }{{"Steps", "partita"}, {"Tilt", "tilt"}, {"Flow", ""}} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -33,14 +32,13 @@ func TestStageStyleMenu(t *testing.T) {
 	}
 }
 
-// Sparks in the stage's menu turns the sparks on, and again off, whatever
-// the style.
+// 舞台火花开关在各样式下都可开启和关闭。
 func TestStageSparksMenu(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
 	a.settings.StageStyle = "tilt"
-	tt.Move(600, 400)       // the pointer in the window shows the bar the menu is in
-	tt.Advance(time.Second) // Now Playing slides into place
+	tt.Move(600, 400)       // 指针在窗口内时显示菜单所在的顶栏
+	tt.Advance(time.Second) // 播放页滑入到位
 	for _, want := range []bool{true, false} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -55,8 +53,7 @@ func TestStageSparksMenu(t *testing.T) {
 	}
 }
 
-// Timed lines a source answers, each word with its time, reach the stage: the
-// words being sung there, the line's translation and the line next under them.
+// 音源逐字时间传入舞台，显示当前演唱单词、翻译和下一行。
 func TestTimedLyricsReachTheStage(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
@@ -96,9 +93,7 @@ func words(texts ...string) []lyrics.Word {
 	return out
 }
 
-// A line breaks at its spaces and punctuation, punctuation staying with
-// the word before it and a contraction whole, and a long run of
-// characters in pieces.
+// 按空格和标点换行，标点随前词、缩写保持完整，过长连续字符拆分。
 func TestStageUnits(t *testing.T) {
 	for _, c := range []struct {
 		words []lyrics.Word
@@ -123,8 +118,7 @@ func TestStageUnits(t *testing.T) {
 	}
 }
 
-// Tilt splits a line into parts that follow one another, none empty, and
-// rather after punctuation than nearest the middle.
+// 倾斜样式拆行后无空段，优先在标点后断开而非机械居中。
 func TestTiltSplitsAtPunctuation(t *testing.T) {
 	ws := words("夜", "空", "中", "最", "亮", "的", "星，", "能", "否", "听", "清")
 	units := stageUnits(ws)

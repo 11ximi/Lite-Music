@@ -14,15 +14,12 @@ import (
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/player"
-	"github.com/YisuCoder/Lite-Music/internal/plugin"
 )
 
-// mainThread takes what has to run on the main thread, which TestMain keeps
-// serving: a test runs on another.
+// mainThread 接收主线程任务，TestMain 持续处理；测试本身运行在其他线程。
 var mainThread = make(chan func())
 
-// onMainThread runs fn on the main thread. Without a window nothing else serves
-// it, and what MyGo does there, as changing the theme, would wait forever.
+// onMainThread 将 fn 交给主线程，无窗口时也可执行主题等操作，避免永久等待。
 func onMainThread(fn func()) {
 	done := make(chan struct{})
 	mainThread <- func() {
@@ -32,20 +29,13 @@ func onMainThread(fn func()) {
 	<-done
 }
 
-// TestMain keeps what the tests write out of the listener's own data, and serves
-// the main thread while they run.
+// TestMain 隔离测试数据，防止写入用户目录，并在测试期间处理主线程任务。
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "lite-music-test")
 	if err != nil {
 		panic(err)
 	}
 	mygo.App.SetPath(mygo.PathUserData, dir)
-	// The Plugins page lists the community's plugins from GitHub: never, but in
-	// tests that say what with fakeCommunity, and without posting, which would
-	// come between what a test waits for.
-	fetchCommunity = func(string, int) (*plugin.CommunityPage, error) { select {} }
-	// Nor their owners' pictures, for the tiles of plugins from GitHub.
-	ownerAvatar = func(string) string { return "" }
 	result := make(chan int)
 	go func() { result <- m.Run() }()
 	code := 0
@@ -61,13 +51,10 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// fakeSource is a music.Source that does what its tests set, and answers
-// ErrUnsupported to the rest. Can says true of what's in caps, which
-// newFakeSource fills with everything; a test deletes what it wants hidden.
+// fakeSource 按测试配置响应，未配置的方法返回 ErrUnsupported；默认拥有全部能力，测试可删除 caps 中不需要的项。
 type fakeSource struct {
 	info music.Info
 	caps map[string]bool
-	vals map[string]string
 
 	signIn      func() (*music.Account, error)
 	signOut     func() error
@@ -84,14 +71,12 @@ type fakeSource struct {
 	browse      func(page string) (*music.Browse, error)
 	isLiked     func(ids []string) (map[string]bool, error)
 	like        func(id string, on bool) error
-	likeEpisode func(id string, on bool) error
 	create      func(name string) (*music.Playlist, error)
 	rename      func(id, name string) error
 	remove      func(id string) error
 	addTo       func(id string, tracks []string) error
 	removeFrom  func(id string, tracks []string) error
 	move        func(id string, from, to int) error
-	save        func(id string, on bool) error
 	follow      func(id string, on bool) error
 	saveAlbum   func(id string, on bool) error
 	savedAlbums func(offset int) (*music.AlbumList, error)
@@ -102,14 +87,12 @@ type fakeSource struct {
 	stationNext func(id string) ([]music.Track, error)
 	comments    func(track string, offset int) (*music.CommentPage, error)
 	likeComment func(track, comment string, on bool) error
-	postComment func(track, text string) (*music.Comment, error)
 	lyrics      func(id string) (*music.Lyrics, error)
 	stream      func(id, quality string) (*music.Stream, error)
-	setSetting  func(key, value string) error
 }
 
 func newFakeSource(id string) *fakeSource {
-	s := &fakeSource{info: music.Info{ID: id, Name: id, Playback: music.PlaybackStream}, caps: map[string]bool{}, vals: map[string]string{}}
+	s := &fakeSource{info: music.Info{ID: id, Name: id}, caps: map[string]bool{}}
 	for _, name := range capabilities {
 		s.caps[name] = true
 	}
@@ -118,16 +101,6 @@ func newFakeSource(id string) *fakeSource {
 
 func (s *fakeSource) Info() music.Info     { return s.info }
 func (s *fakeSource) Can(what string) bool { return s.caps[what] }
-func (s *fakeSource) Setting(key string) string {
-	return s.vals[key]
-}
-func (s *fakeSource) SetSetting(key, value string) error {
-	if s.setSetting != nil {
-		return s.setSetting(key, value)
-	}
-	s.vals[key] = value
-	return nil
-}
 
 func (s *fakeSource) SignIn() (*music.Account, error) {
 	if s.signIn == nil {
@@ -219,12 +192,7 @@ func (s *fakeSource) Like(id string, on bool) error {
 	}
 	return s.like(id, on)
 }
-func (s *fakeSource) LikeEpisode(id string, on bool) error {
-	if s.likeEpisode == nil {
-		return nil
-	}
-	return s.likeEpisode(id, on)
-}
+
 func (s *fakeSource) CreatePlaylist(name string) (*music.Playlist, error) {
 	if s.create == nil {
 		return nil, music.ErrUnsupported
@@ -261,12 +229,7 @@ func (s *fakeSource) MovePlaylistTrack(id string, from, to int) error {
 	}
 	return s.move(id, from, to)
 }
-func (s *fakeSource) SavePlaylist(id string, on bool) error {
-	if s.save == nil {
-		return nil
-	}
-	return s.save(id, on)
-}
+
 func (s *fakeSource) FollowArtist(id string, on bool) error {
 	if s.follow == nil {
 		return nil
@@ -327,12 +290,7 @@ func (s *fakeSource) LikeComment(track, comment string, on bool) error {
 	}
 	return s.likeComment(track, comment, on)
 }
-func (s *fakeSource) PostComment(track, text string) (*music.Comment, error) {
-	if s.postComment == nil {
-		return nil, music.ErrUnsupported
-	}
-	return s.postComment(track, text)
-}
+
 func (s *fakeSource) Lyrics(id string) (*music.Lyrics, error) {
 	if s.lyrics == nil {
 		return &music.Lyrics{}, nil
@@ -345,22 +303,10 @@ func (s *fakeSource) Stream(id, quality string) (*music.Stream, error) {
 	}
 	return s.stream(id, quality)
 }
-func (s *fakeSource) RemotePlay(ids []string, start int, position int64) error {
-	return music.ErrUnsupported
-}
-func (s *fakeSource) RemotePause() error              { return music.ErrUnsupported }
-func (s *fakeSource) RemoteResume() error             { return music.ErrUnsupported }
-func (s *fakeSource) RemoteSeek(position int64) error { return music.ErrUnsupported }
-func (s *fakeSource) RemoteVolume(percent int) error  { return music.ErrUnsupported }
-func (s *fakeSource) RemoteState() (*music.RemoteState, error) {
-	return nil, music.ErrUnsupported
-}
-func (s *fakeSource) RemoteDevices() ([]music.Device, error) { return nil, music.ErrUnsupported }
-func (s *fakeSource) RemoteUse(deviceID string) error        { return music.ErrUnsupported }
 
 var _ music.Source = (*fakeSource)(nil)
 
-// addFake adds a library of src to the app, started as if it had answered.
+// addFake 添加模拟音源库，并视为启动查询已完成。
 func addFake(a *app, src music.Source) *library {
 	lib := newLibrary(src)
 	lib.started, lib.accountAsked = true, true
@@ -369,9 +315,9 @@ func addFake(a *app, src music.Source) *library {
 	return lib
 }
 
-// newTestApp is an app with one source, a fakeSource called "fake": see fake.
+// newTestApp 创建仅含 fake 模拟音源的应用。
 func newTestApp() *app {
-	a := &app{signInOver: new(atomic.Pointer[mygo.Window]), settings: defaultSettings(), settingText: map[string]*string{}, lyricAt: -1, queueAt: -1}
+	a := &app{signInOver: new(atomic.Pointer[mygo.Window]), settings: defaultSettings(), lyricAt: -1, queueAt: -1}
 	a.library = addFake(a, newFakeSource("fake"))
 	a.route = route{page: pageHome, src: "fake"}
 	a.art = newArtCache(func(func()) {})
@@ -381,24 +327,22 @@ func newTestApp() *app {
 	return a
 }
 
-// pluginsView builds the main window on the Plugins page, as tall as h.
-func pluginsView(a *app, h int) *ui.Tester {
-	a.route = route{page: pagePlugins, src: a.library.id}
-	return ui.NewTester(a.view, 1200, h)
+// sourcesView 构建内置音源设置页，用于交互测试。
+func sourcesView(a *app, h int) *ui.Tester {
+	a.settingsPage = "sources"
+	return ui.NewTester(a.settingsView, 1200, h)
 }
 
-// fake is the source of an app newTestApp made.
 func fake(a *app) *fakeSource { return a.libs[0].src.(*fakeSource) }
 
-// posts collects what the app posts to the main thread, for a test to run with
-// runPost once what it waits for is on its way.
+// posts 收集主线程任务，测试确认后台任务已开始后可用 runPost 执行。
 func posts(a *app) chan func() {
 	ch := make(chan func(), 64)
 	a.postFn = func(fn func()) { ch <- fn }
 	return ch
 }
 
-// runPost runs the next thing posted, waiting for it.
+// runPost 等待并执行下一个主线程任务。
 func runPost(t *testing.T, ch chan func()) {
 	t.Helper()
 	select {
@@ -409,7 +353,7 @@ func runPost(t *testing.T, ch chan func()) {
 	}
 }
 
-// until runs what's posted until cond holds, for what posts more as it lands.
+// until 持续执行任务直到条件成立，也处理任务中新投递的任务。
 func until(t *testing.T, ch chan func(), cond func() bool) {
 	t.Helper()
 	for !cond() {
@@ -417,7 +361,7 @@ func until(t *testing.T, ch chan func(), cond func() bool) {
 	}
 }
 
-// wait returns the next value of ch, which something on its way sends.
+// wait 等待通道中的下一个值。
 func wait[T any](t *testing.T, ch chan T, what string) T {
 	t.Helper()
 	select {
@@ -429,7 +373,7 @@ func wait[T any](t *testing.T, ch chan T, what string) T {
 	}
 }
 
-// without takes capabilities away from the source of an app newTestApp made.
+// without 移除模拟音源的指定能力。
 func without(a *app, names ...string) {
 	f := fake(a)
 	for _, name := range names {
@@ -438,7 +382,7 @@ func without(a *app, names ...string) {
 	a.libs[0].caps = probeCaps(f)
 }
 
-// song is a track of a source's, as its answers have them.
+// song 创建带音源归属的曲目。
 func song(id, name string, artists ...string) music.Track {
 	tr := music.Track{ID: id, Name: name, Duration: 200000}
 	for _, ar := range artists {
@@ -447,7 +391,7 @@ func song(id, name string, artists ...string) music.Track {
 	return tr
 }
 
-// saveFrame saves img as a PNG named name in dir, for an MM_FRAMES test.
+// saveFrame 为 MM_FRAMES 测试保存指定名称的 PNG。
 func saveFrame(t *testing.T, dir, name string, img image.Image) {
 	t.Helper()
 	f, err := os.Create(filepath.Join(dir, name))
@@ -460,14 +404,14 @@ func saveFrame(t *testing.T, dir, name string, img image.Image) {
 	}
 }
 
-// settled shows the view of tt at rest, whatever is on its way in.
+// settled 推进到视图静止状态，也等待尚未到达的任务。
 func settled(tt *ui.Tester) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
 }
 
-// coverImage is a cover of its own, top to bottom from one color to another.
+// coverImage 创建竖直双色渐变封面。
 func coverImage(from, to ui.Color) *image.RGBA {
 	const size = 96
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
@@ -481,8 +425,7 @@ func coverImage(from, to ui.Color) *image.RGBA {
 	return img
 }
 
-// giveCover makes img the cover at url in the sizes the views ask for, as if
-// it had loaded, its backdrop with it.
+// giveCover 按视图请求的尺寸填入封面及其背景，模拟加载完成。
 func giveCover(a *app, url string, img *image.RGBA) {
 	art := &artwork{bmp: ui.NewBitmap(img), tint: dominantColor(img)}
 	for _, px := range []int{80, 96, 120, 160, 240, 400, 600} {
