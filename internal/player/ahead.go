@@ -2,16 +2,15 @@ package player
 
 import "github.com/YisuCoder/Lite-Music/internal/music"
 
-// The next track's audio is asked for once the current one plays, and comes in
-// meanwhile, so that it starts at once when its turn comes: a source may take
-// seconds to give a stream, as one that works it out with programs does.
+// 当前曲目开始播放后即请求下一曲音频，并让其在此期间下载，轮到它时即可立即播放：
+// 有些音源（如调用外部程序解析的）可能要数秒才能给出流。
 
-// ahead is a track's audio asked for before its turn.
+// ahead 是提前请求的下一曲音频。
 type ahead struct {
 	source, id, quality string
-	done                chan struct{} // closed once info, dl and err are in
+	done                chan struct{} // info、dl 和 err 就绪后关闭
 	info                *music.Stream
-	dl                  *download // nil for a song on disk, which opens at once
+	dl                  *download // 本地文件为 nil，会立即打开
 	err                 error
 }
 
@@ -19,8 +18,8 @@ func (a *ahead) is(t music.Track, quality string) bool {
 	return a.source == t.Source && a.id == t.ID && a.quality == quality
 }
 
-// upNext is the track that plays when the current one ends, if one does by
-// itself: not a radio's next, which its feed may not have given yet.
+// upNext 返回当前曲目自然结束后要播放的曲目；电台的下一曲不算，
+// 因为其 feed 可能还没给出。
 func (p *Player) upNext() (music.Track, bool) {
 	if p.at < 0 || p.at >= len(p.order) || p.repeat == RepeatOne {
 		return music.Track{}, false
@@ -38,9 +37,8 @@ func (p *Player) upNext() (music.Track, bool) {
 	return p.queue[p.order[at]], true
 }
 
-// getAhead asks for the next track's audio at quality, unless it's kept
-// already or its source plays it elsewhere. What was asked for before that
-// isn't next any more is let go.
+// getAhead 按 quality 提前请求下一曲音频，除非已缓存或由音源在其他位置播放。
+// 之前提前请求、现已不是下一曲的会被释放。
 func (p *Player) getAhead(quality string) {
 	t, ok := p.upNext()
 	if a := p.ahead; a != nil {
@@ -53,7 +51,7 @@ func (p *Player) getAhead(quality string) {
 		return
 	}
 	src := p.sourceOf(&t)
-	if src == nil || src.Info().Playback == music.PlaybackRemote || p.Cache.has(t.Source, t.ID, quality) {
+	if src == nil || p.Cache.has(t.Source, t.ID, quality) {
 		return
 	}
 	a := &ahead{source: t.Source, id: t.ID, quality: quality, done: make(chan struct{})}
@@ -75,8 +73,7 @@ func (p *Player) getAhead(quality string) {
 	}()
 }
 
-// takeAhead returns what was asked for ahead of t at quality, if it was, for
-// the caller to open or close.
+// takeAhead 返回为 t 按 quality 提前请求的音频（若有），由调用方打开或关闭。
 func (p *Player) takeAhead(t music.Track, quality string) *ahead {
 	a := p.ahead
 	if a == nil || !a.is(t, quality) {
@@ -86,8 +83,7 @@ func (p *Player) takeAhead(t music.Track, quality string) *ahead {
 	return a
 }
 
-// dropAhead lets go of what was asked for ahead, stopping it if it's still
-// coming in. What has all come in stays in the cache.
+// dropAhead 释放提前请求的音频；尚未下载完的停止下载，已下载完的留在缓存中。
 func (p *Player) dropAhead() {
 	a := p.ahead
 	p.ahead = nil
@@ -97,7 +93,7 @@ func (p *Player) dropAhead() {
 	go a.close()
 }
 
-// close stops what was asked for ahead once it's in, if it's still coming in.
+// close 在提前请求完成后停止它（若仍在下载）。
 func (a *ahead) close() {
 	<-a.done
 	if a.dl != nil {

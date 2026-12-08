@@ -11,9 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/speech"
 )
 
-// captionsPane shows the episode playing's captions as lyrics show, in
-// Now Playing: written down on the device as it plays. Without the model,
-// it offers to download it.
+// captionsPane 以歌词形式显示本机转写的节目字幕，未安装模型时提供下载入口。
 func (a *app) captionsPane(c *ui.Context, tr *music.Track, h float32) {
 	pl := a.pl
 	cs := &a.captions
@@ -29,8 +27,7 @@ func (a *app) captionsPane(c *ui.Context, tr *music.Track, h float32) {
 		})
 		return
 	}
-	// Until the player says the episode changed, what the app has is the
-	// last one's: none of it shows.
+	// 播放器尚未通知节目切换时，应用持有的仍是上一集状态，不能显示。
 	var lines []lyrics.Line
 	if cs.program == captionKey(tr) {
 		lines = cs.lines
@@ -50,8 +47,7 @@ func (a *app) captionsPane(c *ui.Context, tr *music.Track, h float32) {
 		return
 	}
 	cur := lyrics.Index(lines, pos)
-	// A line stays lit through a pause, but not where nothing is written
-	// down yet: after a seek ahead, until the words there are.
+	// 暂停时保留当前行高亮，但跳转到尚未转写区域后不能沿用旧行。
 	if cur >= 0 && pos >= lines[cur].End && a.captionsWriting(pos) {
 		cur = -1
 	}
@@ -73,8 +69,7 @@ func (a *app) captionsPane(c *ui.Context, tr *music.Track, h float32) {
 	})
 }
 
-// captionsNote says how the captions are, in the middle of the pane, with
-// a button if there is something to do.
+// captionsNote 在面板中央显示状态，并按需提供操作按钮。
 func (a *app) captionsNote(c *ui.Context, text, button string, act func()) {
 	ui.Column(c).Grow(1).Center().Gap(18).Children(func() {
 		ui.Text(c, text).FontSize(22).FontWeight(700).TextColor(white.Alpha(0.4))
@@ -84,8 +79,7 @@ func (a *app) captionsNote(c *ui.Context, text, button string, act func()) {
 	})
 }
 
-// modelCard offers to download the model that writes captions, and shows
-// how far its download is.
+// modelCard 提供模型下载并显示进度。
 func (a *app) modelCard(c *ui.Context) {
 	m := &a.captions.model
 	ui.Column(c).Grow(1).Justify(ui.Center).Gap(14).Padding(0, 12, 48, 12).MaxWidth(440).Children(func() {
@@ -124,7 +118,7 @@ func (a *app) modelCard(c *ui.Context) {
 	})
 }
 
-// megabytes says n bytes in megabytes, or gigabytes once there are many.
+// megabytes 按大小选择 MB 或 GB。
 func megabytes(n int64) string {
 	if n >= 1<<30 {
 		return fmt.Sprintf("%.2f GB", float64(n)/(1<<30))
@@ -132,7 +126,6 @@ func megabytes(n int64) string {
 	return fmt.Sprintf("%d MB", n>>20)
 }
 
-// captionSettings are the settings' rows for captions.
 func (a *app) captionSettings(row func(label, desc string, control func()), c *ui.Context) {
 	m := &a.captions.model
 	s := &a.settings

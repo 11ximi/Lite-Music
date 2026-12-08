@@ -1,6 +1,7 @@
 package kugou
 
 import (
+	"context"
 	"encoding/base64"
 	"net/url"
 	"strconv"
@@ -33,7 +34,7 @@ func mediaURL(v any) string {
 	return ""
 }
 
-// Deny explicit preview markers and shortened audio even when a full URL is present.
+// 即使有播放地址，也拒绝试听标记和截短音频。
 func preview(d object, duration int64) bool {
 	for _, k := range []string{"is_free_part", "isFreePart", "IsFreePart", "is_trial", "isTrial", "is_try", "isTry", "try_play", "is_preview"} {
 		if d[k] == true || number(d[k]) > 0 || str(d[k]) == "true" {
@@ -124,10 +125,10 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 			return nil, unavailable()
 		}
 	} else {
-		// The guest endpoint only supplies standard quality; do not claim a higher one.
+		// 游客接口只提供标准音质。
 		actual = "standard"
 		ext = "mp3"
-		r, err := s.request(nil, gen, s.songEndpoint, "/app/i/getSongInfo.php", "", object{"cmd": "playInfo", "hash": parts[0]}, nil, false, true)
+		r, err := s.request(context.Background(), gen, s.songEndpoint, "/app/i/getSongInfo.php", "", object{"cmd": "playInfo", "hash": parts[0]}, nil, false, true)
 		if err != nil {
 			return nil, err
 		}
@@ -149,7 +150,7 @@ func (s *Source) Stream(id, quality string) (*music.Stream, error) {
 	if gen != s.generationNow() {
 		return nil, music.ErrSignIn
 	}
-	return &music.Stream{URL: raw, Type: ext, Quality: actual, BitRate: int(number(first(d["bitrate"], d["bitRate"]))), Size: number(first(d["size"], d["fileSize"]))}, nil
+	return &music.Stream{URL: raw, Type: ext, Quality: actual, Size: number(first(d["size"], d["fileSize"]))}, nil
 }
 func parseLRC(content string) (string, error) {
 	raw, e := base64.StdEncoding.DecodeString(strings.TrimSpace(content))
@@ -169,7 +170,7 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 		return nil, e
 	}
 	gen := s.generationNow()
-	r, e := s.request(nil, gen, s.lyricSearchEndpoint, "/search", "", object{"ver": 1, "man": "yes", "client": "mobi", "keyword": "", "duration": "", "hash": strings.ToUpper(p[0])}, nil, false, true)
+	r, e := s.request(context.Background(), gen, s.lyricSearchEndpoint, "/search", "", object{"ver": 1, "man": "yes", "client": "mobi", "keyword": "", "duration": "", "hash": strings.ToUpper(p[0])}, nil, false, true)
 	if e != nil {
 		return nil, e
 	}
@@ -181,7 +182,7 @@ func (s *Source) Lyrics(id string) (*music.Lyrics, error) {
 	if !numericID(str(c["id"])) || str(c["accesskey"]) == "" {
 		return nil, music.Fail(music.ErrUnavailable, i18n.T("KuGou returned invalid lyric details"))
 	}
-	r, e = s.request(nil, gen, s.lyricEndpoint, "/download", "", object{"ver": 1, "client": "mobi", "id": c["id"], "accesskey": c["accesskey"], "fmt": "lrc", "charset": "utf8", "cmd": 123}, nil, false, true)
+	r, e = s.request(context.Background(), gen, s.lyricEndpoint, "/download", "", object{"ver": 1, "client": "mobi", "id": c["id"], "accesskey": c["accesskey"], "fmt": "lrc", "charset": "utf8", "cmd": 123}, nil, false, true)
 	if e != nil {
 		return nil, e
 	}

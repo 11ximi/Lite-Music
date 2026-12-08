@@ -14,23 +14,23 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// entry is what's known of a file, as index.json keeps it.
+// entry 是 index.json 缓存的文件信息。
 type entry struct {
 	Path string `json:"path"`
 	Size int64  `json:"size"`
-	Mod  int64  `json:"mod"` // in nanoseconds since 1970
+	Mod  int64  `json:"mod"` // Unix 时间，单位为纳秒
 
 	Title       string `json:"title"`
-	Artist      string `json:"artist,omitempty"` // as the tag has it
+	Artist      string `json:"artist,omitempty"` // 保留标签原文
 	Album       string `json:"album,omitempty"`
 	AlbumArtist string `json:"albumArtist,omitempty"`
 	Year        int    `json:"year,omitempty"`
 	Track       int    `json:"track,omitempty"`
 	Disc        int    `json:"disc,omitempty"`
-	Duration    int64  `json:"duration,omitempty"` // milliseconds
+	Duration    int64  `json:"duration,omitempty"` // 毫秒
 
-	Cover   string `json:"cover,omitempty"`   // the picture inside, once kept
-	Sidecar string `json:"sidecar,omitempty"` // the picture beside it
+	Cover   string `json:"cover,omitempty"`   // 已缓存的内嵌封面
+	Sidecar string `json:"sidecar,omitempty"` // 同目录封面
 
 	Gain float64 `json:"gain,omitempty"`
 	Peak float64 `json:"peak,omitempty"`
@@ -38,15 +38,14 @@ type entry struct {
 
 func (e *entry) image() string { return cmp.Or(e.Cover, e.Sidecar) }
 
-// catalog is everything listed, sorted and ready to answer from. Once built
-// it's never changed, for any goroutine to read without a lock.
+// catalog 是排序后的目录快照，构建后不再修改，可并发无锁读取。
 type catalog struct {
-	items      []*item // by name
+	items      []*item // 按名称排序
 	byID       map[string]*item
 	byPath     map[string]*item
-	albums     []*album // by name
+	albums     []*album // 按名称排序
 	albumByID  map[string]*album
-	artists    []*artist // by name
+	artists    []*artist // 按名称排序
 	artistByID map[string]*artist
 }
 
@@ -54,39 +53,34 @@ type item struct {
 	entry
 	id       string
 	artists  []music.Artist
-	album    *album // nil without an album tag
+	album    *album // 无专辑标签时为 nil
 	imageURL string
 	sortName string
-	search   string // what a search looks through, in lower case
+	search   string // 小写搜索文本
 }
 
 type album struct {
 	music.Album
-	// various says the tracks are by different artists and none is credited.
-	// It isn't in Album's Artists, since its name goes by the language at the
-	// time of asking.
+	// various 表示未指定专辑艺术家的合辑；名称查询时才翻译，不存入 Artists。
 	various  bool
-	items    []*item // by disc, track and name
+	items    []*item // 按碟号、曲号、名称排序
 	sortName string
 }
 
 type artist struct {
 	music.Artist
-	items    []*item  // by album, disc, track and name
-	albums   []*album // by name
+	items    []*item  // 按专辑、碟号、曲号、名称排序
+	albums   []*album // 按名称排序
 	sortName string
 }
 
-// makeID is an ID that stays the same across scans, for likes and playlists to
-// keep meaning the same track.
+// makeID 跨扫描保持一致，使收藏和歌单始终指向同一歌曲。
 func makeID(kind, key string) string {
 	sum := sha256.Sum256([]byte(kind + "\x00" + key))
 	return hex.EncodeToString(sum[:8])
 }
 
-// albumKey groups tracks: by the album artist if there is one, who can spread
-// an album over folders; or else by folder, or every "Greatest Hits" would be
-// one album.
+// albumKey 优先按专辑艺术家分组，允许跨目录；否则按目录分组，避免同名专辑混在一起。
 func albumKey(e *entry) string {
 	name := strings.ToLower(e.Album)
 	if e.AlbumArtist != "" {
@@ -95,11 +89,9 @@ func albumKey(e *entry) string {
 	return name + "\x00" + filepath.Dir(e.Path)
 }
 
-// artistSplit is what's between artists in a tag. Not commas: "Earth, Wind &
-// Fire" is one.
+// artistSplit 不按逗号拆分，以保留 Earth, Wind & Fire 这类名称。
 var artistSplit = regexp.MustCompile(`(?i) / |;|、| feat\. | ft\. `)
 
-// splitArtists returns the names in an artist tag, each once.
 func splitArtists(tag string) []string {
 	var names []string
 	seen := map[string]bool{}
@@ -120,8 +112,7 @@ func buildCatalog(entries []entry) *catalog {
 		albumByID:  map[string]*album{},
 		artistByID: map[string]*artist{},
 	}
-	// By path, for whose spelling of a name comes first not to change between
-	// builds.
+	// 先按路径排序，保证同名艺术家采用的拼写稳定。
 	sorted := slices.Clone(entries)
 	slices.SortFunc(sorted, func(a, b entry) int { return cmp.Compare(a.Path, b.Path) })
 
@@ -192,7 +183,6 @@ func (c *catalog) artistNamed(name string) *artist {
 	return a
 }
 
-// byTrack is an album's order.
 func byTrack(a, b *item) int {
 	return cmp.Or(
 		cmp.Compare(a.Disc, b.Disc),
@@ -202,7 +192,7 @@ func byTrack(a, b *item) int {
 	)
 }
 
-// byAlbum is an artist's order, with what's on no album after the rest.
+// byAlbum 将无专辑的歌曲排在最后。
 func byAlbum(a, b *item) int {
 	if (a.album == nil) != (b.album == nil) {
 		if a.album == nil {
@@ -216,12 +206,11 @@ func byAlbum(a, b *item) int {
 	return byTrack(a, b)
 }
 
-// finishAlbum works out what an album has from its tracks, now it has them
-// all, and adds it to its artists.
+// finishAlbum 汇总专辑信息，并关联到艺术家。
 func (c *catalog) finishAlbum(al *album) {
 	slices.SortFunc(al.items, byTrack)
 	first := al.items[0]
-	// Albums are finished one at a time: this one is last if it's there at all.
+	// 专辑逐个处理，已关联的当前专辑只可能在末尾。
 	credit := func(a *artist) {
 		if n := len(a.albums); n == 0 || a.albums[n-1] != al {
 			a.albums = append(a.albums, al)
@@ -255,7 +244,7 @@ func (c *catalog) finishAlbum(al *album) {
 	}
 }
 
-// public is the album as it's answered, in the language of the moment.
+// public 按当前语言返回专辑信息。
 func (al *album) public() music.Album {
 	out := al.Album
 	if al.various {
@@ -264,8 +253,7 @@ func (al *album) public() music.Album {
 	return out
 }
 
-// public is the track as it's answered. Its picture is the album's if it has
-// none of its own, and it has one without an album too.
+// public 优先使用歌曲自身封面，否则沿用专辑封面。
 func (it *item) public() music.Track {
 	t := music.Track{ID: it.id, Source: ID, Name: it.Title, Artists: it.artists, Duration: it.Duration}
 	if it.album != nil {
@@ -293,7 +281,7 @@ func publicAlbums(albums []*album) []music.Album {
 	return out
 }
 
-// resolve answers the tracks of ids still on disk, in order.
+// resolve 按 ID 顺序返回仍在磁盘上的歌曲。
 func (c *catalog) resolve(ids []string) []music.Track {
 	tracks := make([]music.Track, 0, len(ids))
 	for _, id := range ids {

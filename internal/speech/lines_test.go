@@ -7,9 +7,7 @@ import (
 	"time"
 )
 
-// A segment's sentences become lines of their own, long ones cut at a
-// comma, short ones kept with the line before, with no full stop at
-// their ends.
+// 按句拆分字幕，长句在逗号处断开，短句并入前行，并去掉行末句号。
 func TestSplit(t *testing.T) {
 	for _, c := range []struct {
 		in   string
@@ -32,7 +30,7 @@ func TestSplit(t *testing.T) {
 	}
 }
 
-// A segment's lines share its time by how much each says, end to end.
+// 片段内各行按估算音节数分配时间，首尾相接。
 func TestLinesTimed(t *testing.T) {
 	seg := Segment{Start: 10 * time.Second, End: 16 * time.Second, Text: "有些话题是绕不开的。比如说，我的婚姻结束了。her edition。"}
 	lines := Lines([]Segment{seg})
@@ -47,7 +45,7 @@ func TestLinesTimed(t *testing.T) {
 			t.Errorf("line %d starts at %v, after %v", i, lines[i].At, lines[i-1].End)
 		}
 	}
-	// 9, 10 and 4 syllables of 23.
+	// 共 23 个音节，三行分别占 9、10、4 个。
 	if d := lines[0].End - lines[0].At; math.Abs(d.Seconds()-6*9.0/23) > 0.01 {
 		t.Errorf("first line lasts %v", d)
 	}

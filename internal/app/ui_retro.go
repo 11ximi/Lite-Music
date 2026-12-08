@@ -9,33 +9,24 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// Now Playing can show the song playing as the listener chooses
-// (settings.PlayerStyle): its cover, or one of the retro players, drawn
-// where the cover would be, which the pointer tilts, drags and flings as it
-// does the cover. A record turns on a turntable, the cover its label, the
-// tonearm on it while it plays and moving in as the song goes; a cassette's
-// reels turn, the tape going from one to the other. What turns follows
-// where playback is, so that it stops with it and a seek turns it there, and
-// moves in frames that only paint: the view is not built for it.
+// 播放页可用唱盘或磁带代替封面，并保留倾斜、拖动和甩动手势。
+// 旋转完全由播放位置决定，暂停即停，跳转即同步；动画只请求绘制，不重建视图。
 var playerStyles = []struct{ id, label string }{
 	{"", N("Cover")},
 	{"vinyl", N("Vinyl")},
 	{"cassette", N("Cassette")},
 }
 
-// retroFrameRate is how often what turns is painted: a record or a reel
-// looks as smooth at it as at the display's rate.
+// retroFrameRate 限制旋转部件绘制频率，无需跟随屏幕刷新率。
 const retroFrameRate = 30
 
-// Turning, in degrees a second of playback: a record at 33⅓ turns a
-// minute, a cassette's reels about as fast as they look turning.
+// 转速以每秒播放时间对应的角度计，唱片为每分钟 33⅓ 转，卷轴使用近似观感速度。
 const (
 	vinylTurn = 200
 	reelTurn  = 150
 )
 
-// retroPlayer shows tr in style, size across, art its cover and tint the
-// cover's color.
+// retroPlayer 按 style 绘制曲目，art 提供封面，tint 提供主色。
 func (a *app) retroPlayer(c *ui.Context, style string, tr *music.Track, art *artwork, size float32, tint ui.Color) {
 	switch style {
 	case "cassette":
@@ -45,9 +36,7 @@ func (a *app) retroPlayer(c *ui.Context, style string, tr *music.Track, art *art
 	}
 }
 
-// spinning is how far what turns at speed, in degrees a second of
-// playback, has turned at pos, and asks for the next paint while it plays;
-// asked for less motion, it stays still.
+// spinning 按播放位置计算角度，播放中请求下一次绘制，减少动态效果时保持静止。
 func (a *app) spinning(p *ui.Painter, speed float64) float32 {
 	if p.Preferences().ReduceMotion {
 		return 0
@@ -58,7 +47,7 @@ func (a *app) spinning(p *ui.Painter, speed float64) float32 {
 	return float32(math.Mod(a.pl.Position().Seconds()*speed, 360))
 }
 
-// progress is how far the song playing has gone, from 0 to 1.
+// progress 返回 0 到 1 的播放进度。
 func (a *app) progress() float32 {
 	d := a.pl.Duration()
 	if d <= 0 {
@@ -67,16 +56,12 @@ func (a *app) progress() float32 {
 	return clamp01(float32(a.pl.Position().Seconds() / d.Seconds()))
 }
 
-// circle is the square around a circle of radius r at (x, y), to fill or
-// stroke with a radius of r.
+// circle 返回指定圆的外接正方形，供填充或描边。
 func circle(x, y, r float32) ui.Rect { return ui.Rect{X: x - r, Y: y - r, W: 2 * r, H: 2 * r} }
 
 var black = ui.RGB(0, 0, 0)
 
-// turntable is a record turning on a turntable, size across, its label the
-// cover: the tonearm lies on it while it plays, at its edge as a song
-// starts and nearing the label as it ends, and lifts off to its rest as
-// the song pauses.
+// turntable 以封面作为唱片标签，唱臂随进度靠近中心，暂停后抬起回到支架。
 func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color) {
 	pl := a.pl
 	bmp := bitmap(art)
@@ -97,7 +82,7 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 		p.Image(parts.deck, r, ui.FillBox)
 		cx, cy := r.X+deckCX*s, r.Y+deckCY*s
 
-		// The label, the cover printed on paper, turning with the record.
+		// 标签随唱片一起旋转。
 		lr := deckRecord * deckLabel * s
 		spin := a.spinning(p, vinylTurn)
 		p.Transform(ui.Rotation(spin), cx, cy, func() {
@@ -106,18 +91,16 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 				if bmp != nil {
 					p.Image(bmp, circle(cx, cy, lr), ui.Cover)
 				} else {
-					// A plain label shows it turning by a band across it.
+					// 无封面标签用色带表现旋转。
 					p.Fill(ui.Rect{X: cx - lr, Y: cy - lr*0.16, W: 2 * lr, H: lr * 0.32}, white.Alpha(0.22), 0)
 				}
 			})
 		})
-		// Matte paper: the light falls across it from the top left, and
-		// its edge sinks into the vinyl.
+		// 纸面接受左上光照，边沿略沉入黑胶。
 		p.FillGradient(circle(cx, cy, lr), ui.LinearGradient{Angle: 135, From: white.Alpha(0.12), To: black.Alpha(0.18)}, lr)
 		p.FillRadialGradient(circle(cx, cy, lr), ui.RadialGradient{Stops: []ui.GradientStop{
 			{Color: black.Alpha(0), At: 0}, {Color: black.Alpha(0), At: 0.82}, {Color: black.Alpha(0.35), At: 1},
 		}}, lr)
-		// The spindle, chrome, its shadow on the label.
 		sp := 0.011 * s
 		p.FillRadialGradient(circle(cx+sp*0.4, cy+sp*0.6, sp*1.6), ui.RadialGradient{Stops: []ui.GradientStop{
 			{Color: black.Alpha(0.5), At: 0}, {Color: black.Alpha(0), At: 1},
@@ -126,7 +109,7 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 			{Color: ui.Hex("#ffffff"), At: 0}, {Color: ui.Hex("#a5a5ac"), At: 0.45}, {Color: ui.Hex("#34343a"), At: 1},
 		}}, sp)
 
-		// The strobe's lamp glows while it plays.
+		// 播放时点亮频闪灯。
 		lamp := clamp01(on)
 		if lamp > 0.01 {
 			lx, ly := r.X+deckLampX*s, r.Y+deckLampY*s
@@ -136,9 +119,7 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 			p.Fill(circle(lx, ly, 0.009*s), ui.RGBA(255, 190, 160, lamp), 0.009*s)
 		}
 
-		// The tonearm, from its pivot: at rest it points down beside the
-		// record; on it, its stylus is as far from the middle as the song
-		// has yet to go.
+		// 唱臂静止时指向唱片旁，播放时唱针半径随剩余进度减小。
 		px, py := r.X+deckPivotX*s, r.Y+deckPivotY*s
 		stx, sty := armStylus()
 		reach, offset := math.Hypot(stx, sty), math.Atan2(sty, stx)
@@ -154,13 +135,12 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 				p.Image(img, ui.Rect{X: x - armBack*s, Y: y - armSide*s, W: (armBack + armFront) * s, H: 2 * armSide * s}, ui.FillBox)
 			})
 		}
-		// Lifted, it is higher off the deck, its shadow farther and softer.
+		// 唱臂抬起时阴影更远、更柔。
 		lift := s * (0.01 + 0.016*(1-on))
 		arm(parts.armShadow, lift*0.7, lift)
 		arm(parts.arm, 0, 0)
 
-		// What the buttons say, and the light of the speed playing.
-		// Printed in the middle of (x, y).
+		// 按钮文字与当前转速指示灯以 (x, y) 为中心绘制。
 		say := func(text string, x, y, size float32, color ui.Color) {
 			span := ui.Span{Text: text, Size: size, Weight: 700, LetterSpacing: size * 0.08, Color: color}
 			tw, th := p.MeasureText(0, span)
@@ -180,9 +160,7 @@ func (a *app) turntable(c *ui.Context, art *artwork, size float32, tint ui.Color
 	})
 }
 
-// cassette is a cassette playing, size wide: the song written on its
-// label, the cover printed beside the window where its reels turn, the
-// tape wound off the left one onto the right one as the song goes.
+// cassette 显示手写曲名和封面，随播放将磁带从左卷轴收至右卷轴。
 func (a *app) cassette(c *ui.Context, tr *music.Track, art *artwork, size float32, tint ui.Color) {
 	bmp := bitmap(art)
 	parts := retroBitmaps()
@@ -194,7 +172,7 @@ func (a *app) cassette(c *ui.Context, tr *music.Track, art *artwork, size float3
 			s := r.W
 			at := func(x, y float32) (float32, float32) { return r.X + x*s, r.Y + y*s }
 
-			// Inside, behind the window: the reels on the dark plastic.
+			// 先绘制窗口内的暗色塑料和卷轴。
 			wx, wy := at(0.2, 0.24)
 			win := ui.Rect{X: wx, Y: wy, W: 0.6 * s, H: 0.15 * s}
 			p.Fill(win, ui.Hex("#151517"), 0.075*s)
@@ -208,8 +186,7 @@ func (a *app) cassette(c *ui.Context, tr *music.Track, art *artwork, size float3
 				for i, f := range []float64{1 - done, done} {
 					x, y := at([]float32{tapeReelL, tapeReelR}[i], tapeReelY)
 					t := wound(f)
-					// Its shadow on the shell, then the tape, brown,
-					// catching the light as wound grooves do.
+					// 先画壳体阴影，再画带环形高光的棕色磁带。
 					p.FillRadialGradient(circle(x+2, y+3, t+6), ui.RadialGradient{Stops: []ui.GradientStop{
 						{Color: black.Alpha(0.6), At: 0}, {Color: black.Alpha(0.6), At: t / (t + 6)}, {Color: black.Alpha(0), At: 1},
 					}}, t+6)
@@ -238,8 +215,7 @@ func (a *app) cassette(c *ui.Context, tr *music.Track, art *artwork, size float3
 				})
 			}
 
-			// The shell over them, and on its label the cover's colors in
-			// bands along its foot and the cover printed in its corner.
+			// 再覆盖外壳，标签底部使用封面色带，角落印封面。
 			p.Image(parts.cassette, r, ui.FillBox)
 			lx, ly := at(0.06, tapeLabelY0)
 			label := ui.Rect{X: lx, Y: ly, W: 0.88 * s, H: (tapeLabelY1 - tapeLabelY0) * s}
@@ -258,7 +234,7 @@ func (a *app) cassette(c *ui.Context, tr *music.Track, art *artwork, size float3
 			p.Stroke(cover, black.Alpha(0.25), 0, 0.75)
 		})
 		shell.Children(func() {
-			// What plays, written in pen on the label's lines.
+			// 曲目信息沿标签书写线绘制。
 			ui.Text(c, tr.Name).Absolute().Top(w * 0.103).Left(w * 0.1).Right(w * 0.1).
 				FontSize(w * 0.044).FontWeight(600).Italic().TextColor(pen).SingleLine().PassThrough()
 			ui.Text(c, artistNames(tr.Artists)).Absolute().Top(w * 0.172).Left(w * 0.1).Right(w * 0.1).

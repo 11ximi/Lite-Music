@@ -44,7 +44,7 @@ func reply(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 func TestSignatures(t *testing.T) {
-	// Signing sorts raw parameters, includes the exact JSON body and preserves decimal IDs.
+	// 签名排序原始参数并包含完整 JSON 正文，保留十进制 ID。
 	p := url.Values{"z": {"a b+"}, "appid": {"1005"}, "userid": {"9007199254740993"}, "signature": {"ignored"}}
 	body := `{"x":1}`
 	if got, want := signature(p, body, androidSalt), md5hex(androidSalt+"appid=1005userid=9007199254740993z=a b+"+body+androidSalt); got != want {
@@ -58,7 +58,7 @@ func TestSignatures(t *testing.T) {
 	}
 }
 func TestLoginPersistence(t *testing.T) {
-	// QR states produce prompts and a confirmed large user ID persists securely until sign-out.
+	// 扫码状态更新提示，确认后安全保存大整数用户 ID，退出时清除。
 	status := 0
 	var prompts []music.SignInPrompt
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +119,7 @@ func TestLoginPersistence(t *testing.T) {
 	}
 }
 func TestQRFailuresPreserveAccount(t *testing.T) {
-	// Expired, unknown and incomplete QR confirmations cannot replace a valid account.
+	// 过期、未知及缺少凭据的扫码结果不能覆盖有效账号。
 	for _, status := range []int{0, 9, 4} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
@@ -141,7 +141,7 @@ func TestQRFailuresPreserveAccount(t *testing.T) {
 	}
 }
 func TestCancellationIsolationAndReuse(t *testing.T) {
-	// Sign-out and Close cancel in-flight work so late login and search results cannot revive an old account.
+	// 退出和关闭取消在途请求，迟到的登录及搜索结果不能恢复旧账号。
 	for _, path := range []string{"/v2/qrcode", "/v2/get_userinfo_qrcode", "/v2/search/song"} {
 		for _, action := range []string{"logout", "close"} {
 			t.Run(path+action, func(t *testing.T) {
@@ -209,7 +209,7 @@ func TestCancellationIsolationAndReuse(t *testing.T) {
 	}
 }
 func TestPlaylistPaginationAndLocalLibrary(t *testing.T) {
-	// Overlapping playlist pages retain order without duplicates and likes retain complete tracks across restarts.
+	// 歌单分页去重且保序，收藏在重启后保留完整歌曲信息。
 	begins := []int{}
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		at, _ := strconv.Atoi(r.URL.Query().Get("begin_idx"))
@@ -270,7 +270,7 @@ func TestPlaylistPaginationAndLocalLibrary(t *testing.T) {
 	}
 }
 func TestAlbumPagination(t *testing.T) {
-	// Albums beyond fifty songs are fetched in order and their large IDs never pass through floating point.
+	// 超过五十首的专辑按序分页读取，大整数 ID 不经过浮点转换。
 	pages := []int{}
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -310,7 +310,7 @@ func TestAlbumPagination(t *testing.T) {
 	}
 }
 func TestStreamRestrictions(t *testing.T) {
-	// Streams reject previews and unsafe URLs without trying a preview request or bypassing the account decision.
+	// 播放拒绝试听及危险地址，不重试试听或绕过账号权限。
 	cases := []object{{"url": "https://audio.example/full.mp3", "is_free_part": 1}, {"url": "https://audio.example/part.mp3", "timelength": 60000}, {"url": "https://audio.example/part.mp3", "free_part": object{"start": 0, "end": 60}}, {"url": "http://audio.example/full.mp3"}, {"url": "https://user:pass@audio.example/full.mp3"}, {"url": "https:///missing"}, {"url": "file:///tmp/audio"}, {"url": ""}}
 	for i, d := range cases {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
@@ -345,7 +345,7 @@ func TestStreamRestrictions(t *testing.T) {
 	}
 }
 func TestStreamQualityAndLyrics(t *testing.T) {
-	// Quality chooses the matching hash and key while lyrics decode UTF-8 LRC without losing timestamps.
+	// 音质使用对应哈希及密钥，UTF-8 歌词解码保留时间戳。
 	hq := strings.Repeat("a", 32)
 	flac := strings.Repeat("b", 32)
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
@@ -384,7 +384,7 @@ func TestStreamQualityAndLyrics(t *testing.T) {
 	}
 }
 func TestInvalidInputAndHTTPBounds(t *testing.T) {
-	// Invalid inputs never reach the server and redirects or oversized responses are rejected without leaking bodies.
+	// 无效输入不发请求，拒绝重定向及过大响应，错误不泄露正文。
 	calls := 0
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++

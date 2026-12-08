@@ -7,8 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// A cover that loads while its place shows fades in; one ready as its
-// place first shows is there at once.
+// 封面显示后加载完成则淡入，首次显示前已就绪则直接显示。
 func TestArtFadesIn(t *testing.T) {
 	var bmp *ui.Bitmap
 	var in float32

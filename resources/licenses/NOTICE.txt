@@ -1,0 +1,15 @@
+Lite
+
+Lite 是一个独立的音乐播放器。
+上游项目：https://github.com/egoist/mygo-music
+应用框架：https://github.com/egoist/mygo
+
+Lite 由 YisuCoder 维护。
+
+本程序基于 MyGo Music 修改，以 AGPL-3.0 发布并保留上游版权声明；
+完整许可位于 licenses/AGPL-3.0.txt。
+内置音源的第三方许可与修改说明位于 licenses/ 下的对应子目录。
+0xProto Nerd Font 使用 SIL Open Font License 1.1，许可见 licenses/0xProtoNerdFont-LICENSE.txt。
+
+Lite 使用独立应用 ID app.suyu.lite，Windows 安装目录为 %LOCALAPPDATA%\Programs\Lite，
+数据保存在 %APPDATA%\Lite。本测试版没有配置自动更新源。

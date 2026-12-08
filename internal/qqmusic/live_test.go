@@ -19,7 +19,7 @@ func (r statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return res, e
 }
 func TestLivePublicReadOnly(t *testing.T) {
-	// The opt-in live check verifies public search, chart and LRC formats without logging credentials or URLs.
+	// 显式启用时检查公开搜索、榜单和歌词，不记录凭据及地址。
 	if os.Getenv("QQ_LIVE") != "1" {
 		t.Skip("set QQ_LIVE=1 to check public QQ Music endpoints")
 	}

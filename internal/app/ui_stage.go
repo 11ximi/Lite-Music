@@ -10,29 +10,22 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The stage shows lyrics as Folia's classic visualizer does: one line at a
-// time, its words scattered a little, each springing in as it is sung,
-// lighting up with a glow, then settling and drifting. Everything follows
-// from where playback is, so seeking shows the same frame playing would.
+// 舞台沿用 Folia 经典样式，逐词弹入、点亮、回落并漂移；画面只由播放位置决定，跳转和正常播放得到相同帧。
 
-// wordShape is where a word sits and leans, the same for a line each time;
-// last says it ends its line.
+// wordShape 为同一行固定词语位置与倾角，last 标记行末。
 type wordShape struct {
 	x, y, rotate, scale, drift float32
 	margin                     float32
 	last                       bool
 }
 
-// lineRandom is a small random number generator seeded by a line and a word,
-// so a line is laid out the same way every time it shows.
+// lineRandom 以行和单词为种子，保证每次布局一致。
 func lineRandom(seed, offset float64) float32 {
 	x := math.Sin(seed+offset) * 10000
 	return float32(x - math.Floor(x))
 }
 
-// springStep is how far a critically-ish damped spring (stiffness 200,
-// damping 20, Folia's) has gone towards its target t seconds after it set
-// off: it overshoots a little and settles in about half a second.
+// springStep 使用 Folia 的刚度 200、阻尼 20，略微过冲并约半秒归稳。
 func springStep(t float32) float32 {
 	if t <= 0 {
 		return 0
@@ -50,7 +43,6 @@ func easeOutCubic(t float32) float32 {
 	return 1 - (1-t)*(1-t)*(1-t)
 }
 
-// stageShapes lays out the words of a line at font size f.
 func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
 	seed := float64(l.At / time.Millisecond)
 	shapes := make([]wordShape, len(l.Words))
@@ -75,9 +67,7 @@ func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
 	return shapes
 }
 
-// spaceWords leaves room after each word, so that a word swelling as it
-// is sung does not run into the next: half of each one's growth, and how
-// far it is moved towards the next, as Folia spaces them, and gap.
+// spaceWords 为词语放大和位移预留相邻间距，避免演唱时相互重叠。
 func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 	for i := range shapes {
 		grow := widths[i] * (shapes[i].scale*1.4 - 1) / 2
@@ -90,7 +80,6 @@ func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 	}
 }
 
-// stage shows the lyrics of tr on the whole stage.
 func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	pl := a.pl
 	lines, loaded := pl.Lyrics()
@@ -98,8 +87,7 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	f := min(64, max(36, w*0.045))
 	box := ui.Box(c.Key("stage")).Grow(1)
 	a.npRise(box, 1)
-	// In a quiet part a hot comment takes the middle, the lyrics nearly
-	// gone under it (ui_quiet.go).
+	// 静默区间用热评占据中央，歌词接近隐藏，见 ui_quiet.go。
 	dim, quiet := a.quietShown(c, box, tr, lines, loaded)
 	if len(lines) == 0 {
 		box.Children(func() {
@@ -116,10 +104,9 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	}
 	pos := pl.Position()
 	cur := lyrics.Index(lines, pos)
-	// Under a hot comment there is nothing to move: the quiet asks for
-	// the frame where it ends.
+	// 热评下没有运动内容，只需调度静默结束的那一帧。
 	if pl.Playing() && !(quiet && dim > 0.98) {
-		// Tilt shows a part of a line a little before it is sung.
+		// 倾斜样式在演唱前稍提前显示片段。
 		lead := 80 * time.Millisecond
 		if a.settings.StageStyle == "tilt" {
 			lead = tiltLead
@@ -127,13 +114,12 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 		stageNextFrame(c, lines, cur, pos, lead)
 	}
 
-	// Japanese lyrics are drawn in a Japanese font, kanji and kana alike;
-	// their translations in the app's language.
+	// 日文歌词统一使用日文字体，翻译使用界面语言字体。
 	lang := lyrics.Lang(lines)
 	box.Children(func() {
 		defer a.stageQuiet(c, dim, f, w)
 		quietUnder(ui.Box(c.Key("sung")).Lang(lang).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough(), dim).Children(func() {
-			// The line before goes as the new one comes.
+			// 新行进入时旧行退出。
 			if cur > 0 {
 				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
 				if gone < 1 {
@@ -144,13 +130,13 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 			case cur < 0:
 				a.interlude(c, pos, 0, lines[0].At)
 			case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
-				// A long break before the next line.
+				// 距离下一行较久，显示间奏。
 				a.interlude(c, pos, lines[cur].End, lines[cur+1].At)
 			default:
 				a.stageLine(c, &lines[cur], pos, f, w, h, 1, accent)
 			}
 
-			// The translation, and the line coming next, along the foot.
+			// 翻译和下一行放在底部。
 			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
 				if cur >= 0 && lines[cur].Translation != "" {
 					ui.Text(c.Key("translation"), lines[cur].Translation).Lang(c.Locale()).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
@@ -163,10 +149,7 @@ func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	})
 }
 
-// stageNextFrame asks for the next frame of the stage as soon as it
-// changes: at once while a word springs in or its glow changes, a few
-// times a second while words only drift, and else when the next word is
-// due, lead before it. Most of a song is the slow kind.
+// stageNextFrame 按变化调度：弹入和高光变化时立即刷新，仅漂移时每秒少量帧，否则等下个词提前 lead 时刷新。
 func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.Duration) {
 	if cur < 0 {
 		if len(lines) > 0 {
@@ -180,7 +163,7 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 			start, end := w.Start-lead, max(w.End, w.Start+150*time.Millisecond)
 			switch {
 			case pos >= start && pos < max(start+700*time.Millisecond, end+900*time.Millisecond):
-				// Springing in, filling, or its glow fading.
+				// 弹入、逐字填充或高光淡出期间。
 				c.AnimationFrame()
 				return
 			case pos >= end && pos < end+5*time.Second:
@@ -190,15 +173,14 @@ func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.
 			}
 		}
 	}
-	wait := 100 * time.Millisecond // the drift, and the breathing of a break
+	wait := 100 * time.Millisecond // 漂移与间奏呼吸
 	if !drifting && next > 0 {
 		wait = min(next, 250*time.Millisecond)
 	}
 	c.After(wait)
 }
 
-// stageLine shows the words of l as they are at pos, the whole line at
-// opacity fade.
+// stageLine 按播放位置绘制整行，fade 控制透明度。
 func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
 	switch a.settings.StageStyle {
 	case "partita":
@@ -210,7 +192,7 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	}
 	seed := float64(l.At / time.Millisecond)
 	shapes := stageShapes(c, l, f)
-	// Where the line sits: to one side or the middle, a little up or down.
+	// 行可以居左、居中或居右，并略作上下偏移。
 	justify := []ui.Align{ui.Start, ui.Center, ui.End}[int(seed)%3]
 	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
@@ -223,8 +205,7 @@ func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, 
 	})
 }
 
-// stageWord shows a word as it is at pos: waiting to be sung, being sung,
-// or sung.
+// stageWord 按播放位置绘制待唱、演唱中和已唱状态。
 func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, accent ui.Color) {
 	const lookahead = 80 * time.Millisecond
 	start := word.Start - lookahead
@@ -233,14 +214,14 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 	after := float32((pos - end).Seconds())
 	singing := float32(max(0.08, (end - word.Start).Seconds()))
 
-	// Waiting: small, off to the side, turned and unseen.
+	// 待唱时缩小、偏移、旋转并隐藏。
 	x := s.x + float32(math.Sin(float64(s.y)))*100
 	y := s.y + float32(math.Cos(float64(s.x)))*50
 	scale, rotate, opacity, blur := float32(0.5), s.rotate+20, float32(0), float32(10)
 	color := white.Alpha(0.5)
 	glow := float32(0)
 	if since > 0 {
-		// Sung: springing to its place, larger, sharp, filling with light.
+		// 演唱时弹入目标位置、放大并逐步点亮。
 		e := springStep(since)
 		x, y = lerp(x, s.x, e), lerp(y, s.y, e)
 		scale, rotate = lerp(0.5, s.scale*1.4, e), lerp(s.rotate+20, s.rotate, e)
@@ -250,7 +231,7 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 		glow = clamp01(since / max(0.08, 0.3*singing))
 	}
 	if after > 0 {
-		// Past: back to its size, a little dimmer, drifting as it rests.
+		// 唱过后恢复大小、略暗并缓慢漂移。
 		q := easeOutCubic(after / 0.5)
 		scale = lerp(s.scale*1.4, s.scale, q)
 		opacity = lerp(1, 0.82, q)
@@ -266,7 +247,7 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 			text.Blur(blur)
 		}
 		if glow > 0.01 {
-			// The glow: the word again, in light, blurred around it.
+			// 重复绘制发光文字并模糊，形成光晕。
 			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(800).NoWrap().
 				TextColor(accent.Alpha(0.85 * glow)).Blur(f * 0.2).PassThrough()
 		}
@@ -276,8 +257,7 @@ func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.D
 	}
 }
 
-// interlude shows three dots breathing through a break, filling as the
-// next line nears.
+// interlude 在间奏显示呼吸三点，并随下一行接近逐步填满。
 func (a *app) interlude(c *ui.Context, pos, from, to time.Duration) {
 	progress := clamp01(float32((pos - from).Seconds() / max(0.1, (to-from).Seconds())))
 	breath := 1 + 0.12*float32(math.Sin(float64(c.Now().UnixMilli())/420))

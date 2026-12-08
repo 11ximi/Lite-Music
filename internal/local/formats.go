@@ -7,16 +7,14 @@ import (
 	"strconv"
 	"strings"
 
-	_ "github.com/egoist/mygo/audio/aac"  // AAC in MP4
-	_ "github.com/egoist/mygo/audio/flac" // FLAC in MP4
+	_ "github.com/egoist/mygo/audio/aac"  // 注册 MP4 中的 AAC 解码器
+	_ "github.com/egoist/mygo/audio/flac" // 注册 MP4 中的 FLAC 解码器
 	"github.com/egoist/mygo/audio/mp4"
 )
 
-// A WAV is chunks of RIFF: its format, its data, and maybe its tags, as an
-// ID3 chunk or a LIST of INFO.
+// WAV 由 RIFF 块组成，标签可保存在 ID3 块或 LIST/INFO 中。
 
-// wavChunks calls each with each chunk's ID, where its body is and how long it
-// is, until each says to stop.
+// wavChunks 遍历块的 ID、内容偏移和长度，each 返回 false 时停止。
 func wavChunks(r io.ReaderAt, size int64, each func(id string, off, n int64) bool) {
 	var h [12]byte
 	if _, err := r.ReadAt(h[:], 0); err != nil || string(h[:4]) != "RIFF" && string(h[:4]) != "RF64" || string(h[8:12]) != "WAVE" {
@@ -28,7 +26,7 @@ func wavChunks(r io.ReaderAt, size int64, each func(id string, off, n int64) boo
 		}
 		n := int64(binary.LittleEndian.Uint32(h[4:8]))
 		if n == 0xffffffff || n > size-off-8 {
-			n = size - off - 8 // an RF64's data, or one cut short
+			n = size - off - 8 // RF64 数据或被截断的块
 		}
 		if !each(string(h[:4]), off+8, n) {
 			return
@@ -37,7 +35,7 @@ func wavChunks(r io.ReaderAt, size int64, each func(id string, off, n int64) boo
 	}
 }
 
-// wavDuration is how long a WAV's data plays, in milliseconds.
+// wavDuration 返回 WAV 时长，单位为毫秒。
 func wavDuration(r io.ReaderAt, size int64) int64 {
 	var rate, data int64
 	wavChunks(r, size, func(id string, off, n int64) bool {
@@ -46,7 +44,7 @@ func wavDuration(r io.ReaderAt, size int64) int64 {
 			var b [12]byte
 			if n >= 12 {
 				if _, err := r.ReadAt(b[:], off); err == nil {
-					rate = int64(binary.LittleEndian.Uint32(b[8:])) // bytes a second
+					rate = int64(binary.LittleEndian.Uint32(b[8:])) // 每秒字节数
 				}
 			}
 		case "data":
@@ -61,7 +59,7 @@ func wavDuration(r io.ReaderAt, size int64) int64 {
 	return data * 1000 / rate
 }
 
-// wavID3 finds a WAV's ID3 chunk, as a tag of its own to read.
+// wavID3 将 ID3 块作为独立标签读取。
 func wavID3(r io.ReaderAt, size int64) *io.SectionReader {
 	var found *io.SectionReader
 	wavChunks(r, size, func(id string, off, n int64) bool {
@@ -74,8 +72,7 @@ func wavID3(r io.ReaderAt, size int64) *io.SectionReader {
 	return found
 }
 
-// wavInfo reads a WAV's LIST of INFO: the tags most programs that write WAV
-// write, if any.
+// wavInfo 读取 WAV 的 LIST/INFO 标签。
 func wavInfo(r io.ReaderAt, size int64) (t tags) {
 	wavChunks(r, size, func(id string, off, n int64) bool {
 		if id != "LIST" || n < 4 || n > 1<<20 {
@@ -113,8 +110,7 @@ func wavInfo(r io.ReaderAt, size int64) (t tags) {
 	return t
 }
 
-// adtsDuration walks an AAC file's ADTS headers, without decoding the sound:
-// each frame holds 1024 samples, at the rate it says.
+// adtsDuration 根据 ADTS 帧头计算时长，无需解码；每个原始数据块含 1024 个采样。
 func adtsDuration(r io.ReaderAt, size int64) int64 {
 	rates := [...]int64{96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350}
 	start := id3v2Size(r)
@@ -138,8 +134,7 @@ func adtsDuration(r io.ReaderAt, size int64) int64 {
 	return micros / 1000
 }
 
-// adtsPlayable says whether an AAC file is AAC-LC, as the player decodes:
-// what its first frame says.
+// adtsPlayable 通过首帧判断是否为播放器支持的 AAC-LC。
 func adtsPlayable(r io.ReaderAt) bool {
 	var h [7]byte
 	if _, err := r.ReadAt(h[:], id3v2Size(r)); err != nil {
@@ -148,8 +143,7 @@ func adtsPlayable(r io.ReaderAt) bool {
 	return h[0] == 0xff && h[1]&0xf6 == 0xf0 && h[2]>>6 == 1
 }
 
-// m4aTrack reads an .m4a's sound track, if the player plays it: ALAC, FLAC
-// or AAC-LC.
+// m4aTrack 读取播放器支持的 ALAC、FLAC 或 AAC-LC 音轨。
 func m4aTrack(r io.ReaderAt, size int64) (*mp4.Track, bool) {
 	t, err := mp4.ReadTrack(r, size)
 	if err != nil || !t.Decodable() {
@@ -158,5 +152,4 @@ func m4aTrack(r io.ReaderAt, size int64) (*mp4.Track, bool) {
 	return t, true
 }
 
-// lossless says whether an .m4a's track is ALAC's or FLAC's.
 func lossless(t *mp4.Track) bool { return t.Codec == "alac" || t.Codec == "fLaC" }

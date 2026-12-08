@@ -1,18 +1,12 @@
 #!/usr/bin/env bash
-# Clears what the app keeps about the listener, so it opens as on first use:
-# its settings, where playback was left, its window, its local library and its
-# plugins' data. The songs it cached stay unless --songs is given.
-#
-#   scripts/reset.sh              the development build (mygo dev)
-#   scripts/reset.sh --release    the installed build (mygo build)
-#   scripts/reset.sh --songs      also clears the cached songs
-#
-# The app saves its settings and session as it quits, so a running one is
-# quit first.
+# 清理设置、播放进度、窗口与本地音源数据；先关闭应用，避免退出时重新写入。
+# scripts/reset.sh            清理开发版数据
+# scripts/reset.sh --release  清理安装版数据
+# scripts/reset.sh --songs    同时清理歌曲缓存
 set -euo pipefail
 
-name="MyGo Music"
-id="dev.egoist.mygomusic"
+name="Lite"
+id="app.suyu.lite"
 release=0 songs=0
 for arg in "$@"; do
 	case "$arg" in

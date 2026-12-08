@@ -1,6 +1,4 @@
-// Package i18n is the app's languages. The English text is the key: T returns
-// it as it is in English, and its translation in any other language. Keys are
-// literal strings at the call, for a test to find them all (see catalog_test).
+// Package i18n 以英文原文为键提供翻译，调用处使用字面量，便于检查译文是否齐全。
 package i18n
 
 import (
@@ -11,22 +9,19 @@ import (
 )
 
 const (
-	// System is the setting of following the system's language: see Resolve.
+	// System 表示跟随系统语言。
 	System  = "system"
 	English = "en"
 	Chinese = "zh-CN"
 )
 
-// Languages are those the listener can choose, each named in itself.
+// Languages 使用各语言自己的名称。
 var Languages = []struct{ Code, Name string }{
 	{English, "English"},
 	{Chinese, "简体中文"},
 }
 
-// Resolve is the language to speak for a setting: the one chosen, or for System,
-// the first of those the system prefers that the app has, or else English. All
-// of Chinese reads Chinese: Traditional readers can still read Simplified, which
-// they can't say of English.
+// Resolve 优先使用指定语言，否则按系统偏好选择；中文变体统一使用简体，其他语言回退英文。
 func Resolve(setting string, preferred []string) string {
 	if setting == English || setting == Chinese {
 		return setting
@@ -45,8 +40,7 @@ func Resolve(setting string, preferred []string) string {
 
 var language atomic.Pointer[string]
 
-// SetLanguage switches the language of what T returns from now on. A language
-// the app doesn't have is English.
+// SetLanguage 切换后续翻译使用的语言，不支持的语言回退英文。
 func SetLanguage(code string) {
 	if code != Chinese {
 		code = English
@@ -54,7 +48,7 @@ func SetLanguage(code string) {
 	language.Store(&code)
 }
 
-// Language returns the language T translates to.
+// Language 返回当前界面语言。
 func Language() string {
 	if l := language.Load(); l != nil {
 		return *l
@@ -62,7 +56,7 @@ func Language() string {
 	return English
 }
 
-// T returns the text in the listener's language.
+// T 返回当前语言的译文。
 func T(text string) string {
 	if Language() == Chinese {
 		if zh, ok := zhCN[text]; ok {
@@ -72,9 +66,7 @@ func T(text string) string {
 	return text
 }
 
-// TC is T of a text that reads differently by what it's about, as Save is one
-// word for keeping a name and another for adding an album to the library. The
-// catalog has it as "text|context", and English reads the text.
+// TC 按上下文区分同一原文的译法，词条键为 "text|context"。
 func TC(text, context string) string {
 	if Language() == Chinese {
 		if zh, ok := zhCN[text+"|"+context]; ok {
@@ -84,17 +76,15 @@ func TC(text, context string) string {
 	return text
 }
 
-// Tf is T of a format, formatted. Its arguments must stay in the order the
-// English has them, or the translation numbers them, as %[2]d.
+// Tf 翻译后填入格式参数；译文改变参数顺序时须使用 %[2]d 等索引。
 func Tf(format string, args ...any) string {
 	return fmt.Sprintf(T(format), args...)
 }
 
-// N marks text for translation where it's kept to show later, through T, as in
-// a table: it returns it as it is.
+// N 标记延迟翻译的文本，原样返回，展示时再调用 T。
 func N(text string) string { return text }
 
-// Ago says how long before now t was.
+// Ago 返回距今时间。
 func Ago(t, now time.Time) string {
 	d := now.Sub(t)
 	switch {
@@ -119,7 +109,7 @@ func Ago(t, now time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// Date says t's month and day, and day of the week in Today.
+// Date 返回月日及星期。
 func Date(t time.Time) string {
 	if Language() == Chinese {
 		return fmt.Sprintf("%d月%d日", t.Month(), t.Day())
@@ -127,7 +117,7 @@ func Date(t time.Time) string {
 	return fmt.Sprintf("%s %d", t.Month(), t.Day())
 }
 
-// Today says the day of t, as a page heading does.
+// Today 返回用于页面标题的日期。
 func Today(t time.Time) string {
 	if Language() == Chinese {
 		return Date(t) + " " + [...]string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}[t.Weekday()]
@@ -135,7 +125,7 @@ func Today(t time.Time) string {
 	return t.Weekday().String() + ", " + Date(t)
 }
 
-// Songs says how many songs there are.
+// Songs 返回歌曲数量文案。
 func Songs(n int) string {
 	if n == 1 {
 		return T("1 song")
@@ -143,7 +133,7 @@ func Songs(n int) string {
 	return Tf("%d songs", n)
 }
 
-// Count says a count shortly, as people read it in the language.
+// Count 按当前语言缩写较大的数字。
 func Count(n int) string {
 	if Language() == Chinese {
 		switch {

@@ -10,17 +10,15 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// showData is what the app has of a show: what it is, and its episodes, as far
-// as they have loaded. An episode is a track, which plays like any other.
+// showData 保存节目资料和分页集数，每一集都作为普通曲目播放。
 type showData struct {
 	show        *music.Show
 	episodes    []music.Track
 	page        paged
-	subscribing bool // a subscription or its end is on its way
-	thenPlay    bool // its card's play button waits for it to load
+	subscribing bool // 订阅或取消订阅正在进行
+	thenPlay    bool // 卡片播放按钮等待节目加载
 }
 
-// loadShow loads a show's page, unless it has.
 func (a *app) loadShow(lib *library, id string) {
 	d := lib.shows[id]
 	if d == nil {
@@ -32,7 +30,7 @@ func (a *app) loadShow(lib *library, id string) {
 	}
 }
 
-// loadEpisodes loads the next page of a show's episodes.
+// loadEpisodes 分页加载节目集数。
 func (a *app) loadEpisodes(lib *library, id string) {
 	d := lib.shows[id]
 	if d.page.loading {
@@ -57,15 +55,14 @@ func (a *app) loadEpisodes(lib *library, id string) {
 	}()
 }
 
-// playEpisodes plays the episodes loaded, from the first that can play.
+// playEpisodes 从已加载列表中首个可播放集数开始。
 func (a *app) playEpisodes(d *showData) {
 	if len(d.episodes) > 0 {
 		a.pl.PlayQueue(d.episodes, 0)
 	}
 }
 
-// playShow plays a show's episodes from its first, from its card, once it and
-// they have loaded.
+// playShow 从卡片发起播放，等待资料和集数加载后从首集开始。
 func (a *app) playShow(lib *library, id string) {
 	a.loadShow(lib, id)
 	d := lib.shows[id]
@@ -73,7 +70,7 @@ func (a *app) playShow(lib *library, id string) {
 	a.playLoaded(d)
 }
 
-// playLoaded plays a show its card asked to play, once it can.
+// playLoaded 在数据就绪后执行卡片发起的播放。
 func (a *app) playLoaded(d *showData) {
 	if d.thenPlay && d.show != nil && d.page.loaded {
 		d.thenPlay = false
@@ -81,9 +78,7 @@ func (a *app) playLoaded(d *showData) {
 	}
 }
 
-// toggleSubscribe subscribes the listener to a show, or unsubscribes them, at
-// once, going back if the source refuses. Signed out, it asks the listener to
-// sign in.
+// toggleSubscribe 立即切换订阅，失败回滚；未登录则提示登录。
 func (a *app) toggleSubscribe(lib *library, d *showData) {
 	if d.show == nil || d.subscribing {
 		return
@@ -143,22 +138,16 @@ func (a *app) showPage(c *ui.Context) {
 			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
 				ui.Text(c, T("Podcast")).FontSize(12).FontWeight(600).TextColor(p.accent)
 				ui.Text(c, show.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
-				// Who publishes it opens their page, if the source has one.
-				ui.RichText(c).FontSize(13).TextColor(p.muted).Children(func() {
-					if show.Publisher != "" {
-						if show.PublisherPage != "" {
-							a.link(c.Key("publisher"), show.Publisher, p.muted, p.text, route{page: pageBrowse, id: show.PublisherPage})
-						} else {
-							ui.Text(c, show.Publisher)
-						}
-						if show.EpisodeCount > 0 {
-							ui.Text(c, " · ")
-						}
+				meta := show.Publisher
+				if n := show.EpisodeCount; n > 0 {
+					if meta != "" {
+						meta += " · "
 					}
-					if n := show.EpisodeCount; n > 0 {
-						ui.Text(c, episodeCount(n))
-					}
-				})
+					meta += episodeCount(n)
+				}
+				if meta != "" {
+					ui.Text(c, meta).FontSize(13).TextColor(p.muted)
+				}
 				if desc := strings.TrimSpace(show.Description); desc != "" {
 					ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 				}
@@ -189,7 +178,6 @@ func (a *app) showPage(c *ui.Context) {
 	})
 }
 
-// episodeCount says how many episodes there are.
 func episodeCount(n int) string {
 	if n == 1 {
 		return T("1 episode")
@@ -197,7 +185,6 @@ func episodeCount(n int) string {
 	return Tf("%d episodes", n)
 }
 
-// episodeRow is an episode in its show's list, which a click plays.
 func (a *app) episodeRow(c *ui.Context, d *showData, i int, cur *music.Track) {
 	p := a.pal
 	tr := &d.episodes[i]
@@ -210,7 +197,6 @@ func (a *app) episodeRow(c *ui.Context, d *showData, i int, cur *music.Track) {
 	case row.Hovered():
 		row.Background(p.hover)
 	}
-	a.wantLike(tr)
 	row.Children(func() {
 		cover := tr.Album.ImageURL
 		if cover == "" {
@@ -229,12 +215,6 @@ func (a *app) episodeRow(c *ui.Context, d *showData, i int, cur *music.Track) {
 		if playing {
 			a.nowPlayingBars(c)
 		}
-		// A liked episode's heart shows; the others' as the pointer is on them.
-		ui.Box(c).Size(32, 32).Center().Children(func() {
-			if a.isLiked(tr) || row.Hovered() {
-				a.likeButton(c.Key("like"), tr, 15, p.muted)
-			}
-		})
 		ui.Text(c, clock(time.Duration(tr.Duration)*time.Millisecond)).FontSize(12).FontFeatures("tnum").TextColor(p.muted)
 	})
 	if row.Clicked() {
@@ -242,7 +222,6 @@ func (a *app) episodeRow(c *ui.Context, d *showData, i int, cur *music.Track) {
 	}
 }
 
-// showRow is a show in a list, opening its page.
 func (a *app) showRow(c *ui.Context, show *music.Show) {
 	p := a.pal
 	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(show.Name)
@@ -271,8 +250,7 @@ func (a *app) showRow(c *ui.Context, show *music.Show) {
 	}
 }
 
-// showPane is what the episode playing is about, in Now Playing, in place of a
-// song's lyrics.
+// showPane 在播放页以节目简介替代歌词。
 func (a *app) showPane(c *ui.Context, tr *music.Track) {
 	ui.Scroll(c.Key(tr.ID)).Grow(1).Padding(4, 12, 48, 0).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
@@ -283,7 +261,7 @@ func (a *app) showPane(c *ui.Context, tr *music.Track) {
 	})
 }
 
-// loadSubscribed loads the shows the listener subscribes to, once.
+// loadSubscribed 首次加载已订阅节目。
 func (a *app) loadSubscribed(lib *library) {
 	if lib.subscribedOnce || lib.subscribedBusy {
 		return
@@ -302,7 +280,6 @@ func (a *app) loadSubscribed(lib *library) {
 	}()
 }
 
-// showsPage lists the shows the listener subscribes to.
 func (a *app) showsPage(c *ui.Context) {
 	lib := a.library
 	if !lib.subscribedOnce && !lib.subscribedBusy {
@@ -331,7 +308,6 @@ func (a *app) showsPage(c *ui.Context) {
 	})
 }
 
-// showCard is a show's cover over its name and who publishes it.
 func (a *app) showCard(c *ui.Context, show *music.Show) {
 	id := show.ID
 	lib := a.library

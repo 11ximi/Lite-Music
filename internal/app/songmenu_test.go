@@ -14,8 +14,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The menu behind a song's dots in Now Playing copies its title, with its
-// artists, and the link its source gave it.
+// 正在播放页的歌曲菜单可复制含歌手的标题及音源提供的链接。
 func TestSongMenuCopies(t *testing.T) {
 	var copied string
 	real := copyText
@@ -50,8 +49,7 @@ func TestSongMenuCopies(t *testing.T) {
 	}
 }
 
-// A right click on a song's row opens its menu, without playing it, and a song
-// with no page at its source offers no link to copy.
+// 右击歌曲行只打开菜单，不播放；音源无歌曲页面时不提供复制链接。
 func TestSongMenuOnRightClick(t *testing.T) {
 	var copied string
 	real := copyText
@@ -89,8 +87,7 @@ func TestSongMenuOnRightClick(t *testing.T) {
 	}
 }
 
-// A song's menu goes to its artist's and album's pages, as far as its source
-// has them.
+// 歌曲菜单按音源提供的信息打开歌手页和专辑页。
 func TestSongMenuGoesToPages(t *testing.T) {
 	a := newTestApp()
 	tr := music.Track{ID: "1", Name: "宝船", Artists: []music.Artist{{ID: "12", Name: "DOUDOU"}}, Album: music.Album{ID: "8", Name: "迷跡波"}, Duration: 200000}
@@ -122,9 +119,7 @@ func TestSongMenuGoesToPages(t *testing.T) {
 	tt.CloseMenu()
 }
 
-// Downloading a song from its menu saves what its source streams where the
-// listener picks, suggesting a name of its credits that can't lead out of the
-// folder: "AC/DC" made a folder of "AC" instead.
+// 下载保存音源音频流，建议文件名不能逃出所选目录；此前 AC/DC 会被当作 AC 文件夹。
 func TestSongMenuDownloads(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("the song"))
@@ -164,10 +159,10 @@ func TestSongMenuDownloads(t *testing.T) {
 	}
 }
 
-// A song that plays elsewhere, in its source's own app, offers no download.
+// 音源不支持音频流时不提供下载。
 func TestSongMenuDownloadsOnlyWhatStreams(t *testing.T) {
 	a := newTestApp()
-	fake(a).info.Playback = music.PlaybackRemote
+	delete(a.libs[0].caps, "stream")
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{song("1", "宝船", "DOUDOU")}}
 	a.route = route{page: pagePlaylist, src: "fake", id: "42"}
 	tt := ui.NewTester(a.view, 1200, 800)
@@ -177,7 +172,7 @@ func TestSongMenuDownloadsOnlyWhatStreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("Download…"); err == nil {
-		t.Error("offered to download a song that plays elsewhere")
+		t.Error("offered to download without stream support")
 	}
 	tt.CloseMenu()
 }

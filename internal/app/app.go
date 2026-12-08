@@ -12,16 +12,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/bilibili"
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/kugou"
 	"github.com/YisuCoder/Lite-Music/internal/local"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
 	"github.com/YisuCoder/Lite-Music/internal/player"
-	"github.com/YisuCoder/Lite-Music/internal/plugin"
 	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
-	"github.com/YisuCoder/Lite-Music/internal/soda"
 )
 
 type pageKind int
@@ -39,81 +36,64 @@ const (
 	pageSavedAlbums
 	pageBrowse
 	pageSection
-	pagePlugins // the plugins others made, of no source
 )
 
+// route 描述当前页面。
 type route struct {
 	page pageKind
-	// src is the ID of the source the page is of. Opened without one, a page
-	// is of the active source's.
+	// src 是页面所属音源 ID；空时使用当前音源。
 	src string
-	// id is the playlist, artist, album, show or browse page shown.
+	// id 是歌单、歌手、专辑、节目或浏览页的 ID。
 	id string
-	// query and kind are what a search page searched for. On a section's page
-	// (pageSection), id is the browse page it's of, "" for Home, and query
-	// which of its sections.
+	// query 和 kind 是搜索条件。分区页（pageSection）的 id 是所属浏览页，
+	// 空表示首页；query 是分区名称。
 	query string
 	kind  music.SearchKind
 }
 
-// app is the state both windows show. Everything in it is read and changed
-// on the main thread: by the views, and by goroutines through post.
+// app 是两个窗口共享的状态，所有字段只在主线程读写；
+// 后台协程通过 post 回到主线程。
 type app struct {
 	win   *mygo.Window
 	notch *notch
-	tray  *mygo.Tray // the icon in the menu bar or notification area, while it shows
+	tray  *mygo.Tray // 关闭窗口后图标仍显示于菜单栏或通知区域
 	art   *artCache
 	pl    *player.Player
 	pal   palette
 
-	// libs are the sources, the built-in one first, and what the app has of
-	// each. The active one's is embedded: a.mine is what the active source
-	// lists, and what comes back from a goroutine goes to the library it asked.
+	// libs 是启用的音源，第一个为内置音源；各音源的状态在其 library 中。
+	// 当前音源的 library 被内嵌，a.mine 即当前音源的内容，
+	// 后台协程的结果回到发起请求的 library。
 	libs []*library
 	*library
-	local   *local.Source // the built-in source, nil in tests that have none
-	plugins []*plugin.Plugin
-	headers *headerPlugins // the plugins on, for the headers of their pictures
-	allLibs []*library     // every plugin, on or off; libs are those on
+	local   *local.Source // 本地音源；测试无本地音源时为 nil
+	allLibs []*library    // 所有内置音源，包括已停用的音源
 
-	wasBehind bool // the window wasn't at the front as last built
+	wasBehind bool // 上次构建时窗口不在前台
 
-	captions  captionState    // the episode playing's captions, and the model they take
-	installer pluginInstaller // installing and updating plugins
-	community communityState  // the plugins others made, for the Plugins page
-	// links are the app's links opened before its window was made, macOS
-	// handing over the one it was started with first.
-	links []string
+	captions captionState // 节目字幕及其模型
 
 	route   route
 	history []route
-	forward []route // the pages gone back from, the last first to go to
+	forward []route // 返回历史，最近访问的在前
 
-	accountOpen bool         // the dropdown of the account row shows
-	signIn      signInDialog // signing in to a source
-	// signInPages are the windows of plugins' sign-in pages showing, by
-	// plugin. Main thread only.
+	accountOpen bool         // 账号行下拉菜单是否展开
+	signIn      signInDialog // 正在登录某个音源
+	// signInPages 按音源记录已打开的登录窗口，仅主线程访问。
 	signInPages map[string]*mygo.Window
-	// signInOver is the window the sign-in dialog is in, for a sign-in page
-	// to open over: the settings window's, if asked there. Set on the main
-	// thread, read on the plugin's.
-	signInOver     *atomic.Pointer[mygo.Window]
-	naming         nameDialog                   // the name of a playlist asked for
-	deleting       deleteDialog                 // whether to delete a playlist, asked
-	toast          string                       // a message to show once
-	dailySpin      spinState                    // the record on the feature card
-	dailyBars      barState                     // the bars on its play button
-	settingText    map[string]*string           // the settings of sources, as being typed
-	settingEdits   map[string]*settingEdit      // pending typed-setting saves, main thread only
-	settingSaves   map[*library]<-chan struct{} // source save order, main thread only
-	settingPending map[string]*settingWrite     // last queued value per source/key
+	// signInOver 是登录框所在窗口，网页登录应在其上方打开；主线程写入，音源线程读取。
+	signInOver *atomic.Pointer[mygo.Window]
+	naming     nameDialog   // 正在询问的歌单名称
+	deleting   deleteDialog // 是否显示删除歌单确认
+	toast      string       // 只显示一次的消息
+	dailySpin  spinState    // 推荐卡片上的唱片
+	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
 	trackList ui.ListState
-	// Where the page and the sidebar are scrolled, kept while Now Playing
-	// covers them, unbuilt.
+	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
 	pageScroll ui.ScrollState
 	navScroll  ui.ScrollState
-	scrolled   route // the page trackList and pageScroll are of
+	scrolled   route // trackList 和 pageScroll 所属页面
 
 	mineCollapsed, savedCollapsed bool
 
@@ -127,68 +107,64 @@ type app struct {
 	globalShortcutError       string   // 全局快捷键录入、保存或注册失败的提示。
 	registeredGlobalShortcuts []string // 已经注册到系统的全局快捷键。
 
-	settingsPage      string // the settings' page that shows
-	settingsQuery     string // what's searched for in the settings
+	settingsPage      string // 当前显示的设置页
+	settingsQuery     string // 设置中的搜索关键词
 	settingsSearchBox ui.Handle
-	settingsUnderTop  bool // the settings' page has scrolled under its top edge
+	settingsUnderTop  bool // 设置页已滚动到顶部边缘下方
 
-	suggestions suggestState // what the search field's query may be after
+	suggestions suggestState // 搜索框查询对应的建议
 
 	nowPlaying  bool
-	npOpen      bool    // Now Playing as it last showed: open or not
-	npT         float32 // how far open Now Playing last showed, 0 to 1
-	npShift     float32 // how far down it last showed, pulled
-	npPull      float32 // how far the pointer has pulled it down
-	npHeld      bool    // whether the pointer presses on it, to pull it
-	npStill     bool    // whether it comes and goes in place, sliding or fading, rather than out of the bar's cover
-	npFrom      ui.Rect // the player bar's cover, which it grows out of
-	npPane      int     // paneLyrics, paneQueue, paneStage, paneComments or paneShow
+	npOpen      bool    // 播放页上次显示的展开状态
+	npT         float32 // 播放页上次显示的展开进度，0 到 1
+	npShift     float32 // 下拉时上次显示的下移距离
+	npPull      float32 // 指针已下拉的距离
+	npHeld      bool    // 指针是否按住播放页以拖动
+	npStill     bool    // 是否原位滑入淡出，而非从播放器封面展开
+	npFrom      ui.Rect // 播放器封面，播放页从此展开
+	npPane      int     // 歌词、队列、舞台、评论或节目简介面板
 	lyricScroll ui.ScrollState
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  string
 	queueList   ui.ListState
-	queueAt     int // the row of the queue pane last scrolled to, -1 while it is hidden
+	queueAt     int // 队列面板上次滚动到的行，隐藏时为 -1
 	comments    commentState
-	tabCount    rollState // the count on the comments' tab, as it rolls
+	tabCount    rollState // 评论标签上的计数及滚动状态
 
-	radioStarting string // the radio asked for its first songs, or ""
-	stationAt     int    // which of a few stations their switch has chosen
+	radioStarting string // 已请求首曲的电台，或空字符串
+	stationAt     int    // 少量电台时切换器所选电台
 
 	volume     float64
-	volumeOpen bool // the volume popover of the player bar shows
+	volumeOpen bool // 播放器音量的弹窗是否展开
 	mutedFrom  float64
 
 	rowBars barState
-	// underTop and underBottom say whether the page has content under its
-	// bars, which show their scroll edges then.
+	// underTop 和 underBottom 表示页面内容是否延伸到上下栏后方，用于显示边缘遮罩。
 	underTop, underBottom bool
 	barScrub              scrubState
 	npScrub               scrubState
-	backdropCache         backdropCache // the backdrop of Now Playing, as last painted
-	npArt                 *artwork      // the cover whose colors Now Playing shows
-	npCoverState          coverState    // the cover of Now Playing, as it is tilted and flicked
-	wallState             wallState     // the wall of the queue's covers, as it is dragged
-	quiet                 quietState    // the quiet parts of the song playing, for its top comments
+	backdropCache         backdropCache // 播放页背景上次绘制的结果
+	npArt                 *artwork      // 播放页当前使用的封面色
+	npCoverState          coverState    // 播放页封面的倾斜和甩动状态
+	wallState             wallState     // 播放页封面墙的拖动状态
+	quiet                 quietState    // 当前歌曲的静默区间，用于热评
 	sig                   playerSig
 	quitting              bool
 
 	settings    settings
 	settingsWin *mygo.Window
-	cacheUsed   int64 // the bytes the song cache takes, -1 until measured
-	updates     bool  // the update plugin is used (useUpdater)
+	cacheUsed   int64 // 歌曲缓存占用字节数，测量前为 -1
 
-	restored     bool   // playback picked up where it was left
-	savedSession string // the session as last kept
-	sessionDue   bool   // a save of the session is due
+	restored     bool   // 已恢复上次播放位置
+	savedSession string // 上次保存的会话
+	sessionDue   bool   // 是否该保存会话
 
-	// postFn, if set, takes what post would run on the main thread, as in
-	// tests, which have no window.
+	// 测试中由 postFn 接收主线程任务，无需真实窗口。
 	postFn func(func())
 }
 
-// post runs fn on the main thread and redraws both windows. Without a
-// window, as in tests, it drops fn.
+// post 在主线程执行 fn 并重绘两个窗口；测试中没有窗口时直接丢弃。
 func (a *app) post(fn func()) {
 	if a.postFn != nil {
 		a.postFn(fn)
@@ -215,7 +191,7 @@ func (a *app) redraw() {
 	}
 }
 
-// shotHook, when set, drives the app to check its design.
+// shotHook 驱动应用生成设计检查截图。
 var shotHook func(a *app)
 
 func (a *app) showMain() {
@@ -225,12 +201,11 @@ func (a *app) showMain() {
 		}
 		a.win.Show()
 		a.win.Focus()
-		// From the menu bar alone the app may be inactive.
+		// 仅菜单栏模式下应用可能未激活。
 		mygo.App.Focus()
 	}
 }
 
-// userDataDir is where the app keeps what's the listener's.
 func userDataDir(sub string) string {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
@@ -239,10 +214,9 @@ func userDataDir(sub string) string {
 	return filepath.Join(dir, sub)
 }
 
-// makeSources makes the built-in source and those of the plugins dropped in,
-// none of them started yet, and makes active the one last used, if it's there.
+// makeSources 创建四个内置音源，并激活上次使用的音源。
 func (a *app) makeSources() {
-	// 内置音源也能用应用内的独立网页登录，和插件看到的是同一条通道。
+	// 内置音源使用应用内的独立网页登录。
 	music.SetSignInPage(a.showSourceSignInPage)
 	a.local = local.New(userDataDir("local"))
 	builtIn := newLibrary(a.local)
@@ -251,20 +225,6 @@ func (a *app) makeSources() {
 		newLibrary(netease.New(userDataDir("netease"))),
 		newLibrary(qqmusic.New(userDataDir("qqmusic"))),
 		newLibrary(kugou.New(userDataDir("kugou"))),
-		newLibrary(bilibili.New(userDataDir("bilibili"))),
-		newLibrary(soda.New(userDataDir("soda"))),
-	}
-	plugin.SetOpenURL(mygo.Shell.OpenExternal)
-	plugin.SetAppVersion(mygo.App.Version())
-	plugin.SetWebSignIn(a.webSignIn)
-	a.plugins = plugin.Discover(pluginsDir(), userDataDir("plugin-data"))
-	a.headers = &headerPlugins{}
-	music.ImageHeaders = a.headers.image
-	for _, p := range a.plugins {
-		lib := newLibrary(p)
-		if !slices.ContainsFunc(a.allLibs, func(l *library) bool { return l.id == lib.id }) {
-			a.allLibs = append(a.allLibs, lib)
-		}
 	}
 	a.enabledChanged()
 	a.library = a.libs[0]
@@ -277,57 +237,42 @@ func (a *app) makeSources() {
 	})
 }
 
-// enabledChanged lists the plugins that are on. There's always one: with all of
-// them off in the settings, as by hand, it's the built-in one.
+// enabledChanged 更新启用列表，全部关闭时保留本地音源。
 func (a *app) enabledChanged() {
 	a.libs = nil
 	for _, lib := range a.allLibs {
-		if !slices.Contains(a.settings.DisabledPlugins, lib.id) {
+		if !slices.Contains(a.settings.DisabledSources, lib.id) {
 			a.libs = append(a.libs, lib)
 		}
 	}
 	if len(a.libs) == 0 && len(a.allLibs) > 0 {
 		a.libs = a.allLibs[:1]
 	}
-	if a.headers != nil {
-		var on []*plugin.Plugin
-		for _, lib := range a.libs {
-			if p := pluginOf(lib); p != nil {
-				on = append(on, p)
-			}
-		}
-		a.headers.set(on)
-	}
 }
 
-// setPluginEnabled turns a plugin on or off. Off, it stops, its pages go, and if
-// it's the one showing, the first one on takes over; its songs still queued say
-// they're gone. The last one on can't go.
-func (a *app) setPluginEnabled(lib *library, on bool) {
-	disabled := slices.DeleteFunc(slices.Clone(a.settings.DisabledPlugins), func(id string) bool { return id == lib.id })
+// 停用音源时关闭资源并移除页面；当前音源停用后切到首个启用项，队列中的歌曲标记为不可用。最后一个音源不能停用。
+func (a *app) setSourceEnabled(lib *library, on bool) {
+	disabled := slices.DeleteFunc(slices.Clone(a.settings.DisabledSources), func(id string) bool { return id == lib.id })
 	if !on {
 		if len(a.libs) == 1 && a.libs[0] == lib {
 			return
 		}
 		disabled = append(disabled, lib.id)
 	}
-	a.settings.DisabledPlugins = disabled
+	a.settings.DisabledSources = disabled
 	a.enabledChanged()
 	if !on {
 		if a.library == lib {
 			a.leaveSource()
 		}
-		if closer, ok := lib.src.(interface{ Close() }); ok {
+		if closer, ok := lib.src.(interface{ Close() error }); ok {
 			go closer.Close()
 		}
 	}
 	a.changed()
 }
 
-// pluginsDir is where plugins are dropped in.
-func pluginsDir() string { return userDataDir("plugins") }
-
-// sourceByID finds the source a track says it's of, for the player.
+// sourceByID 按歌曲所属音源查找播放器需要的音源。
 func (a *app) sourceByID(id string) music.Source {
 	if lib := a.libOf(id); lib != nil {
 		return lib.src
@@ -335,40 +280,27 @@ func (a *app) sourceByID(id string) music.Source {
 	return nil
 }
 
-// closeSources 取消内置音源的登录等待，并结束插件运行时。
+// closeSources 取消未完成的登录并关闭所有内置音源。
 func (a *app) closeSources() {
 	for _, lib := range a.allLibs {
-		if closer, ok := lib.src.(interface{ Close() }); ok && pluginOf(lib) == nil {
+		if closer, ok := lib.src.(interface{ Close() error }); ok {
 			closer.Close()
 		}
 	}
-	// 包括已发现但因 ID 冲突而未接入的插件。
-	for _, p := range a.plugins {
-		p.Close()
-	}
 }
 
-// isBuiltInSource 保留内置音源的 ID，插件安装和更新不能替换它们。
-func isBuiltInSource(id string) bool {
-	return slices.Contains([]string{local.ID, netease.ID, qqmusic.ID, kugou.ID, bilibili.ID, soda.ID}, id)
-}
-
-// Run runs the app until it quits.
 func Run() error {
-	// Opening the app again shows the running one's window: Linux and
-	// Windows would start another, with a second tray icon. Asked before
-	// anything else, so the second one touches no data on its way out.
+	// 先检查单实例，再访问数据；Linux 和 Windows 重复启动时唤起已有窗口，避免出现第二个托盘图标。
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
 	a := &app{
-		signInOver:  new(atomic.Pointer[mygo.Window]),
-		settingText: map[string]*string{},
-		lyricAt:     -1,
-		queueAt:     -1,
-		cacheUsed:   -1,
+		signInOver: new(atomic.Pointer[mygo.Window]),
+		lyricAt:    -1,
+		queueAt:    -1,
+		cacheUsed:  -1,
 	}
-	// Lite 尚无自己的更新源，避免启用上游应用的自动更新。
+	// 尚未配置自动更新源。
 	mygo.App.WhenReady(func() {
 		registerFonts()
 		a.settings = loadSettings()
@@ -376,14 +308,12 @@ func Run() error {
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
 		a.npPane = a.lyricsPaneChosen()
 		if a.settings.PlayerStyle != "" {
-			go retroBitmaps() // rendered before Now Playing first shows them
+			go retroBitmaps() // 首次显示播放页前已渲染
 		}
 		a.makeSources()
-		// Before the window: on Windows it lays out its content as it is
-		// made, and the view asks the player what plays.
+		// 先创建播放器再建窗口；Windows 创建窗口时就布局，视图会查询播放状态。
 		a.art = newArtCache(a.post)
 		a.pl = player.New(a.post)
-		a.pl.Quiet = func(fn func()) { mygo.RunOnMain(fn) }
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed
 		a.pl.Quality = func() string { return a.settings.Quality }
@@ -403,10 +333,9 @@ func Run() error {
 			MinHeight:     580,
 			StateKey:      "main",
 			TitleBarStyle: mygo.TitleBarHidden,
-			// As tall as the edge over a page (Linux, Windows).
+			// 与页面边缘遮罩等高（Linux、Windows）。
 			TitleBarHeight: buttonsHeight,
-			// Inset from the corner, within the sidebar, as macOS 26's
-			// apps with a sidebar place them.
+			// 参照 macOS 26 侧栏应用，将按钮放在侧栏内并与角落留距。
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
 			Vibrancy:             mygo.VibrancySidebar,
 			BackgroundColor:      "light-dark(#ffffff, #141416)",
@@ -418,33 +347,23 @@ func Run() error {
 			a.globalShortcutError = msg
 		}
 		a.boot()
-		// The notch player is macOS's, over its menu bar: elsewhere it would
-		// hang at the top of the screen as a black box.
+		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。
 		if runtime.GOOS == "darwin" {
 			a.notch = newNotch(a)
 		}
-		// From the menu bar alone, the Dock icon shows while the window
-		// does.
+		// 仅菜单栏模式下，窗口显示时才显示 Dock 图标。
 		a.syncDock()
 		a.win.OnShow(a.syncDock)
 		a.win.OnHide(a.syncDock)
-		// Hidden, it draws nothing for a while: what the heap took for
-		// the pages it showed goes back to the system, which Go would
-		// keep for minutes.
+		// 隐藏一段时间后归还页面堆内存，否则 Go 可能保留数分钟。
 		a.win.OnHide(func() { go debug.FreeOSMemory() })
-		// Shown or switched to a while after, it shows what's new.
+		// 窗口显示或重新激活且缓存过期时刷新内容。
 		a.win.OnFocus(a.freshenHome)
 		a.applyTray()
-		for _, link := range a.links {
-			a.openLink(link)
-		}
-		a.links = nil
 		if shotHook != nil {
 			shotHook(a)
 		}
-		// Closing the window hides it: music plays on, and the Dock icon
-		// or the tray's brings it back. A Linux desktop without a tray
-		// has neither, so there closing it quits.
+		// 关闭窗口后继续播放，可从 Dock 或托盘恢复；Linux 无托盘时直接退出。
 		a.win.OnClose(func(e *mygo.CloseEvent) {
 			if a.quitting {
 				return
@@ -463,8 +382,7 @@ func Run() error {
 		a.settings.save()
 		a.saveSession()
 	})
-	// Windows leaves an icon in the notification area after its app until
-	// the pointer passes over it.
+	// Windows 退出后托盘图标可能残留，直到指针经过；主动移除。
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.stopGlobalShortcuts()
 		if a.tray != nil {
@@ -475,19 +393,5 @@ func Run() error {
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnActivate(func(bool) { a.showMain() })
 	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
-	// The installed app's scheme is registered as it's installed; the
-	// development app, which isn't, registers its own every time it starts.
-	if mygo.IsDev() {
-		if err := mygo.App.RegisterURLScheme(linkScheme); err != nil {
-			log.Printf("registering %s links: %v", linkScheme, err)
-		}
-	}
-	mygo.App.OnOpenURL(func(link string) {
-		if a.win == nil {
-			a.links = append(a.links, link)
-			return
-		}
-		a.openLink(link)
-	})
 	return mygo.App.Run()
 }

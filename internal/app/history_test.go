@@ -8,7 +8,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// The side buttons of a mouse go back and forward between pages.
+// 鼠标侧键在历史页面间前进和返回。
 func TestBackAndForward(t *testing.T) {
 	a := newTestApp()
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{{ID: "1", Name: "一张相片"}}}
@@ -30,7 +30,7 @@ func TestBackAndForward(t *testing.T) {
 		t.Fatalf("forward went to %+v", a.route)
 	}
 
-	// Back closes Now Playing before it leaves the page under it.
+	// 返回操作先关闭正在播放页，再离开底层页面。
 	a.pl.Cue([]music.Track{{ID: "1", Name: "一张相片"}})
 	a.nowPlaying = true
 	tt.Frame()
@@ -40,7 +40,7 @@ func TestBackAndForward(t *testing.T) {
 		t.Fatalf("back with Now Playing open: open %v, page %+v", a.nowPlaying, a.route)
 	}
 
-	// A new page leaves nothing to go forward to.
+	// 打开新页面后清空前进历史。
 	tt.Key(0, ui.KeyBack)
 	tt.Frame()
 	home := route{page: pageHome, src: "fake"}

@@ -12,8 +12,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// The drift eases in as the music plays and glides to a stop as it
-// pauses; the bass swells and settles.
+// 播放时背景漂移渐入，暂停时缓慢停止，低音强度随之起伏。
 func TestBackdropDrifts(t *testing.T) {
 	var bd backdropCache
 	now := time.Unix(0, 0)
@@ -50,8 +49,7 @@ func TestBackdropDrifts(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the fog of a few covers' colors as it drifts,
-// and on a beat, one row a color.
+// 设置 MM_FRAMES 后，按封面颜色逐行保存背景漂移和节拍效果。
 func TestBackdropDriftFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {

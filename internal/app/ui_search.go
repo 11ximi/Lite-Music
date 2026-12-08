@@ -9,8 +9,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// searchKinds are the kinds of search, as their tabs show them, and what the
-// source has to have for the kind's results to go anywhere.
+// searchKinds 定义搜索标签及结果页面所需的音源能力。
 var searchKinds = []struct {
 	kind  music.SearchKind
 	label string
@@ -23,13 +22,13 @@ var searchKinds = []struct {
 	{music.SearchShows, N("Podcasts"), "show"},
 }
 
-// searchData is what a search found, as far as its pages have loaded.
+// searchData 保存已加载的分页搜索结果。
 type searchData struct {
 	res  music.SearchResult
 	page paged
 }
 
-// search searches for q, of the kind last searched for.
+// search 沿用上次搜索类型。
 func (a *app) search(q string) {
 	q = strings.TrimSpace(q)
 	if q == "" {
@@ -42,8 +41,7 @@ func (a *app) search(q string) {
 	a.searchFor(route{page: pageSearch, src: a.id, query: q, kind: kind})
 }
 
-// searchFor opens the page of a search, remembering its query. Searched
-// for again, it loads anew.
+// searchFor 打开搜索页并记录关键词，重复搜索时重新加载。
 func (a *app) searchFor(r route) {
 	a.rememberSearch(r.query)
 	a.dismissSuggestions()
@@ -55,7 +53,7 @@ func (a *app) searchFor(r route) {
 	a.open(r)
 }
 
-// loadSearch loads the first page of a search, unless it has, or again.
+// loadSearch 按需或强制加载首页结果。
 func (a *app) loadSearch(r route, again bool) {
 	lib := a.libOf(r.src)
 	if lib == nil || lib.searches[r] != nil && !again {
@@ -66,8 +64,7 @@ func (a *app) loadSearch(r route, again bool) {
 	a.moreResults(lib, r, d)
 }
 
-// moreResults loads the next page of a search. A search done again has
-// new data, so the last one's pages land where nothing shows them.
+// moreResults 续载当前结果；重新搜索使用新数据对象，旧分页结果不会覆盖。
 func (a *app) moreResults(lib *library, r route, d *searchData) {
 	if d.page.loading {
 		return
@@ -87,16 +84,15 @@ func (a *app) moreResults(lib *library, r route, d *searchData) {
 			d.res.Artists = append(d.res.Artists, res.Artists...)
 			d.res.Playlists = append(d.res.Playlists, res.Playlists...)
 			d.res.Shows = append(d.res.Shows, res.Shows...)
-			// A server can claim more while sending none.
+			// 服务端可能声称还有更多，却返回空页。
 			d.page.loaded, d.page.more = true, res.More && res.Len() > 0
 		})
 	}()
 }
 
-// searchHistoryLimit is how many searches the history keeps.
 const searchHistoryLimit = 20
 
-// rememberSearch puts q first in the history of searches, once.
+// rememberSearch 去重后将关键词放到历史首位。
 func (a *app) rememberSearch(q string) {
 	history := []string{q}
 	for _, s := range a.settings.SearchHistory {
@@ -172,8 +168,7 @@ func (a *app) searchEmpty(c *ui.Context, d *searchData) {
 	}
 }
 
-// searchHeader is what was searched for, and the tabs of what it may look for
-// instead, as far as the source has their pages.
+// searchHeader 按音源能力提供可切换的搜索类型。
 func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	r := a.route
 	sub := T("Search")
@@ -204,7 +199,7 @@ func (a *app) searchHeader(c *ui.Context, d *searchData) {
 	})
 }
 
-// artistCard is an artist's round photo over their name, opening their page.
+// artistCard 点击圆形歌手照片后打开歌手页。
 func (a *app) artistCard(c *ui.Context, ar *music.Artist) {
 	p := a.pal
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(ar.Name)

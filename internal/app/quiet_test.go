@@ -10,8 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// quietApp is Now Playing a song sung from 20 s to 30 s, quiet before and
-// after, with two top comments.
+// quietApp 创建仅 20 至 30 秒有演唱、含两条热评的歌曲播放页。
 func quietApp(pos time.Duration) (*app, music.Track, []lyrics.Line) {
 	a := newTestApp()
 	a.settings.HotComments = true
@@ -31,13 +30,11 @@ func quietApp(pos time.Duration) (*app, music.Track, []lyrics.Line) {
 	return a, tr, lines
 }
 
-// A top comment shows through the quiet parts of a song, a few one after
-// another in a long one, and none turned off or with none to show.
+// 间奏显示热评，长间奏轮播多条，关闭功能或无热评时不显示。
 func TestQuietComment(t *testing.T) {
 	a, tr, lines := quietApp(0)
 	s := time.Second
-	// The intro, 1.2 s in to 1 s before the singing, shows two comments
-	// for 8.9 s each; the outro, three for 9.27 s, going on from them.
+	// 前奏从 1.2 秒到演唱前一秒，依次显示两条各 8.9 秒；尾奏接着显示三条各 9.27 秒。
 	for _, c := range []struct {
 		pos  time.Duration
 		want string
@@ -60,21 +57,18 @@ func TestQuietComment(t *testing.T) {
 			t.Errorf("at %v: comment %q, next in %v; want %q, %v", c.pos, id, next, c.want, c.next)
 		}
 	}
-	// Turned off, nothing shows.
 	a.settings.HotComments = false
 	if cm, _ := a.quietComment(&tr, lines, true, 5*s); cm != nil {
 		t.Errorf("showed %q turned off", cm.Text)
 	}
 	a.settings.HotComments = true
-	// No top comments, nothing shows.
 	a.comments.list = nil
 	if cm, _ := a.quietComment(&tr, lines, true, 5*s); cm != nil {
 		t.Errorf("showed %q without top comments", cm.Text)
 	}
 }
 
-// In the quiet, the lyrics pane and the stage show the top comment, which
-// opens the comments.
+// 间奏时歌词页和舞台显示热评，点击可打开评论。
 func TestQuietCard(t *testing.T) {
 	for _, pane := range []int{paneLyrics, paneStage} {
 		a, _, _ := quietApp(5 * time.Second)

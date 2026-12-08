@@ -2,7 +2,6 @@ package app
 
 import (
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -11,12 +10,11 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// commentState is the comments of the song or episode Now Playing shows,
-// loaded a page at a time as they scroll, for a source that has them.
+// commentState 保存当前歌曲或节目的分页评论。
 type commentState struct {
-	track   string // whose comments they are: its source and ID
+	track   string // 评论所属音源和 ID
 	lib     *library
-	id      string // its ID
+	id      string // 曲目 ID
 	list    []music.Comment
 	total   int
 	more    bool
@@ -24,13 +22,9 @@ type commentState struct {
 	loading bool
 	err     string
 	scroll  ui.ScrollState
-	draft   string // what the listener is writing
-	posting bool
 }
 
-// commentsFor makes the comments those of tr, loading their first page
-// once it changed: Now Playing does it as it shows, for the count on the
-// pane's tab.
+// commentsFor 在曲目变化后加载首批评论，播放页显示时调用以获取标签计数。
 func (a *app) commentsFor(tr *music.Track) *commentState {
 	cs := &a.comments
 	if key := tr.Source + "\x00" + tr.ID; cs.track != key {
@@ -42,7 +36,6 @@ func (a *app) commentsFor(tr *music.Track) *commentState {
 	return cs
 }
 
-// loadComments loads the next page of comments.
 func (a *app) loadComments() {
 	cs := &a.comments
 	if cs.loading || cs.lib == nil {
@@ -62,7 +55,7 @@ func (a *app) loadComments() {
 				return
 			}
 			cs.loaded = true
-			// New comments shift the pages: those already shown come again.
+			// 新评论会使分页偏移，过滤已显示过的条目。
 			seen := make(map[string]bool, len(cs.list))
 			for _, cm := range cs.list {
 				seen[cm.ID] = true
@@ -80,7 +73,7 @@ func (a *app) loadComments() {
 	}()
 }
 
-// topComments are the comments most liked, for the quiet parts of a song.
+// topComments 为歌曲间奏提供热评。
 func (cs *commentState) topComments() []*music.Comment {
 	var top []*music.Comment
 	for i := range cs.list {
@@ -92,8 +85,7 @@ func (cs *commentState) topComments() []*music.Comment {
 	return top[:min(len(top), 10)]
 }
 
-// commentCount is the count the comments' tab shows: the last song's
-// while the next one's loads, so that it rolls from one to the other.
+// commentCount 在新歌加载期间保留旧计数，使数字能连续滚动过渡。
 func (a *app) commentCount() int {
 	switch cs := &a.comments; {
 	case cs.loaded:
@@ -104,19 +96,17 @@ func (a *app) commentCount() int {
 	return a.tabCount.n
 }
 
-// rollState is a count as it rolls from one value to another.
+// rollState 保存数字滚动前后的值。
 type rollState struct {
 	n    int
-	up   bool       // whether it went up, last it changed
-	exit *ui.Motion // where the characters shown go as it changes
+	up   bool       // 上次变化时是否增大
+	exit *ui.Motion // 变化时显示字符的退出方向
 }
 
-// rollLine is how far a character rolls, about a line of the tab's text.
+// rollLine 是单字符滚动距离，约等于标签行高。
 const rollLine = 16
 
-// rollCount shows n as text, each character in a slot of its own, as
-// the wheels of a counter: one that changes rolls out as the next rolls
-// in, upward as n grows and downward as it shrinks, the others staying.
+// rollCount 按位滚动变化的数字，增大向上、减小向下，未变化的位保持不动。
 func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 	if n != st.n {
 		st.up = n > st.n
@@ -125,8 +115,7 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 			dir = -1
 		}
 		if st.exit != nil {
-			// The characters shown leave from this frame on, which first
-			// knows the way.
+			// 本帧首次确定方向，从当前显示字符开始退出。
 			st.exit.Y = -dir * rollLine
 		}
 		st.n, st.exit = n, &ui.Motion{}
@@ -136,11 +125,10 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 		dir = -1
 	}
 	chars := []rune(text)
-	// Clipped to its line, a character leaves out of sight.
+	// 按行裁剪，使滚出的字符不可见。
 	ui.Row(c).ClipY().Children(func() {
 		for i, ch := range chars {
-			// Slots go by their place from the right, as the wheels of a
-			// counter do: the units are always the last.
+			// 按从右向左的位置标识字符槽，保持个位始终在末尾。
 			k := len(chars) - 1 - i
 			roll := ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.15}, Delay: time.Duration(k) * 30 * time.Millisecond}
 			slot := ui.Box(c.Key(k)).Transition(ui.ElementTransition{
@@ -156,16 +144,12 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 	})
 }
 
-// count formats a count shortly, as people read it in the listener's language.
+// count 按当前语言缩写计数。
 func count(n int) string { return i18n.Count(n) }
 
-// commentsPane lists the comments of tr, which load on as they scroll into
-// view, under a place to write one, if the source takes them.
+// commentsPane 滚动加载评论，音源支持时提供输入框。
 func (a *app) commentsPane(c *ui.Context, tr *music.Track) {
 	cs := a.commentsFor(tr)
-	if cs.lib.can("postComment") {
-		a.commentBox(c, cs)
-	}
 	if len(cs.list) == 0 {
 		if cs.loading || !cs.loaded && cs.err == "" {
 			ui.Column(c).Grow(1).Padding(4, 8, 0, 0).Gap(2).Children(func() {
@@ -218,61 +202,12 @@ func (a *app) commentsPane(c *ui.Context, tr *music.Track) {
 			end = ui.Box(c.Key("end")).Height(0).Bounds()
 		})
 	})
-	// The next page, once the foot is within a screen of coming into view.
+	// 列表底部距视口一屏以内时预载下一页。
 	if box := scroll.Bounds(); cs.more && !cs.loading && cs.err == "" && end.W > 0 && end.Y < box.Y+box.H*2 {
 		a.loadComments()
 	}
 }
 
-// commentBox is where the listener writes a comment.
-func (a *app) commentBox(c *ui.Context, cs *commentState) {
-	ui.Row(c.Key("comment-box")).Gap(8).AlignItems(ui.Center).Margin(0, 8, 8, 0).Children(func() {
-		in := ui.TextInput(c.Key("draft"), &cs.draft).Placeholder(T("Write a comment…")).Label(T("Write a comment…")).FontSize(13.5).Grow(1).Shrink(1).MinWidth(0)
-		send := pillButton(c.Key("send"), nil, T("Post"), white.Alpha(0.14), white)
-		if strings.TrimSpace(cs.draft) == "" || cs.posting {
-			send.Disabled(true).Opacity(0.5)
-		}
-		if send.Clicked() || in.Submitted() {
-			a.postComment(cs)
-		}
-	})
-}
-
-// postComment posts what the listener wrote, showing it first of the comments
-// once the source took it.
-func (a *app) postComment(cs *commentState) {
-	text := strings.TrimSpace(cs.draft)
-	lib, track, id := cs.lib, cs.track, cs.id
-	if text == "" || cs.posting || lib == nil {
-		return
-	}
-	if lib.signedOut() {
-		a.promptSignIn(lib)
-		return
-	}
-	cs.posting = true
-	go func() {
-		cm, err := lib.src.PostComment(id, text)
-		a.post(func() {
-			if cs.track != track {
-				return
-			}
-			cs.posting = false
-			if err != nil {
-				a.actionFailed(lib, err, T("Couldn't post your comment. Try again later."))
-				return
-			}
-			cs.draft = ""
-			if cm != nil {
-				cs.list = append([]music.Comment{*cm}, cs.list...)
-				cs.total++
-			}
-		})
-	}()
-}
-
-// commentRow is a comment: who wrote it, what, when, and how many liked it,
-// with a thumb to like it too.
 func (a *app) commentRow(c *ui.Context, cm *music.Comment, now time.Time) {
 	ui.Row(c).Padding(12).Gap(12).Radius(12).AlignItems(ui.Start).Children(func() {
 		a.avatar(c, cm.AvatarURL, 34, white.Alpha(0.1))
@@ -290,8 +225,7 @@ func (a *app) commentRow(c *ui.Context, cm *music.Comment, now time.Time) {
 	})
 }
 
-// commentLike is a comment's thumb, with how many liked it, which likes it
-// or unlikes it, if the source lets it: in red once liked.
+// commentLike 按音源能力显示点赞按钮与计数，已点赞显示红色。
 func (a *app) commentLike(c *ui.Context, cm *music.Comment) {
 	can := a.comments.lib.can("likeComment")
 	if !can && cm.Likes == 0 {
@@ -321,9 +255,7 @@ func (a *app) commentLike(c *ui.Context, cm *music.Comment) {
 	}
 }
 
-// toggleCommentLike likes a comment, or unlikes it, at once in the app and
-// then with the source, which may refuse: it goes back then. Signed out, it
-// asks the listener to sign in.
+// toggleCommentLike 立即切换点赞和计数，失败回滚，未登录则提示登录。
 func (a *app) toggleCommentLike(id string) {
 	cs := &a.comments
 	lib := cs.lib
@@ -347,7 +279,7 @@ func (a *app) toggleCommentLike(id string) {
 	}()
 }
 
-// find returns the comment id, or nil.
+// find 按评论 ID 查找，找不到返回 nil。
 func (cs *commentState) find(id string) *music.Comment {
 	for i := range cs.list {
 		if cs.list[i].ID == id {
@@ -357,8 +289,7 @@ func (cs *commentState) find(id string) *music.Comment {
 	return nil
 }
 
-// setLiked marks the comment id liked, or not, counting the listener in or
-// out.
+// setLiked 同步点赞状态与计数。
 func (cs *commentState) setLiked(id string, like bool) {
 	if cm := cs.find(id); cm != nil && cm.Liked != like {
 		cm.Liked = like

@@ -7,8 +7,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 )
 
-// Durations read as minutes and seconds, and counts shortly, as people read
-// them in the listener's language.
+// 时长按分秒显示，计数按用户语言使用简写。
 func TestClockAndCount(t *testing.T) {
 	defer i18n.SetLanguage(i18n.English)
 	if s := clock(185 * time.Second); s != "3:05" {

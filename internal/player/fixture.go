@@ -9,10 +9,10 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// These set a player up as it would be after loading, without loading
-// anything, for the tests of the views that show it.
+// 以下方法跳过实际加载，直接把播放器设为加载完成后的状态。
+// 它们保持导出，因为 app 包的测试会跨包调用。
 
-// Cue makes tracks the queue, in order, with the first current.
+// Cue 把 tracks 按顺序设为队列，并让第一首成为当前曲目。
 func (p *Player) Cue(tracks []music.Track) {
 	p.queue = tracks
 	p.order = make([]int, len(tracks))
@@ -23,23 +23,22 @@ func (p *Player) Cue(tracks []music.Track) {
 	p.track = &p.queue[0]
 }
 
-// SetLyrics gives the current track lines, as loaded.
+// SetLyrics 把歌词设为当前曲目的歌词，并标记为已加载。
 func (p *Player) SetLyrics(lines []lyrics.Line) {
 	p.lyrics, p.lyricsLoaded = lines, true
 }
 
-// Hold makes the player play at pos with nothing to play: its position
-// stays there.
+// Hold 让播放器处于 pos 位置的“播放中”状态，但没有实际音频：位置保持不变。
 func (p *Player) Hold(pos time.Duration) {
 	p.pending = pos
 	p.playing = true
 }
 
-// Attach makes out the current track's audio, playing.
+// Attach 把 out 设为当前曲目的音频并标记为播放中。
 func (p *Player) Attach(out *audio.Player) {
 	p.out = out
 	p.playing = true
 }
 
-// SetStream makes st what the current track streams.
+// SetStream 把 st 设为当前曲目的流信息。
 func (p *Player) SetStream(st *music.Stream) { p.info = st }

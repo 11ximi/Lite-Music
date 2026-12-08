@@ -10,7 +10,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// skeletonScenes are the views that load, as they show while they do.
+// skeletonScenes 提供各页面的加载骨架。
 var skeletonScenes = []struct {
 	name string
 	set  func(a *app)
@@ -48,8 +48,7 @@ func skeletonApp(set func(a *app)) *app {
 	return a
 }
 
-// With MM_FRAMES set, saves each skeleton in the light and the dark, the
-// shimmer partway across.
+// 设置 MM_FRAMES 后，保存明暗主题下微光经过中途的骨架屏。
 func TestSkeletonFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {

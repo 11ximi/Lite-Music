@@ -15,7 +15,7 @@ import (
 
 const pagePad = 40
 
-// columns returns how many cards of at least min DIPs fit across the page.
+// columns 计算页面可容纳的最少 min 逻辑像素宽卡片列数。
 func (a *app) columns(c *ui.Context, min float32) int {
 	w, _ := c.Size()
 	inner := w - sidebarWidth - 2*pagePad
@@ -35,8 +35,6 @@ func (a *app) section(c *ui.Context, title string) ui.Element {
 	return ui.Text(c, title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Margin(34, 0, 14, 0)
 }
 
-// homeHello is the heading of Home: a greeting, to whoever is signed in, and
-// the day.
 func (a *app) homeHello(c *ui.Context, now time.Time) {
 	hello := greeting(now)
 	if a.account != nil && a.account.Name != "" {
@@ -45,8 +43,7 @@ func (a *app) homeHello(c *ui.Context, now time.Time) {
 	a.heading(c, hello, i18n.Today(now))
 }
 
-// homePage is what the source makes up itself, if it does; else what it played
-// lately and its playlists; else, with nothing yet, a way to get started.
+// homePage 优先显示自定义首页，否则显示最近播放和歌单，无内容则引导开始使用。
 func (a *app) homePage(c *ui.Context) {
 	now := c.Now()
 	lib := a.library
@@ -55,8 +52,7 @@ func (a *app) homePage(c *ui.Context) {
 		return
 	}
 	loading := lib.homeLoading || !lib.started || lib.accountUnknown()
-	// A source that makes up its own Home shows none of this one until it said
-	// it has none: its playlists, loaded first, would show here, then make way.
+	// 等待自定义首页确认无内容后才回退，避免先显示歌单再被替换。
 	nothing := len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0 || lib.can("home") && loading
 	if nothing && !loading {
 		if lib.homeErr != "" {
@@ -96,8 +92,7 @@ func (a *app) homePage(c *ui.Context) {
 	})
 }
 
-// pickFolders asks the listener for folders with a native dialog, on a
-// goroutine, for it blocks; tests replace it.
+// pickFolders 在协程中打开阻塞的原生文件夹对话框，测试可替换。
 var pickFolders = func(a *app, got func([]string)) {
 	go func() {
 		paths, err := mygoOpenFolders(a)
@@ -107,7 +102,7 @@ var pickFolders = func(a *app, got func([]string)) {
 	}()
 }
 
-// addMusicFolder asks for folders of music and starts looking through them.
+// addMusicFolder 选择音乐文件夹并开始扫描。
 func (a *app) addMusicFolder() {
 	pickFolders(a, func(paths []string) {
 		if a.local != nil {
@@ -116,7 +111,6 @@ func (a *app) addMusicFolder() {
 	})
 }
 
-// emptyHome invites the listener to do what gets the source going.
 func (a *app) emptyHome(c *ui.Context) {
 	p := a.pal
 	lib := a.library
@@ -157,8 +151,7 @@ func (a *app) emptyHome(c *ui.Context) {
 	})
 }
 
-// playlistCard is a square cover with the playlist's name below: it lifts
-// under the pointer, where a play button shows on it.
+// playlistCard 悬停时抬升封面并显示播放按钮。
 func (a *app) playlistCard(c *ui.Context, pl *music.Playlist) {
 	lib := a.library
 	id := pl.ID
@@ -167,9 +160,7 @@ func (a *app) playlistCard(c *ui.Context, pl *music.Playlist) {
 	}
 }
 
-// playlistLine is what a playlist's card says under its name: how many songs
-// it has and who made it, as strangers' playlists are told apart by their
-// makers.
+// playlistLine 显示歌曲数和创建者，便于区分他人歌单。
 func playlistLine(pl *music.Playlist) string {
 	var meta []string
 	if pl.TrackCount > 0 {
@@ -181,19 +172,15 @@ func playlistLine(pl *music.Playlist) string {
 	return strings.Join(meta, " · ")
 }
 
-// coverCard is a playlist's card, or a show's or a station's: its cover over
-// its name and a line under that. The button on the cover, if there's something
-// for it to call, calls play; it reports whether the rest was clicked.
+// coverCard 显示封面、标题和副标题，封面按钮单独触发播放，返回其余区域是否被点击。
 func (a *app) coverCard(c *ui.Context, name, cover, sub string, play func()) bool {
 	return a.coverCardWith(c, name, cover, iconNote, sub, play)
 }
 
-// coverCardWith is a card that shows icon if there's no cover to show, as a
-// source needn't have one.
+// coverCardWith 在音源未提供封面时显示指定图标。
 func (a *app) coverCardWith(c *ui.Context, name, cover string, icon *ui.SVG, sub string, play func()) bool {
 	p := a.pal
-	// From the top: a grid stretches the cards of a row as tall as the
-	// tallest, whose name or line under it takes two lines.
+	// 同一行卡片会拉伸到最高内容的高度，内容需顶对齐。
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).Justify(ui.Start).FocusRing(false).Label(name)
 	hovered := card.Hovered()
 	card.Children(func() {
@@ -225,9 +212,7 @@ func (a *app) coverCardWith(c *ui.Context, name, cover string, icon *ui.SVG, sub
 	return card.Clicked()
 }
 
-// coverFill fills its parent with a cover, its corners rounded by radius.
-// The cover rounds itself rather than its parent clipping it: a clip moved
-// by a transform, as a card lifting under the pointer, is drawn on the CPU.
+// coverFill 让图片自行处理圆角；父级裁剪随悬停变换移动时会触发 CPU 绘制。
 func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
 	bmp := bitmap(a.art.get(sized(url, px), false))
 	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Radius(radius)
@@ -238,8 +223,7 @@ func (a *app) coverFill(c *ui.Context, url string, px int, radius float32) {
 	box.Children(func() { artImage(c, bmp, radius, in) })
 }
 
-// coverPlayButton plays a playlist or a show from its card, without
-// opening it.
+// coverPlayButton 从卡片播放歌单或节目，不打开详情页。
 func (a *app) coverPlayButton(c *ui.Context, shown bool, play func()) {
 	b := ui.ButtonBase(c.Key("play")).Absolute().Bottom(10).Right(10).Size(38, 38).Radius(999).Center().
 		Background(a.pal.accent).TextColor(ui.RGB(255, 255, 255)).Label(T("Play")).FocusRing(false).
@@ -293,15 +277,6 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist) {
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
 				a.playButtons(c, pl.Tracks)
-				if a.savable(pl) {
-					icon, label := iconPlus, TC("Save", "library")
-					if a.isSaved(pl) {
-						icon, label = iconCheck, T("Saved")
-					}
-					if pillButton(c.Key("save"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
-						a.toggleSaved(*pl)
-					}
-				}
 				if mine := a.editable(pl.ID); mine != nil && (a.can("renamePlaylist") || a.can("deletePlaylist")) {
 					more := iconButton(c.Key("more"), iconMore, 18, p.muted, T("More"))
 					more.Menu(func(m *ui.Menu) { a.playlistMenu(m, mine) })
@@ -311,8 +286,7 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist) {
 	})
 }
 
-// playButtons are the buttons of a page that play what it lists, in order or
-// shuffled.
+// playButtons 提供顺序和随机播放。
 func (a *app) playButtons(c *ui.Context, tracks []music.Track) {
 	p := a.pal
 	if pillButton(c.Key("play"), iconPlay, T("Play"), p.accent, p.onAccent).Clicked() {
@@ -326,7 +300,6 @@ func (a *app) playButtons(c *ui.Context, tracks []music.Track) {
 	}
 }
 
-// likedPage lists the songs the listener likes, loaded a page at a time.
 func (a *app) likedPage(c *ui.Context) {
 	lib := a.library
 	header := func(c *ui.Context) {
@@ -363,7 +336,7 @@ func (a *app) likedPage(c *ui.Context) {
 	})
 }
 
-// loadLikedPage loads the next page of the songs the listener likes.
+// loadLikedPage 分页加载喜欢歌曲。
 func (a *app) loadLikedPage(lib *library) {
 	if lib.likedPaged.loading {
 		return
@@ -393,9 +366,7 @@ func (a *app) loadLikedPage(lib *library) {
 	}()
 }
 
-// freshenLiked asks for the first page of the liked songs anew, a while after
-// it was: it takes the place of what's listed, which shows until it comes.
-// Songs listed before and not now are asked about again as their hearts show.
+// freshenLiked 过期后刷新首页结果，期间保留旧列表；不再出现的旧歌曲在心形按钮显示时重查喜欢状态。
 func (a *app) freshenLiked(lib *library) {
 	if lib.likedFresh || lib.likedPaged.loading || time.Since(lib.likedAt) <= listsFresh {
 		return
@@ -407,8 +378,7 @@ func (a *app) freshenLiked(lib *library) {
 		page, err := answered(lib.src.Liked(0))
 		a.post(func() {
 			lib.likedFresh = false
-			// Liked or not in the app meanwhile, or more of it loaded, or
-			// forgotten: what's there is newer than what was asked for.
+			// 请求期间发生喜欢修改、加载更多或缓存清除时，当前状态较新，不能覆盖。
 			if err != nil || !sameList(lib.likedList, was) || lib.likedPaged.loading || lib.listener() != who {
 				return
 			}
@@ -431,17 +401,15 @@ func (a *app) freshenLiked(lib *library) {
 	}()
 }
 
-// trackRows lists tracks under a header, which scrolls with them; a click
-// plays the list from the track clicked.
+// trackRows 让页头与歌曲一同滚动，点击从指定歌曲开始播放列表。
 func (a *app) trackRows(c *ui.Context, tracks []music.Track, covers bool, header func(c *ui.Context), footer ...func(c *ui.Context)) {
-	// A song's menu can take it out of the playlist it is listed in.
+	// 歌曲菜单可从当前歌单移除该曲。
 	var pid string
 	if a.route.page == pagePlaylist {
 		pid = a.route.id
 	}
 	top, bottom := a.insets(c)
-	// Rows out of view are not built, their marks with them: a list
-	// scrolled away from its start or end has content under the bars.
+	// 视口外的行及边界标记不构建，滚离首尾时据此判断内容仍在上下栏后方。
 	a.underTop, a.underBottom = true, true
 	rows := len(tracks) + 1 + len(footer)
 	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
@@ -463,18 +431,16 @@ func (a *app) trackRows(c *ui.Context, tracks []music.Track, covers bool, header
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }
 
-// sameTrack reports whether two tracks are one: IDs are their source's.
+// sameTrack 同时比较音源和曲目 ID。
 func sameTrack(x, y *music.Track) bool {
 	return x != nil && y != nil && x.ID == y.ID && x.Source == y.Source
 }
 
-// trackRow is a row of the list tracks, its track i, which plays the list from
-// there as it's clicked.
 func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, pid string) {
 	p := a.pal
 	tr := &tracks[i]
 	w, _ := c.Size()
-	// An album's page has no column of the album its songs are on.
+	// 专辑页不重复显示专辑列。
 	wide := w-sidebarWidth > 820 && a.route.page != pageAlbum
 	playing := sameTrack(a.pl.Current(), tr)
 	row := ui.ButtonBase(c.Key(tr.ID)).Height(54).PaddingX(12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
@@ -524,7 +490,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 				}
 			})
 		}
-		// A liked song's heart shows; the others' as the pointer is on them.
+		// 已喜欢歌曲常显心形按钮，其他歌曲悬停时显示。
 		ui.Box(c).Size(32, 32).Center().Children(func() {
 			if a.isLiked(tr) || hovered {
 				a.likeButton(c.Key("like"), tr, 15, p.muted)
@@ -537,7 +503,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 	}
 }
 
-// nowPlayingBars dance in the row of the track playing.
+// nowPlayingBars 在当前歌曲行绘制动态均衡条。
 func (a *app) nowPlayingBars(c *ui.Context) {
 	color := a.pal.accent
 	ui.Box(c).Size(16, 14).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -550,7 +516,7 @@ func (a *app) nowPlayingBars(c *ui.Context) {
 	})
 }
 
-// sized names a cover by the size it shows at: the cache keeps it no bigger.
+// sized 将显示尺寸编码进封面键，缓存不会保留超出需要的尺寸。
 func sized(url string, px int) string {
 	if url == "" {
 		return ""

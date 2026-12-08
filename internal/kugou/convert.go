@@ -97,7 +97,7 @@ func playlistTrack(v any) music.Track {
 	return music.Track{Source: ID, ID: encodeID(str(a["hash"]), "", "", str(a["album_id"]), str(first(a["mixsongid"], a["audio_id"])), dur), Name: name, Artists: aa, Album: music.Album{ID: str(a["album_id"]), Name: str(ai["name"]), ImageURL: image(first(ai["cover"], a["cover"]))}, Duration: dur}
 }
 
-// Hash is the stable deduplication key when servers omit optional quality fields.
+// 按基础哈希去重，不受可选音质字段影响。
 func trackKey(t music.Track) string { return strings.SplitN(t.ID, "|", 2)[0] }
 func appendTracks(out []music.Track, raw []any, convert func(any) music.Track, seen map[string]bool) ([]music.Track, int) {
 	added := 0

@@ -2,8 +2,7 @@ package speech
 
 import "syscall"
 
-// openLibrary loads the DLL at path. A DLL it imports by name, as the API
-// imports onnxruntime.dll, is the one loaded already.
+// openLibrary 加载 DLL；按名称依赖的 DLL（如 onnxruntime.dll）复用已加载的库。
 func openLibrary(path string) (uintptr, error) {
 	h, err := syscall.LoadLibrary(path)
 	return uintptr(h), err

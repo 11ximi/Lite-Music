@@ -111,7 +111,7 @@ func checkID(s string) error {
 }
 func (s *Source) generationNow() uint64 { s.mu.Lock(); defer s.mu.Unlock(); return s.generation }
 
-// Every operation pins all its requests to one generation, including public requests.
+// 同一操作的所有请求绑定同一账号代数。
 func (s *Source) request(ctx context.Context, gen uint64, base, path, router string, p object, data object, web, plain bool) (object, error) {
 	s.mu.Lock()
 	if gen != s.generation {
@@ -128,10 +128,8 @@ func (s *Source) request(ctx context.Context, gen uint64, base, path, router str
 	s.mu.Unlock()
 	reqCtx, cancel := context.WithCancel(root)
 	defer cancel()
-	if ctx != nil {
-		stop := context.AfterFunc(ctx, cancel)
-		defer stop()
-	}
+	stop := context.AfterFunc(ctx, cancel)
+	defer stop()
 	q := url.Values{}
 	body := ""
 	method := "GET"
@@ -221,5 +219,5 @@ func (s *Source) request(ctx context.Context, gen uint64, base, path, router str
 	return result, nil
 }
 func (s *Source) api(gen uint64, path, router string, p, data object) (object, error) {
-	return s.request(nil, gen, s.endpoint, path, router, p, data, false, false)
+	return s.request(context.Background(), gen, s.endpoint, path, router, p, data, false, false)
 }

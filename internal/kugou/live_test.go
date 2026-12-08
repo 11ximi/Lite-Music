@@ -19,7 +19,7 @@ func (t *statusTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, e
 }
 func TestLivePublic(t *testing.T) {
-	// The opt-in live check reads only public search, charts and lyric data, logging counts and formats only.
+	// 显式启用时检查公开搜索、榜单和歌词，只记录数量及格式。
 	if os.Getenv("KUGOU_LIVE") != "1" {
 		t.Skip("set KUGOU_LIVE=1 to check public KuGou endpoints")
 	}

@@ -1,7 +1,5 @@
-// Package speech transcribes speech on the device, for podcasts' captions:
-// Silero's voice activity detection cuts the audio into what is said, and
-// Qwen3-ASR, through sherpa-onnx, writes each of those down, with
-// punctuation. Nothing leaves the device but the model's download.
+// Package speech 在设备上生成播客字幕：Silero 检测语音片段，
+// Qwen3-ASR 通过 sherpa-onnx 转写并添加标点；除下载模型外不联网。
 package speech
 
 import (
@@ -13,30 +11,28 @@ import (
 	"time"
 )
 
-// SampleRate is the rate of the audio the models hear.
+// SampleRate 是模型输入采样率，单位为 Hz。
 const SampleRate = 16000
 
-// A Segment is what is said between two pauses, and when.
+// Segment 保存两次停顿间的语音文本及时间范围。
 type Segment struct {
 	Start, End time.Duration
 	Text       string
 }
 
-// A Source is audio to transcribe: interleaved samples of its channels, at
-// its rate.
+// Source 提供待转写音频，按其采样率读取各声道交错的采样。
 type Source interface {
 	SampleRate() int
 	Channels() int
 	Read(dst []float32) (int, error)
 }
 
-// A Recognizer transcribes audio, one Transcribe at a time. It holds the
-// model, about a gigabyte of memory, until it is closed.
+// Recognizer 持有约 1 GB 的模型内存，直到关闭；Transcribe 不可并发调用。
 type Recognizer struct {
 	rec, vad uintptr
 }
 
-// NewRecognizer loads the model and the libraries Download put in root.
+// NewRecognizer 加载 Download 保存在 root 下的模型和动态库。
 func NewRecognizer(root string) (*Recognizer, error) {
 	return newRecognizer(filepath.Join(root, ModelName), libDir(root))
 }
@@ -51,8 +47,7 @@ func newRecognizer(dir, res string) (*Recognizer, error) {
 		decodingMethod: cs.of("greedy_search"),
 	}
 	m := &cfg.model
-	// Half the cores, as many as four: the rest stay for the app and
-	// the rest of the system, and more gain little.
+	// 最多使用一半 CPU 核心且不超过 4 个线程，为界面和系统留出资源。
 	m.numThreads = int32(min(max(runtime.NumCPU()/2, 1), 4))
 	m.provider = cs.of("cpu")
 	m.qwen3ASR = cQwen3ASR{
@@ -60,8 +55,7 @@ func newRecognizer(dir, res string) (*Recognizer, error) {
 		encoder:      cs.of(filepath.Join(dir, "encoder.int8.onnx")),
 		decoder:      cs.of(filepath.Join(dir, "decoder.int8.onnx")),
 		tokenizer:    cs.of(filepath.Join(dir, "tokenizer")),
-		// A segment is at most maxSpeech long: some 150 characters of
-		// fast talk, with their punctuation.
+		// 片段最长 maxSpeech 秒，快速讲话约 150 字，需为标点留出余量。
 		maxTotalLen:  768,
 		maxNewTokens: 256,
 		temperature:  1e-6,
@@ -95,11 +89,9 @@ func newRecognizer(dir, res string) (*Recognizer, error) {
 	return r, nil
 }
 
-// maxSpeech is how long, in seconds, a segment goes on before the
-// detector cuts it at a softer pause.
+// maxSpeech 单位为秒，超时后检测器会在较短停顿处分段。
 const maxSpeech = 20
 
-// Close lets the model go.
 func (r *Recognizer) Close() {
 	if r.vad != 0 {
 		sherpa.destroyVad(r.vad)
@@ -110,23 +102,20 @@ func (r *Recognizer) Close() {
 	r.rec, r.vad = 0, 0
 }
 
-// Transcribe transcribes src, which is from into the episode, up to until
-// into it, or to its end if until is 0, or until ctx ends. It calls said
-// with each segment as it is written down, and heard with how far all is
-// written down, now and then.
+// Transcribe 从节目位置 from 转写至 until；until 为 0 时读到结尾，ctx 取消时停止。
+// src 应已定位到 from。每完成一段调用 said，并定期通过 heard 报告已完成位置。
 func (r *Recognizer) Transcribe(ctx context.Context, src Source, from, until time.Duration, said func(Segment), heard func(time.Duration)) error {
 	sherpa.vadReset(r.vad)
 	rs := newResampler(src.SampleRate(), src.Channels())
 	in := make([]float32, 8192*max(src.Channels(), 1))
 	var out []float32
-	var fed int64 // samples given to the detector
+	var fed int64 // 已送入检测器的采样数
 	limit := int64(-1)
 	if until > from {
 		limit = int64((until - from).Seconds() * SampleRate)
 	}
 	at := func(n int64) time.Duration { return from + time.Duration(n)*time.Second/SampleRate }
-	// How far all is written down: what was fed, but for what the
-	// detector holds, said or not.
+	// 已完成位置不包含检测器仍缓冲的音频，无论其中是否有语音。
 	var done time.Duration
 	lastHeard := from
 	drain := func() error {
@@ -182,14 +171,13 @@ func (r *Recognizer) Transcribe(ctx context.Context, src Source, from, until tim
 		if n == 0 {
 			continue
 		}
-		// Silence: all is written down as far as it went.
+		// 静音且没有待处理片段时，已输入的音频均已完成。
 		if sherpa.vadEmpty(r.vad) != 0 && sherpa.vadDetected(r.vad) == 0 {
 			done = at(fed)
 		}
 	}
 }
 
-// decode writes down what is said in seg.
 func (r *Recognizer) decode(seg *cSpeechSegment) string {
 	if seg.n <= 0 {
 		return ""

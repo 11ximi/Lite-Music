@@ -8,21 +8,16 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// copyText puts text on the clipboard; tests replace it.
+// copyText 可由测试替换。
 var copyText = func(text string) error { return mygo.Clipboard.Write(transfer.TextData(text)) }
 
-// songMenu is three dots that open the menu of tr.
 func (a *app) songMenu(c *ui.Context, tr *music.Track, size float32, color ui.Color) ui.Element {
 	b := iconButton(c, iconMore, size, color, T("More"))
 	b.Menu(a.songItems(tr, ""))
 	return b
 }
 
-// songItems builds the menu of what can be done with tr, behind its dots
-// or a right click on its row: copying its title, its title with its
-// artists, or the link to its page, downloading it, opening its artists',
-// album's or show's, and adding it to a playlist or taking it out of pid, the
-// playlist it is listed in, if set; as far as its source can.
+// songItems 为更多按钮或右击菜单提供复制、下载、详情页和歌单操作，并按音源能力过滤。
 func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		lib := a.trackLib(tr)
@@ -44,7 +39,7 @@ func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 				a.download(*tr)
 			}
 		}
-		// Its artists', album's and show's pages, those the source has.
+		// 仅提供音源已返回的歌手、专辑和节目页面。
 		linked := tr.Album.ID != "" && lib.can("album") || tr.ShowID != "" && lib.can("show")
 		for _, ar := range tr.Artists {
 			linked = linked || ar.ID != "" && lib.can("artist")

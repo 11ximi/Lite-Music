@@ -2,13 +2,11 @@
 
 package speech
 
-// libVersion is the sherpa-onnx whose libraries the app downloads.
 const libVersion = "2.0.1"
 
-// libBase is where they download from: the assets of a release of the app.
-const libBase = "https://github.com/egoist/mygo-music/releases/download/sherpa-onnx-2.0.1/"
+const libBase = "https://github.com/YisuCoder/Lite-Music/releases/download/sherpa-onnx-2.0.1/"
 
-// libFiles are the libraries of each platform, the C API's first.
+// libFiles 按平台列出动态库，C API 库在前。
 var libFiles = map[string][]nativeFile{
 	"darwin-amd64": {
 		{name: "libsherpa-onnx-c-api.dylib", asset: "darwin-amd64-libsherpa-onnx-c-api.dylib.gz", size: 3689696, gzSize: 1505430, sha256: "93ace678cd8aead678958eeab99343dc6673f53b47da549bd4b9b2a989256c6d", gzSHA256: "a1264296cffd869a247160d9e1808ed72e18ca5cd440e3c6fd21e3b4d985e5c4"},
@@ -38,5 +36,5 @@ var libFiles = map[string][]nativeFile{
 	},
 }
 
-// vadFile is Silero's voice activity detector.
+// vadFile 是 Silero 语音活动检测模型。
 var vadFile = nativeFile{name: "silero_vad.onnx", asset: "silero_vad.onnx.gz", size: 643854, gzSize: 518509, sha256: "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", gzSHA256: "8c362e72ac15cedfaf02c6e17a6155cb7823437ce9f853e7e6931ddf4876c2ce"}

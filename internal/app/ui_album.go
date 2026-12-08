@@ -9,7 +9,6 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// albumData is what the app has of an album.
 type albumData struct {
 	album   *music.AlbumPage
 	loading bool
@@ -108,8 +107,7 @@ func (a *app) albumHeader(c *ui.Context, d *albumData) {
 	})
 }
 
-// toggleAlbumSaved saves an album or lets it go, at once in the app and then
-// with its source, going back if it refuses.
+// toggleAlbumSaved 立即切换收藏状态，音源拒绝时回滚。
 func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 	if lib.signedOut() {
 		a.promptSignIn(lib)
@@ -131,7 +129,7 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 				a.actionFailed(lib, err, T("That didn't work. Try again later."))
 				return
 			}
-			// Their page lists it, or doesn't, once it loads anew.
+			// 刷新个人页时更新专辑列表。
 			lib.savedAlbums, lib.savedAlbumsPaged = nil, paged{}
 			if a.route.page == pageSavedAlbums && a.route.src == lib.id {
 				a.loadSavedAlbums(lib)
@@ -140,7 +138,7 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 	}()
 }
 
-// loadSavedAlbums loads the next page of the albums the listener saved.
+// loadSavedAlbums 分页加载收藏专辑。
 func (a *app) loadSavedAlbums(lib *library) {
 	if lib.savedAlbumsPaged.loading {
 		return
@@ -161,7 +159,6 @@ func (a *app) loadSavedAlbums(lib *library) {
 	}()
 }
 
-// savedAlbumsPage lists the albums the listener saved.
 func (a *app) savedAlbumsPage(c *ui.Context) {
 	lib := a.library
 	a.scrollPage(c, func() {
@@ -174,7 +171,6 @@ func (a *app) savedAlbumsPage(c *ui.Context) {
 	})
 }
 
-// albumGrid shows albums as cards, each opening its page.
 func (a *app) albumGrid(c *ui.Context, albums []music.Album) {
 	ui.Grid(c).Columns(a.columns(c, 156)).GapX(20).GapY(28).Children(func() {
 		for i := range albums {
@@ -183,7 +179,6 @@ func (a *app) albumGrid(c *ui.Context, albums []music.Album) {
 	})
 }
 
-// artistNames joins the names of an album's artists.
 func artistNames(artists []music.Artist) string {
 	names := make([]string, len(artists))
 	for i, ar := range artists {
@@ -192,8 +187,7 @@ func artistNames(artists []music.Artist) string {
 	return strings.Join(names, ", ")
 }
 
-// albumCard is an album's cover, lifting under the pointer, over its name
-// and the year it came out.
+// albumCard 显示封面、名称和年份，悬停时封面抬升。
 func (a *app) albumCard(c *ui.Context, al *music.Album) {
 	p := a.pal
 	card := ui.ButtonBase(c).Column().Gap(10).AlignItems(ui.Stretch).FocusRing(false).Label(al.Name)

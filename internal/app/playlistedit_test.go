@@ -11,8 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// editTestApp is signed in, with two playlists of their own and one saved,
-// and shows their playlist 10.
+// editTestApp 创建已登录应用，含两个自建歌单和一个收藏歌单，当前显示歌单 10。
 func editTestApp() *app {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "小明"}
@@ -29,8 +28,7 @@ func editTestApp() *app {
 	return a
 }
 
-// Choosing one of the listener's playlists from a song's menu adds the
-// song to it, and the menu doesn't offer the playlist the song is listed in.
+// 歌曲菜单可添加到用户歌单，列表不包含歌曲当前所在的歌单。
 func TestAddSongToPlaylist(t *testing.T) {
 	type add struct{ pid, song string }
 	calls := make(chan add, 1)
@@ -53,14 +51,13 @@ func TestAddSongToPlaylist(t *testing.T) {
 	}
 }
 
-// Removing a song from the listener's playlist takes its row away at once,
-// and asks the source to take it out.
+// 删除自建歌单中的歌曲立即移除该行并请求音源。
 func TestRemoveSongFromPlaylist(t *testing.T) {
 	type del struct{ pid, song string }
 	calls := make(chan del, 1)
 	a := editTestApp()
 	fake(a).removeFrom = func(pid string, songs []string) error { calls <- del{pid, songs[0]}; return nil }
-	// Playing the id: the queue keeps the song.
+	// 删除歌单条目不影响播放队列。
 	a.pl.Cue(a.playlists["10"].Tracks)
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
@@ -82,7 +79,7 @@ func TestRemoveSongFromPlaylist(t *testing.T) {
 	}
 }
 
-// A playlist the listener saved, not made, offers no removing.
+// 收藏他人歌单时不提供删除歌曲操作。
 func TestNoRemovingFromSavedPlaylist(t *testing.T) {
 	a := editTestApp()
 	a.playlists["20"] = &music.Playlist{ID: "20", Name: "飙升榜", Tracks: a.playlists["10"].Tracks}
@@ -97,8 +94,7 @@ func TestNoRemovingFromSavedPlaylist(t *testing.T) {
 	}
 }
 
-// The sidebar's plus asks for a name, and Enter makes the playlist so
-// named.
+// 侧栏加号打开命名框，Enter 按名称创建歌单。
 func TestCreatePlaylist(t *testing.T) {
 	names := make(chan string, 1)
 	a := editTestApp()
@@ -121,8 +117,7 @@ func TestCreatePlaylist(t *testing.T) {
 	}
 }
 
-// A playlist made from a song's menu opens once the source made it, and the
-// song is added to it.
+// 从歌曲菜单创建歌单，音源确认后打开并加入该曲。
 func TestCreatePlaylistForSong(t *testing.T) {
 	added := make(chan string, 1)
 	a := editTestApp()
@@ -154,8 +149,7 @@ func TestCreatePlaylistForSong(t *testing.T) {
 	}
 }
 
-// Renaming a playlist from the sidebar's menu shows its new name at once,
-// and asks the source to rename it.
+// 侧栏重命名立即显示新名称并请求音源。
 func TestRenamePlaylist(t *testing.T) {
 	type rename struct{ id, name string }
 	calls := make(chan rename, 1)
@@ -190,8 +184,7 @@ func TestRenamePlaylist(t *testing.T) {
 	}
 }
 
-// Deleting the playlist shown, once confirmed, takes it from the sidebar
-// and goes back to the page before, with no way forward to it.
+// 确认删除当前歌单后移除侧栏入口并返回上一页，不能再前进到该歌单。
 func TestDeletePlaylist(t *testing.T) {
 	ids := make(chan string, 1)
 	a := editTestApp()
@@ -229,7 +222,7 @@ func TestDeletePlaylist(t *testing.T) {
 	}
 }
 
-// Cancelling the confirmation deletes nothing.
+// 取消确认不会删除歌单。
 func TestCancelDeletingPlaylist(t *testing.T) {
 	a := editTestApp()
 	fake(a).remove = func(string) error { t.Error("deleted the playlist"); return nil }
@@ -255,8 +248,7 @@ func TestCancelDeletingPlaylist(t *testing.T) {
 	}
 }
 
-// Move Up and Move Down in a song's menu move it at once and ask the source
-// to, and aren't offered at the end they can't go past.
+// 歌曲菜单的上移和下移立即生效并请求音源，边界位置隐藏不可用方向。
 func TestMoveSongInPlaylist(t *testing.T) {
 	type move struct {
 		id       string
@@ -303,7 +295,7 @@ func TestMoveSongInPlaylist(t *testing.T) {
 	}
 }
 
-// A move the source refuses goes back, and says so.
+// 音源拒绝移动时回滚并提示。
 func TestMoveSongGoesBack(t *testing.T) {
 	a := editTestApp()
 	ch := posts(a)
@@ -326,8 +318,7 @@ func TestMoveSongGoesBack(t *testing.T) {
 	}
 }
 
-// What the source refuses of a change to the listener's playlists goes back:
-// a new name, a playlist deleted and a song taken out.
+// 音源拒绝重命名、删除歌单或移除歌曲时恢复原状态。
 func TestPlaylistEditsGoBack(t *testing.T) {
 	offline := errors.New("offline")
 
@@ -370,8 +361,7 @@ func TestPlaylistEditsGoBack(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the listener's playlist with its sidebar, and
-// the dialogs that name and delete playlists, to look at.
+// 设置 MM_FRAMES 后，保存自建歌单和侧栏，以及命名和删除确认框。
 func TestPlaylistEditFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -403,9 +393,7 @@ func TestPlaylistEditFrames(t *testing.T) {
 	}
 }
 
-// A playlist of the listener's that the source keeps itself, such as the
-// songs they liked, is listed as theirs, but offers no editing, no saving,
-// and isn't a playlist to add songs to.
+// 音源管理的用户歌单（如喜欢列表）归入自建区，但不能编辑、收藏或添加歌曲。
 func TestFixedPlaylist(t *testing.T) {
 	a := editTestApp()
 	a.mine = append([]music.Playlist{{ID: "5", Name: "我喜欢的音乐", Mine: true, Fixed: true}}, a.mine...)
@@ -414,9 +402,6 @@ func TestFixedPlaylist(t *testing.T) {
 	}}
 	if a.editable("5") != nil {
 		t.Error("the fixed playlist is editable")
-	}
-	if a.savable(a.playlists["5"]) {
-		t.Error("offered to save the listener's own playlist")
 	}
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()

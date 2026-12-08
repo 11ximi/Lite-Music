@@ -11,9 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-// Where playback was left is kept in session.json in the user data
-// directory: on quitting, and every little while as it plays, in case the
-// app does not get to quit.
+// 播放位置保存到用户目录的 session.json，退出及播放期间定期写入，防止异常退出丢失进度。
 
 func sessionPath() (string, error) {
 	dir, err := mygo.App.Path(mygo.PathUserData)
@@ -23,7 +21,7 @@ func sessionPath() (string, error) {
 	return filepath.Join(dir, "session.json"), nil
 }
 
-// saveSession keeps where playback is, if it moved on since last kept.
+// saveSession 仅在播放位置变化后保存。
 func (a *app) saveSession() {
 	s, ok := a.pl.Session()
 	if !ok {
@@ -42,12 +40,10 @@ func (a *app) saveSession() {
 	}
 }
 
-// sessionEvery is how long after playback changed, and how often as it
-// plays, the session is kept.
+// sessionEvery 同时用于播放变化后的延迟保存和播放中的定期保存。
 const sessionEvery = 30 * time.Second
 
-// keepSession saves the session a while after playback changed, and every
-// while again as it plays. Paused, nothing is due, and the app sleeps.
+// keepSession 在播放变化后延迟保存，播放中定期保存，暂停后不再调度以便应用休眠。
 func (a *app) keepSession() {
 	if a.sessionDue {
 		return
@@ -62,14 +58,12 @@ func (a *app) keepSession() {
 	})
 }
 
-// sessionAfter runs fn on the main thread after d, without redrawing a
-// window as Update would.
+// sessionAfter 延迟在主线程执行 fn，不像 Update 那样触发重绘。
 var sessionAfter = func(d time.Duration, fn func()) {
 	time.AfterFunc(d, func() { mygo.RunOnMain(fn) })
 }
 
-// restoreSession picks up playback where it was left, paused, and the station
-// it played, whose source goes on with it.
+// restoreSession 恢复到原位置并保持暂停；恢复电台后仍由对应音源补充歌曲。
 func (a *app) restoreSession() {
 	if a.restored {
 		return

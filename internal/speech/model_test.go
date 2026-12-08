@@ -16,8 +16,7 @@ import (
 	"time"
 )
 
-// withModel makes the model files with these contents, served by the
-// sources for the test, and a library, lib, gzipped, served at libURL.
+// withModel 设置测试模型内容和下载源，并从 libURL 提供 gzip 压缩的测试库 lib。
 func withModel(t *testing.T, files map[string][]byte, libURL string, sources ...func(modelFile) string) {
 	oldFiles, oldSources, oldNatives, oldURL := modelFiles, modelSources, natives, nativeURL
 	t.Cleanup(func() { modelFiles, modelSources, natives, nativeURL = oldFiles, oldSources, oldNatives, oldURL })
@@ -50,8 +49,7 @@ func serve(t *testing.T, h http.HandlerFunc) func(modelFile) string {
 	return func(f modelFile) string { return srv.URL + "/" + f.from }
 }
 
-// A source that fails gives way to the next, and a file that stopped
-// halfway goes on from there, asking only for the rest.
+// 下载源失败时切换备用源，已有部分文件通过 Range 继续下载。
 func TestDownloadResumes(t *testing.T) {
 	files := map[string][]byte{
 		"model.onnx":           bytes.Repeat([]byte("onnx"), 50000),
@@ -91,8 +89,7 @@ func TestDownloadResumes(t *testing.T) {
 	}
 }
 
-// A file that comes in other than the model's is thrown away, not kept
-// as it, nor gone on from.
+// 摘要不符的下载文件被丢弃，不安装也不继续续传。
 func TestDownloadChecksDigest(t *testing.T) {
 	files := map[string][]byte{"model.onnx": []byte("model"), "tokenizer/vocab.json": []byte("{}")}
 	evil := serve(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("evil!")) })
@@ -112,8 +109,7 @@ func TestDownloadChecksDigest(t *testing.T) {
 	}
 }
 
-// A library changed after it downloaded, as by whatever else could write
-// there, does not load into the app.
+// 下载后被修改的动态库不能加载。
 func TestChangedLibraryRefused(t *testing.T) {
 	withModel(t, map[string][]byte{}, "")
 	dir := t.TempDir()

@@ -11,8 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// onServer answers every track as the same song, of which the server sends a
-// quarter, and the rest once rest closes.
+// onServer 对每个曲目返回同一首歌；服务器先发送四分之一，其余在 rest 关闭后发送。
 type onServer struct {
 	nothing
 	url string
@@ -22,8 +21,8 @@ func (s onServer) Stream(string, string) (*music.Stream, error) {
 	return &music.Stream{URL: s.url, Type: "mp3"}, nil
 }
 
-// A seek past what has come in says it's loading until it has, as the stream
-// waits for it: it said nothing, and the song only went quiet.
+// 跳转到尚未下载的位置后，在数据到达前会显示加载中
+// （此前没有任何提示，只是声音停了）。
 func TestSeekPastWhatsInLoads(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")
 	if err != nil {
@@ -58,7 +57,7 @@ func TestSeekPastWhatsInLoads(t *testing.T) {
 	settle(t, ch, p)
 
 	p.Seek(4 * time.Second)
-	// The seek lands once what plays has faded out, and the stream waits.
+	// 播放淡出且流开始等待后，跳转才完成。
 	eventually(t, "the seek didn't land", func() bool {
 		select {
 		case fn := <-ch:

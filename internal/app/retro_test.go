@@ -6,15 +6,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Choosing a style for Now Playing in the settings shows the song playing
-// in it, and choosing Cover goes back to the cover.
+// 设置中选择复古样式后按该样式显示当前歌曲，选择封面则恢复。
 func TestChoosePlayerStyle(t *testing.T) {
 	a := newTestApp()
 	tt := ui.NewTester(a.settingsView, 780, 800)
 	settled(tt)
 	shown := "Cover"
 	for _, c := range []struct{ item, want string }{{"Vinyl", "vinyl"}, {"Cassette", "cassette"}, {"Cover", ""}} {
-		// The select, by the style it shows: its label is the row's too.
+		// 按当前样式查找选择框；标签与所在行相同。
 		if err := tt.Click(shown); err != nil {
 			t.Fatal(err)
 		}
@@ -30,8 +29,7 @@ func TestChoosePlayerStyle(t *testing.T) {
 	}
 }
 
-// Flung to the left, a retro player flies off for the next song, as the
-// cover does.
+// 向左甩动复古播放器与封面一样切换下一首。
 func TestFlingRetroPlayer(t *testing.T) {
 	for _, style := range playerStyles[1:] {
 		a, tt, r := coverApp(t)

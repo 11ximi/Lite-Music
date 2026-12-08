@@ -15,15 +15,13 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// searchRequest is a search asked of a source.
 type searchRequest struct {
 	query  string
 	kind   music.SearchKind
 	offset int
 }
 
-// fakeSearch makes the source's search report what it was asked, and find
-// nothing, which lands nowhere without a window.
+// fakeSearch 记录搜索请求并返回空结果；无窗口时结果不落地。
 func fakeSearch(a *app) chan searchRequest {
 	asked := make(chan searchRequest, 8)
 	fake(a).search = func(q string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
@@ -33,8 +31,7 @@ func fakeSearch(a *app) chan searchRequest {
 	return asked
 }
 
-// Enter searches songs for the query typed; a tab searches it for another
-// kind, which the next search keeps, and back leaves the search.
+// Enter 搜索输入内容，标签切换搜索类型并沿用到下次搜索，返回离开搜索页。
 func TestSearchKinds(t *testing.T) {
 	a := newTestApp()
 	asked := fakeSearch(a)
@@ -72,8 +69,7 @@ func TestSearchKinds(t *testing.T) {
 	}
 }
 
-// The tabs over a search's songs switch it to another kind: it crashed,
-// the list's state reset as the list built the tabs in its header.
+// 点击结果页标签切换类型；此前在列表头重置列表状态会崩溃。
 func TestSearchKindFromSongs(t *testing.T) {
 	a := catalogApp()
 	asked := fakeSearch(a)
@@ -92,8 +88,7 @@ func TestSearchKindFromSongs(t *testing.T) {
 	}
 }
 
-// The Playlists tab searches playlists, and a playlist it found opens its
-// page.
+// 歌单标签搜索歌单，点击结果打开歌单页。
 func TestSearchPlaylists(t *testing.T) {
 	a := catalogApp()
 	asked := fakeSearch(a)
@@ -112,7 +107,7 @@ func TestSearchPlaylists(t *testing.T) {
 		res:  music.SearchResult{Playlists: []music.Playlist{{ID: "42", Name: "迷途人偶", TrackCount: 52}}},
 		page: paged{loaded: true},
 	}
-	a.playlists["42"] = &music.Playlist{ID: "42", Name: "迷途人偶"} // so its page loads nothing
+	a.playlists["42"] = &music.Playlist{ID: "42", Name: "迷途人偶"} // 使该页不加载内容
 	tt.Frame()
 	if err := tt.Click("迷途人偶"); err != nil {
 		t.Fatal(err)
@@ -123,8 +118,7 @@ func TestSearchPlaylists(t *testing.T) {
 	}
 }
 
-// A search's next page loads once its foot comes into view, from where the
-// last ended, and a search done again loads from its start.
+// 列表底部进入视口后续载下一页，重新搜索则从头加载。
 func TestSearchLoadsMore(t *testing.T) {
 	a := newTestApp()
 	asked := fakeSearch(a)
@@ -147,8 +141,7 @@ func TestSearchLoadsMore(t *testing.T) {
 	}
 }
 
-// A search before, from the empty field's popup, searches again, clicked
-// or chosen with the arrows; it was lost when its option was keyed anew.
+// 历史搜索可通过点击或方向键重新搜索；此前选项重新分配键后会丢失。
 func TestSearchHistoryChoice(t *testing.T) {
 	for _, keys := range []bool{false, true} {
 		a := newTestApp()
@@ -177,12 +170,11 @@ func TestSearchHistoryChoice(t *testing.T) {
 	}
 }
 
-// A click anywhere on the sidebar's search field focuses it: only the text
-// in the middle took the click, not the icon, the padding or the edges.
+// 搜索框任意位置都可取得焦点；此前仅中间文字可点击。
 func TestSearchFieldClickFocuses(t *testing.T) {
 	for _, at := range []struct {
 		name   string
-		dx, dy float32 // from the field's center
+		dx, dy float32 // 从输入框中心点击
 	}{
 		{"icon", -(sidebarWidth-28)/2 + 12, 0},
 		{"end", (sidebarWidth-28)/2 - 4, 0},
@@ -206,8 +198,7 @@ func TestSearchFieldClickFocuses(t *testing.T) {
 	}
 }
 
-// The × in the search field empties it and takes Search Results out of the
-// sidebar, leaving the results' page for Home, but not another page.
+// 清空搜索框后移除侧栏的搜索结果入口，仅当前在结果页时返回首页。
 func TestClearSearch(t *testing.T) {
 	for _, onPage := range []bool{true, false} {
 		a := newTestApp()
@@ -240,8 +231,7 @@ func TestClearSearch(t *testing.T) {
 	}
 }
 
-// Clear Recent Searches in the empty field's popup forgets the searches
-// before, and closes the popup without searching.
+// 清除搜索历史后关闭弹窗，不触发搜索。
 func TestClearRecentSearches(t *testing.T) {
 	a := newTestApp()
 	asked := fakeSearch(a)
@@ -270,8 +260,7 @@ func TestClearRecentSearches(t *testing.T) {
 	}
 }
 
-// With MM_FRAMES set, saves the search field's popup, with the searches
-// before and with suggestions, light and dark.
+// 设置 MM_FRAMES 后，保存明暗主题下历史搜索和建议弹窗。
 func TestSearchPopupFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -305,8 +294,7 @@ func TestSearchPopupFrames(t *testing.T) {
 	}
 }
 
-// Typing asks for suggestions once it pauses, and a suggestion searches for
-// what it says, remembering that.
+// 输入暂停后请求建议，选择建议后搜索并记入历史。
 func TestSuggestionSearches(t *testing.T) {
 	asked := make(chan string, 4)
 	a := newTestApp()
@@ -331,8 +319,7 @@ func TestSuggestionSearches(t *testing.T) {
 	}
 }
 
-// A click on an episode plays the show's episodes from it, and Now Playing
-// shows what it is about in place of lyrics.
+// 点击节目从该集开始播放，正在播放页用简介替代歌词。
 func TestPlayEpisode(t *testing.T) {
 	a := newTestApp()
 	ep := func(id, name string) music.Track {
@@ -366,9 +353,7 @@ func TestPlayEpisode(t *testing.T) {
 	}
 }
 
-// An episode's host in Now Playing opens its show's page, closing Now
-// Playing, though that is the page it covers: it did nothing, as the page
-// was open.
+// 点击正在播放页的主播名打开节目页并关闭浮层；此前底层已是该页时无响应。
 func TestEpisodeOpensShow(t *testing.T) {
 	a := catalogApp()
 	a.open(route{page: pageShow, id: "5"})
@@ -390,29 +375,7 @@ func TestEpisodeOpensShow(t *testing.T) {
 	}
 }
 
-// Who publishes a show, on its page, opens the page the source has of them.
-func TestShowOpensPublisher(t *testing.T) {
-	a := newTestApp()
-	a.shows["5"] = &showData{
-		show: &music.Show{ID: "5", Name: "夜航", Publisher: "主播", PublisherPage: "user:7", EpisodeCount: 3},
-		page: paged{loaded: true},
-	}
-	a.open(route{page: pageShow, id: "5"})
-	tt := ui.NewTester(a.view, 1200, 800)
-	tt.Frame()
-	r, ok := tt.Find("主播")
-	if !ok {
-		t.Fatal("no publisher")
-	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
-	tt.Frame()
-	if want := (route{page: pageBrowse, src: "fake", id: "user:7"}); a.route != want {
-		t.Fatalf("route %+v", a.route)
-	}
-}
-
-// The sidebar's Podcasts opens the shows the listener subscribes to, which
-// it asks of the source then.
+// 点击侧栏播客入口时向音源查询已订阅节目。
 func TestPodcastsPageLoads(t *testing.T) {
 	asked := make(chan struct{}, 4)
 	a := newTestApp()
@@ -429,8 +392,7 @@ func TestPodcastsPageLoads(t *testing.T) {
 	wait(t, asked, "the shows")
 }
 
-// A show's card opens its page; the button on its cover plays its first
-// episode instead, and leaves the page open.
+// 点击节目卡片打开详情，点击封面播放按钮则播放首集并保留当前页面。
 func TestShowCard(t *testing.T) {
 	a := catalogApp()
 	a.open(route{page: pageShows})
@@ -440,8 +402,7 @@ func TestShowCard(t *testing.T) {
 	if !ok {
 		t.Fatal("no card")
 	}
-	// The button shows under the pointer, in the corner of the square
-	// cover.
+	// 悬停时播放按钮显示在方形封面的角落。
 	x, y := r.X+r.W-29, r.Y+r.W-29
 	tt.Move(x, y)
 	tt.Advance(time.Second)
@@ -458,8 +419,7 @@ func TestShowCard(t *testing.T) {
 	}
 }
 
-// Subscribe subscribes to a show at once and asks the source to, listing it
-// with those subscribed once it took it; a change it refuses goes back.
+// 订阅立即生效，音源接受后加入订阅列表，拒绝则回滚。
 func TestSubscribeShow(t *testing.T) {
 	type call struct {
 		id string
@@ -502,7 +462,7 @@ func TestSubscribeShow(t *testing.T) {
 	}
 }
 
-// Subscribing signed out asks the listener to sign in, not the source.
+// 未登录时订阅应提示登录，不向音源发起订阅。
 func TestSubscribeSignedOut(t *testing.T) {
 	a := catalogApp()
 	fake(a).subscribe = func(string, bool) error { t.Error("asked the source"); return nil }
@@ -517,8 +477,7 @@ func TestSubscribeSignedOut(t *testing.T) {
 	}
 }
 
-// A song row's album opens its page, not playing the song as the row's
-// click would.
+// 点击歌曲行中的专辑打开专辑页，不播放歌曲。
 func TestAlbumLinkInRow(t *testing.T) {
 	a := newTestApp()
 	tr := music.Track{ID: "2", Name: "起风了", Artists: []music.Artist{{ID: "13", Name: "丙"}}, Album: music.Album{ID: "8", Name: "迷跡波"}, Duration: 200000}
@@ -526,7 +485,6 @@ func TestAlbumLinkInRow(t *testing.T) {
 	a.open(route{page: pageArtist, id: "13"})
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Frame()
-	// Its name, at the start of the column it fills.
 	r, ok := tt.Find("迷跡波")
 	if !ok {
 		t.Fatal("no album")
@@ -538,8 +496,7 @@ func TestAlbumLinkInRow(t *testing.T) {
 	}
 }
 
-// Save on an album saves it at once and asks the source to, and the list of
-// those saved loads anew once it took it.
+// 收藏专辑立即生效，音源接受后刷新收藏列表。
 func TestSaveAlbum(t *testing.T) {
 	asked := make(chan bool, 4)
 	a := catalogApp()
@@ -563,8 +520,7 @@ func TestSaveAlbum(t *testing.T) {
 	}
 }
 
-// catalogApp is an app with an artist, album and show loaded, and searches
-// for each kind, to look at.
+// catalogApp 提供已加载的歌手、专辑、节目和各类搜索结果，供截图使用。
 func catalogApp() *app {
 	a := newTestApp()
 	band := music.Artist{ID: "7", Name: "MyGO!!!!!"}
@@ -603,7 +559,6 @@ func catalogApp() *app {
 	return a
 }
 
-// catalogScenes are the pages of catalogApp.
 var catalogScenes = []struct {
 	name string
 	r    route
@@ -620,8 +575,7 @@ var catalogScenes = []struct {
 	{"shows", route{page: pageShows}, 0},
 }
 
-// With MM_FRAMES set, saves the pages of searches, artists, albums and shows
-// in the light and the dark.
+// 设置 MM_FRAMES 后，保存明暗主题下搜索、歌手、专辑和节目页面。
 func TestCatalogFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
@@ -645,8 +599,7 @@ func TestCatalogFrames(t *testing.T) {
 	}
 }
 
-// The pages of searches, artists, albums and shows ask for no frames once
-// shown.
+// 搜索、歌手、专辑和节目页面显示稳定后不再请求帧。
 func TestCatalogFrameBudget(t *testing.T) {
 	for _, s := range catalogScenes {
 		a := catalogApp()
