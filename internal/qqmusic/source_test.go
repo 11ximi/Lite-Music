@@ -19,7 +19,7 @@ func testSource(t *testing.T, h http.HandlerFunc) *Source {
 	t.Helper()
 	server := httptest.NewServer(h)
 	t.Cleanup(server.Close)
-	s := New(t.TempDir())
+	s := New(t.TempDir(), nil)
 	s.endpoint = server.URL
 	t.Cleanup(func() { s.Close() })
 	return s
@@ -70,6 +70,14 @@ func TestHashAndCookies(t *testing.T) {
 		}
 	}
 }
+
+// 网页搜索签名须与 QQ 音乐页面使用的 zzc 算法一致，否则搜索会被风控拒绝。
+func TestWebSign(t *testing.T) {
+	if got := webSign("123"); got != "zzcec1b555gzqzg7laztguyjl2bu20r6x1w50c55f60" {
+		t.Fatalf("webSign = %q", got)
+	}
+}
+
 func TestLoginPersistenceAndFailure(t *testing.T) {
 	// 验证后安全保存登录状态，切换失败保留原账号。
 	reject := false
@@ -92,7 +100,7 @@ func TestLoginPersistenceAndFailure(t *testing.T) {
 	if e != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("insecure session", e)
 	}
-	restored := New(strings.TrimSuffix(s.path, "/session.json"))
+	restored := New(strings.TrimSuffix(s.path, "/session.json"), nil)
 	defer restored.Close()
 	a, e := restored.Account()
 	if e != nil || a == nil || a.ID != "123" || a.Name != "Listener" {
@@ -109,11 +117,55 @@ func TestLoginPersistenceAndFailure(t *testing.T) {
 	if e = s.SignOut(); e != nil {
 		t.Fatal(e)
 	}
-	a, _ = New(strings.TrimSuffix(s.path, "/session.json")).Account()
+	a, _ = New(strings.TrimSuffix(s.path, "/session.json"), nil).Account()
 	if a != nil {
 		t.Fatal("sign-out not persisted")
 	}
 }
+
+// 停用音源必须取消应用注入的登录窗口；此前只取消账号处理，网页仍等待到超时。
+func TestCloseCancelsInjectedLoginPage(t *testing.T) {
+	entered := make(chan music.SignInPage, 1)
+	pageDone := make(chan struct{})
+	s := New(t.TempDir(), func(p music.SignInPage) (string, error) {
+		entered <- p
+		if p.Context == nil {
+			close(pageDone)
+			return "", errors.New("missing sign-in context")
+		}
+		<-p.Context.Done()
+		close(pageDone)
+		return "", p.Context.Err()
+	})
+	defer s.Close()
+	done := make(chan error, 1)
+	go func() { _, err := s.SignIn(); done <- err }()
+	p := <-entered
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if p.Context == nil {
+		t.Fatal("the application login page has no cancellation context")
+	}
+	select {
+	case <-pageDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("closing the source did not close its login page")
+	}
+	if err := <-done; !errors.Is(err, music.ErrSignIn) {
+		t.Fatalf("unexpected login result: %v", err)
+	}
+}
+
+// 未注入登录窗口时返回可处理的登录错误，读取音源无需全局初始化。
+func TestSignInWithoutPage(t *testing.T) {
+	s := New(t.TempDir(), nil)
+	defer s.Close()
+	if _, err := s.SignIn(); !errors.Is(err, music.ErrSignIn) {
+		t.Fatalf("unexpected login result: %v", err)
+	}
+}
+
 func TestSignOutDiscardsLateLogin(t *testing.T) {
 	// 退出后迟到的登录页面结果不能恢复账号，关闭后实例可复用。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
@@ -164,16 +216,17 @@ func TestSearchPagingAndMediaMapping(t *testing.T) {
 	// 搜索须保留分页、完整 ID 和来源标识；此前漏掉 Source 导致点播时找不到音源。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/soso/fcgi-bin/search_for_qq_cp":
-			if r.URL.Query().Get("p") != "2" {
-				t.Error("wrong search page")
+		case "/cgi-bin/musics.fcg":
+			if !strings.HasPrefix(r.URL.Query().Get("sign"), "zzc") {
+				t.Error("search request was not signed")
 			}
-			reply(w, object{"code": 0, "data": object{"song": object{"totalnum": 61, "list": []any{object{"songmid": "songMid", "songname": "Song", "media_mid": "mediaMid", "albummid": "albumMid", "interval": 123, "singer": []any{object{"mid": "artistMid", "name": "Singer"}}}}}}})
-		case "/soso/fcgi-bin/client_music_search_songlist":
-			if r.URL.Query().Get("page_no") != "1" {
-				t.Error("wrong playlist page")
+			k, m := moduleRequest(t, r)
+			p := obj(m["param"])
+			if number(p["page_num"]) != 2 || number(p["num_per_page"]) != 30 || str(p["query"]) != "q" || number(p["search_type"]) != 0 || len(str(p["searchid"])) != 37 {
+				t.Error("wrong search request")
 			}
-			fmt.Fprint(w, `{"code":0,"data":{"list":[{"dissid":9007199254740993,"dissname":"List"}]}}`)
+			song := object{"list": []any{object{"songmid": "songMid", "songname": "Song", "media_mid": "mediaMid", "albummid": "albumMid", "interval": 123, "singer": []any{object{"mid": "artistMid", "name": "Singer"}}}}}
+			moduleReply(w, k, object{"body": object{"song": song}, "meta": object{"sum": 61}})
 		case "/cgi-bin/musicu.fcg":
 			k, m := moduleRequest(t, r)
 			p := obj(m["param"])
@@ -181,6 +234,11 @@ func TestSearchPagingAndMediaMapping(t *testing.T) {
 				t.Error("media mid lost")
 			}
 			moduleReply(w, k, object{"midurlinfo": []any{object{"purl": "RS03mediaMid.mp3?vkey=private"}}, "sip": []string{"https://audio.example/"}})
+		case "/soso/fcgi-bin/client_music_search_songlist":
+			if r.URL.Query().Get("page_no") != "1" {
+				t.Error("wrong playlist page")
+			}
+			fmt.Fprint(w, `{"code":0,"data":{"list":[{"dissid":9007199254740993,"dissname":"List"}]}}`)
 		default:
 			t.Error("unexpected path")
 			w.WriteHeader(404)
@@ -205,6 +263,35 @@ func TestSearchPagingAndMediaMapping(t *testing.T) {
 		t.Fatal("invalid mid accepted")
 	}
 }
+
+// 搜索偶发 2001 风控码时换搜索 ID 重试一次，避免把可恢复的风控当成搜索失败。
+func TestSearchRetriesRejectedRequest(t *testing.T) {
+	n := 0
+	var ids []string
+	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
+		k, m := moduleRequest(t, r)
+		if m["module"] != "music.search.SearchCgiService" {
+			t.Error("unexpected request")
+			return
+		}
+		ids = append(ids, str(obj(m["param"])["searchid"]))
+		n++
+		if n == 1 {
+			reply(w, object{"code": 0, k: object{"code": 2001}})
+			return
+		}
+		song := object{"list": []any{object{"songmid": "songMid", "songname": "Song"}}}
+		moduleReply(w, k, object{"body": object{"song": song}, "meta": object{"sum": 1}})
+	})
+	r, e := s.Search("q", music.SearchTracks, 0)
+	if e != nil || len(r.Tracks) != 1 || r.More {
+		t.Fatalf("retry failed: %v %+v", e, r)
+	}
+	if n != 2 || ids[0] == ids[1] {
+		t.Fatalf("requests=%d ids=%v", n, ids)
+	}
+}
+
 func TestStreamLooksUpMissingMediaMid(t *testing.T) {
 	// 搜索结果缺少 media mid 时，播放须先补全文件标识，避免向 vkey 请求错误的文件。
 	looked := false

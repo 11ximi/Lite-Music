@@ -68,6 +68,7 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 		smoking = 1
 	}
 	smoking = s.AnimateTo("smoke", smoking, ui.Animation{Duration: 600 * time.Millisecond})
+	active := c.WindowActive()
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
 		at := st.v
 		if !st.active {
@@ -106,10 +107,10 @@ func (a *app) scrubber(c *ui.Context, st *scrubState, track, fill ui.Color, heig
 			p.Fill(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, fill, k/2)
 		}
 		switch {
-		case smoking > 0.01 && (pl.Playing() || smoking < 1):
+		case active && smoking > 0.01 && (pl.Playing() || smoking < 1):
 			// 烟雾每秒绘制 30 帧已足够平滑，相比 120 Hz 屏幕全速绘制仅需四分之一开销。
 			p.After(time.Second / 30)
-		case pl.Playing() && !st.active && dur > 0:
+		case active && pl.Playing() && !st.active && dur > 0:
 			// 进度填充移动一个屏幕像素后才重绘，不必每帧更新。
 			perPixel := dur / float64(r.W*p.Scale())
 			p.After(max(16*time.Millisecond, secs(perPixel)))
@@ -339,7 +340,7 @@ func (a *app) playerBar(c *ui.Context) {
 	a.tickTimes(c)
 	// 底层有内容时显示磨砂边缘及顶部细线。
 	edge := ui.Box(c.Key("bottom-edge")).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).
-		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: p.bg})
+		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: a.settings.edgeBackground(c, p.bg)})
 	edge.Opacity(edgeShown(edge, a.underBottom))
 	// 控制区保持居中，两侧平分剩余空间；窄屏中控制区可缩到 140 逻辑像素，歌曲区仍保留封面、部分标题和心形按钮。
 	const controls = 3*32 + 2*4 // 歌词、队列和扬声器
