@@ -119,8 +119,8 @@ func (c *Cache) part(st *music.Stream) *os.File {
 	c.mu.Lock()
 	limit := c.limit
 	c.mu.Unlock()
-	// 单曲超过缓存上限的四分之一会挤掉太多歌曲。
-	if limit <= 0 || st.Size > limit/4 {
+	// 单曲超过缓存上限的一半会挤掉太多歌曲；一半以内的小上限仍能保留一首。
+	if limit <= 0 || st.Size > limit/2 {
 		return nil
 	}
 	if os.MkdirAll(c.dir, 0o700) != nil {
@@ -140,7 +140,7 @@ func (c *Cache) keep(source, id, quality string, st *music.Stream, part string, 
 	c.mu.Lock()
 	limit := c.limit
 	c.mu.Unlock()
-	if n > limit/4 {
+	if n > limit/2 {
 		return part, false
 	}
 	kept := *st

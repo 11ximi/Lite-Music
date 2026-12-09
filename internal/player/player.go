@@ -175,6 +175,46 @@ func (p *Player) PlayTrack(tracks []music.Track, i int) {
 	p.playQueue(tracks, i, stay)
 }
 
+// PlayQueuedTrack 保留队列及播放顺序，播放听众点选的曲目；已有曲目直接定位，
+// 新曲追加到队列并排在当前曲目之后。点击当前曲目时继续播放，不重新加载。
+// 手动选歌结束电台补充；不能播放时停留在该曲并说明原因。
+func (p *Player) PlayQueuedTrack(t music.Track) {
+	p.endRadio()
+	for at, i := range p.order {
+		queued := p.queue[i]
+		if queued.Source != t.Source || queued.ID != t.ID {
+			continue
+		}
+		if at == p.at && p.track != nil {
+			if !p.playing {
+				if p.out == nil {
+					p.TogglePlay()
+				} else {
+					// 点选当前曲目只恢复播放，即使临近结尾也不回到开头。
+					p.playing = true
+					p.record()
+					if !p.seeking && !p.out.Playing() {
+						p.out.Play()
+					}
+					p.fade.fade(1, fadeIn, nil)
+					p.sync()
+				}
+			}
+			return
+		}
+		p.loadSkipping(at, 0, stay, true, 0)
+		return
+	}
+
+	i := len(p.queue)
+	p.queue = append(p.queue, t)
+	at := min(max(p.at+1, 0), len(p.order))
+	p.order = append(p.order, 0)
+	copy(p.order[at+1:], p.order[at:])
+	p.order[at] = i
+	p.loadSkipping(at, 0, stay, true, 0)
+}
+
 // PlayShuffled 以随机顺序替换队列（任意一首可排第一），并开启随机播放。
 func (p *Player) PlayShuffled(tracks []music.Track) {
 	p.shuffle = true
@@ -682,8 +722,8 @@ func (p *Player) loadCover(gen int, t *music.Track) {
 		return
 	}
 	go func() {
-		// 系统以小图显示，如“正在播放”所示。
-		cover, err := music.Fetch(music.SizedImage(url, 600))
+		// 系统以小图显示，如“正在播放”所示；300 像素足够，也少下载一首歌的时间。
+		cover, err := music.Fetch(music.SizedImage(url, 300))
 		if err == nil {
 			p.post(func() {
 				if gen == p.gen {

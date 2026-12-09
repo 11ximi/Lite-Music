@@ -26,6 +26,31 @@ var searchKinds = []struct {
 type searchData struct {
 	res  music.SearchResult
 	page paged
+	used uint64 // 音源内的访问顺序，不依赖系统时间
+}
+
+const searchCacheLimit = 16
+
+// touchSearch 保留最近访问的搜索；分页结果与关键词历史分别管理。
+func (l *library) touchSearch(r route, d *searchData) {
+	var newest uint64
+	for _, cached := range l.searches {
+		newest = max(newest, cached.used)
+	}
+	d.used = newest + 1
+	for len(l.searches) > searchCacheLimit {
+		var oldest route
+		var found bool
+		for key, cached := range l.searches {
+			if key != r && (!found || cached.used < l.searches[oldest].used) {
+				oldest, found = key, true
+			}
+		}
+		if !found {
+			break
+		}
+		delete(l.searches, oldest)
+	}
 }
 
 // search 沿用上次搜索类型。
@@ -56,11 +81,16 @@ func (a *app) searchFor(r route) {
 // loadSearch 按需或强制加载首页结果。
 func (a *app) loadSearch(r route, again bool) {
 	lib := a.libOf(r.src)
-	if lib == nil || lib.searches[r] != nil && !again {
+	if lib == nil {
+		return
+	}
+	if d := lib.searches[r]; d != nil && !again {
+		lib.touchSearch(r, d)
 		return
 	}
 	d := &searchData{}
 	lib.searches[r] = d
+	lib.touchSearch(r, d)
 	a.moreResults(lib, r, d)
 }
 
@@ -74,6 +104,10 @@ func (a *app) moreResults(lib *library, r route, d *searchData) {
 	go func() {
 		res, err := answered(lib.src.Search(r.query, r.kind, offset))
 		a.post(func() {
+			// 已淘汰、重新搜索或退出账号的结果不能回写，也不能弹出过期的登录提示。
+			if lib.searches[r] != d {
+				return
+			}
 			d.page.loading = false
 			if err != nil {
 				d.page.err = a.problem(lib, err, T("The search failed"))

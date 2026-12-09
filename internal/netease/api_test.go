@@ -124,7 +124,7 @@ func TestSearchAndSuggestions(t *testing.T) {
 	for _, c := range cases {
 		t.Run(string(c.kind), func(t *testing.T) {
 			s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
-				expectPath(t, path, "/api/search/get")
+				expectPath(t, path, "/api/cloudsearch/pc")
 				if str(b["s"]) != "测试" || number(b["type"]) != int64(c.typ) || number(b["offset"]) != 50 || number(b["limit"]) != 50 {
 					t.Error("搜索参数错误")
 				}
@@ -183,6 +183,24 @@ func TestSearchAndSuggestions(t *testing.T) {
 	}
 	if _, err = s.Search("x", "invalid", 0); !errors.Is(err, music.ErrUnsupported) {
 		t.Error("接受了不支持的搜索类型")
+	}
+}
+
+// 网易云图片地址带上 CDN 缩放占位符，播放与列表按显示尺寸取图，不再下载原图。
+func TestImageUsesTheCDNSize(t *testing.T) {
+	cases := map[string]string{
+		"http://p1.music.126.net/a.jpg":                "https://p1.music.126.net/a.jpg?param={size}y{size}",
+		"https://p2.music.126.net/b.jpg":               "https://p2.music.126.net/b.jpg?param={size}y{size}",
+		"https://p3.music.126.net/c.jpg?param=200y200": "https://p3.music.126.net/c.jpg?param=200y200",
+		"https://img.test/d.jpg":                       "https://img.test/d.jpg",
+	}
+	for in, want := range cases {
+		if got := image(in); got != want {
+			t.Errorf("image(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := music.SizedImage(image("http://p1.music.126.net/a.jpg"), 96); got != "https://p1.music.126.net/a.jpg?param=96y96" {
+		t.Errorf("按尺寸取图 = %q", got)
 	}
 }
 

@@ -282,5 +282,14 @@ func first(values ...any) any {
 	}
 	return nil
 }
-func image(v any) string    { return strings.Replace(str(v), "http://", "https://", 1) }
+
+// image 返回 HTTPS 地址，并让网易云图片 CDN 预留显示尺寸；music.SizedImage
+// 会把 {size} 换成实际请求的像素宽度，避免每张封面都下载几百 KB 的原图。
+func image(v any) string {
+	u := strings.Replace(str(v), "http://", "https://", 1)
+	if strings.Contains(u, ".music.126.net/") && !strings.Contains(u, "?") {
+		u += "?param={size}y{size}"
+	}
+	return u
+}
 func jsonText(v any) string { b, _ := json.Marshal(v); return string(b) }

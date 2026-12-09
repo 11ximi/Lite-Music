@@ -1,0 +1,83 @@
+package app
+
+import (
+	"runtime"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// 窗口先创建为支持材质的透明表面，再按用户选择切换，保证 Windows 可在运行中启用玻璃。
+const materialBackground = "light-dark(#ffffff, #141416)"
+
+func (s settings) windowVibrancy() mygo.Vibrancy {
+	if s.WindowMaterial == "glass" {
+		return mygo.VibrancyGlass
+	}
+	return mygo.VibrancyNone
+}
+
+func (a *app) applyWindowMaterial() {
+	for _, w := range []*mygo.Window{a.win, a.settingsWin} {
+		if w == nil {
+			continue
+		}
+		w.SetVibrancy(a.settings.windowVibrancy())
+		bg := materialBackground
+		if a.settings.WindowMaterial == "transparent" || a.settings.WindowMaterial == "glass" {
+			bg = "#00000000"
+		}
+		w.SetBackgroundColor(bg)
+	}
+	a.material = a.settings.WindowMaterial
+}
+
+// materialOpacity 只降低背景的不透明度，文字、封面和控件保持清晰。
+// 侧栏比内容略透，保持层次，同时统一两者的色调。
+func (s settings) materialOpacity(c *ui.Context) (bg, sidebar float32) {
+	switch s.WindowMaterial {
+	case "glass":
+		if c.Vibrancy() {
+			return 0.78, 0.72
+		}
+	case "transparent":
+		if s.translucent(c) {
+			return 0.9, 0.88
+		}
+	}
+	return 1, 1
+}
+
+// edgeBackground 是滚动边缘叠在页面上的底色。材质模式下页面底色已经半透明，
+// 再叠一整层会在顶栏和播放栏形成一条暗带，因此只加很轻的一层。
+func (s settings) edgeBackground(c *ui.Context, bg ui.Color) ui.Color {
+	if s.translucent(c) {
+		return bg.Alpha(0.12)
+	}
+	return bg
+}
+
+// translucent 表示窗口表面能让桌面透出；Linux 没有合成材质，保持不透明。
+func (s settings) translucent(c *ui.Context) bool {
+	switch s.WindowMaterial {
+	case "glass":
+		return c.Vibrancy()
+	case "transparent":
+		return runtime.GOOS != "linux"
+	}
+	return false
+}
+
+func (s settings) materialPalette(c *ui.Context, p palette) palette {
+	bg, sidebar := s.materialOpacity(c)
+	p.bg = p.bg.Alpha(bg)
+	p.sidebar = p.sidebar.Alpha(sidebar)
+	return p
+}
+
+func materialDescription() string {
+	if runtime.GOOS == "linux" {
+		return T("Glass requires system support; otherwise an opaque background is used")
+	}
+	return T("Changes apply immediately; text and controls stay opaque")
+}

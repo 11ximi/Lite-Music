@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/kugou"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
 	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
@@ -128,8 +127,7 @@ func TestBuiltInSourcesFrame(t *testing.T) {
 	a := localApp(t)
 	sources := []music.Source{
 		netease.New(t.TempDir()),
-		qqmusic.New(t.TempDir()),
-		kugou.New(t.TempDir()),
+		qqmusic.New(t.TempDir(), nil),
 	}
 	for _, src := range sources {
 		defer src.(interface{ Close() error }).Close()

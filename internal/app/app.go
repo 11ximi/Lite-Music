@@ -8,12 +8,12 @@ import (
 	"runtime/debug"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/kugou"
 	"github.com/YisuCoder/Lite-Music/internal/local"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
@@ -86,14 +86,16 @@ type app struct {
 	naming     nameDialog   // 正在询问的歌单名称
 	deleting   deleteDialog // 是否显示删除歌单确认
 	toast      string       // 只显示一次的消息
+	homeToast  bool         // 下次首页加载完成后提示已刷新
 	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
 	trackList ui.ListState
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
-	pageScroll ui.ScrollState
-	navScroll  ui.ScrollState
-	scrolled   route // trackList 和 pageScroll 所属页面
+	pageScroll      ui.ScrollState
+	navScroll       ui.ScrollState
+	scrolled        route           // trackList 和 pageScroll 所属页面
+	browseRowsCache browseRowsCache // 当前浏览页的分行结果，刷新或列数变化后重建
 
 	mineCollapsed, savedCollapsed bool
 
@@ -154,7 +156,8 @@ type app struct {
 
 	settings    settings
 	settingsWin *mygo.Window
-	cacheUsed   int64 // 歌曲缓存占用字节数，测量前为 -1
+	material    string // 已应用的窗口材质
+	cacheUsed   int64  // 歌曲缓存占用字节数，测量前为 -1
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
@@ -214,17 +217,14 @@ func userDataDir(sub string) string {
 	return filepath.Join(dir, sub)
 }
 
-// makeSources 创建四个内置音源，并激活上次使用的音源。
+// makeSources 创建三个内置音源，并激活上次使用的音源。
 func (a *app) makeSources() {
-	// 内置音源使用应用内的独立网页登录。
-	music.SetSignInPage(a.showSourceSignInPage)
 	a.local = local.New(userDataDir("local"))
 	builtIn := newLibrary(a.local)
 	a.allLibs = []*library{
 		builtIn,
 		newLibrary(netease.New(userDataDir("netease"))),
-		newLibrary(qqmusic.New(userDataDir("qqmusic"))),
-		newLibrary(kugou.New(userDataDir("kugou"))),
+		newLibrary(qqmusic.New(userDataDir("qqmusic"), a.showSourceSignInPage)),
 	}
 	a.enabledChanged()
 	a.library = a.libs[0]
@@ -306,6 +306,14 @@ func Run() error {
 		a.settings = loadSettings()
 		a.settings.applyAppearance()
 		i18n.SetLanguage(i18n.Resolve(a.settings.Language, systemLanguages()))
+		// 封面按显示器缩放取图：普通屏不下载两倍图，移到大屏后重新计算。
+		scaleOf := func() {
+			if ds := mygo.Screen.Displays(); len(ds) > 0 {
+				setImageScale(ds[0].ScaleFactor)
+			}
+		}
+		scaleOf()
+		mygo.Screen.OnDisplaysChanged(scaleOf)
 		a.npPane = a.lyricsPaneChosen()
 		if a.settings.PlayerStyle != "" {
 			go retroBitmaps() // 首次显示播放页前已渲染
@@ -337,10 +345,13 @@ func Run() error {
 			TitleBarHeight: buttonsHeight,
 			// 参照 macOS 26 侧栏应用，将按钮放在侧栏内并与角落留距。
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
-			Vibrancy:             mygo.VibrancySidebar,
-			BackgroundColor:      "light-dark(#ffffff, #141416)",
+			Vibrancy:             mygo.VibrancyGlass,
+			Transparent:          true,
+			BackgroundColor:      materialBackground,
 			Content:              ui.View(a.view),
 		})
+		// 先以玻璃表面创建，切换材质时无需重建窗口。
+		a.applyWindowMaterial()
 		a.setMenu()
 		if msg := a.applyGlobalShortcuts(); msg != "" {
 			log.Print(msg)
@@ -357,6 +368,8 @@ func Run() error {
 		a.win.OnHide(a.syncDock)
 		// 隐藏一段时间后归还页面堆内存，否则 Go 可能保留数分钟。
 		a.win.OnHide(func() { go debug.FreeOSMemory() })
+		// 启动时读取目录、歌单并解码封面留下较大的临时堆，安静后归还系统。
+		time.AfterFunc(12*time.Second, func() { debug.FreeOSMemory() })
 		// 窗口显示或重新激活且缓存过期时刷新内容。
 		a.win.OnFocus(a.freshenHome)
 		a.applyTray()
