@@ -50,6 +50,30 @@ type settings struct {
 	Smoke bool `json:"smoke"`
 	// LyricsStage 在正在播放中用舞台样式显示歌词。
 	LyricsStage bool `json:"lyricsStage"`
+	// DesktopLyrics 在其他窗口上方单独显示当前两句歌词，首版仅 Windows。
+	DesktopLyrics bool `json:"desktopLyrics,omitempty"`
+	// DesktopLyricsSize 是桌面歌词当前行的字号。
+	DesktopLyricsSize float64 `json:"desktopLyricsSize,omitempty"`
+	// DesktopLyricsColor 是桌面歌词当前行的预设颜色 ID。
+	DesktopLyricsColor string `json:"desktopLyricsColor,omitempty"`
+	// DesktopLyricsSingle 只显示当前一句；关闭时同时显示下一句。
+	DesktopLyricsSingle bool `json:"desktopLyricsSingle,omitempty"`
+	// DesktopLyricsAppearance 是独立歌词窗口的 light 或 dark，空值使用 dark。
+	DesktopLyricsAppearance string `json:"desktopLyricsAppearance,omitempty"`
+	// DesktopLyricsMode 是 smooth、line 或 karaoke，空值使用平滑滚动。
+	DesktopLyricsMode string `json:"desktopLyricsMode,omitempty"`
+	// DesktopLyricsCustomColor 保存取色器或手动输入的十六进制颜色。
+	DesktopLyricsCustomColor string `json:"desktopLyricsCustomColor,omitempty"`
+	// DesktopLyricsBelow 关闭置顶；默认置顶，避免旧配置缺少字段时行为改变。
+	DesktopLyricsBelow bool `json:"desktopLyricsBelow,omitempty"`
+	// DesktopLyricsWindowedOnly 在其他应用全屏时隐藏歌词。
+	DesktopLyricsWindowedOnly bool `json:"desktopLyricsWindowedOnly,omitempty"`
+	// DesktopLyricsPositions 按显示器保存相对工作区的位置。
+	DesktopLyricsPositions map[string]desktopLyricsPosition `json:"desktopLyricsPositions,omitempty"`
+	// DesktopLyricsDisplay 是歌词最后所在的显示器。
+	DesktopLyricsDisplay string `json:"desktopLyricsDisplay,omitempty"`
+	// DesktopLyricsLocked 让指针穿过桌面歌词窗口，避免挡住桌面操作。
+	DesktopLyricsLocked bool `json:"desktopLyricsLocked,omitempty"`
 	// StageStyle 是舞台歌词样式（stageStyles）；空为 Folia 经典样式。
 	StageStyle string `json:"stageStyle,omitempty"`
 	// PlayerStyle 是正在播放的播放器样式（playerStyles）；空为封面样式。
@@ -84,7 +108,7 @@ type settings struct {
 const settingsVersion = 1
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
 }
 
 func settingsPath() (string, error) {
