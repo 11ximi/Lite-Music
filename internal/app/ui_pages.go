@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -295,11 +294,9 @@ func (a *app) playButtons(c *ui.Context, tracks []music.Track) {
 			a.pl.ToggleShuffle()
 		}
 		a.pl.PlayQueue(tracks, firstPlayable(tracks))
-		a.rememberPlayingFrom(a.route)
 	}
 	if pillButton(c.Key("shuffle"), iconShuffle, T("Shuffle"), p.hover.Over(p.bg), p.text).Clicked() {
 		a.pl.PlayShuffled(tracks)
-		a.rememberPlayingFrom(a.route)
 	}
 }
 
@@ -411,15 +408,6 @@ func (a *app) trackRows(c *ui.Context, tracks []music.Track, covers bool, header
 	if a.route.page == pagePlaylist {
 		pid = a.route.id
 	}
-	if a.locateSong {
-		a.locateSong = false
-		if i := trackIndex(tracks, a.pl.Current()); i >= 0 {
-			// 第零行是页头，歌曲行比曲目下标多一。
-			a.trackList.ScrollTo(i+1, ui.Start)
-		} else {
-			a.locateInQueue()
-		}
-	}
 	top, bottom := a.insets(c)
 	// 视口外的行及边界标记不构建，滚离首尾时据此判断内容仍在上下栏后方。
 	a.underTop, a.underBottom = true, true
@@ -441,54 +429,27 @@ func (a *app) trackRows(c *ui.Context, tracks []music.Track, covers bool, header
 		}
 		a.trackRow(c, tracks, i-1, covers, pid)
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+	// 第零行是页头，歌曲行比曲目下标多一；只滚动当前列表，不改变页面或播放状态。
+	at := a.locateCache.track(tracks, a.pl.Current())
+	if at >= 0 {
+		at++
+	}
+	a.locateButton(c, at, bottom)
 }
 
-// rememberPlayingFrom 记录可滚动歌曲页及其队列快照，不把首页卡片误认作歌曲列表。
-func (a *app) rememberPlayingFrom(r route) {
-	if r.src == "" {
-		r.src = a.id
+// locateButton 在列表右下角铺定位键，点击把 at 行滚到中间；at 为负数时不显示，
+// 表示当前列表里没有正在播放的歌曲。
+func (a *app) locateButton(c *ui.Context, at int, bottom float32) {
+	if at < 0 {
+		return
 	}
-	a.playingFrom, a.playingQueue = r, a.pl.Queue()
-}
-
-// routeTracks 只返回已缓存的歌曲列表；缓存失效时仍可在队列中找到当前曲目。
-func (a *app) routeTracks(r route) []music.Track {
-	lib := a.libOf(r.src)
-	if lib == nil {
-		return nil
+	p := a.pal
+	locate := iconButton(c.Key("locate-current"), iconLocate, 18, p.text, T("Locate Current Song")).
+		Absolute().Right(24).Bottom(bottom+16).Size(38, 38).Radius(19).
+		Background(p.sidebar).Border(0.5, p.press).Shadow(0, 2, 8, 0, p.cardShade)
+	if locate.Clicked() {
+		a.trackList.ScrollTo(at, ui.Center)
 	}
-	switch r.page {
-	case pagePlaylist:
-		if pl := lib.playlists[r.id]; pl != nil {
-			return pl.Tracks
-		}
-	case pageAlbum:
-		if d := lib.albums[r.id]; d != nil && d.album != nil {
-			return d.album.Tracks
-		}
-	case pageArtist:
-		if d := lib.artists[r.id]; d != nil && d.page != nil {
-			return d.page.Tracks
-		}
-	case pageLiked:
-		return lib.likedList
-	case pageSearch:
-		if d := lib.searches[r]; d != nil && r.kind == music.SearchTracks {
-			return d.res.Tracks
-		}
-	case pageSection:
-		page := lib.home
-		if r.id != "" {
-			if d := lib.browses[r.id]; d != nil {
-				page = d.page
-			}
-		}
-		at, err := strconv.Atoi(r.query)
-		if page != nil && err == nil && at >= 0 && at < len(page.Sections) {
-			return page.Sections[at].Tracks
-		}
-	}
-	return nil
 }
 
 // trackIndex 按音源和曲目 ID 查找，避免不同音源的同名 ID 被误定位。
@@ -499,29 +460,6 @@ func trackIndex(tracks []music.Track, current *music.Track) int {
 		}
 	}
 	return -1
-}
-
-// locateCurrentSong 优先返回播放来源，沿用浏览历史；无法还原来源时定位到队列。
-func (a *app) locateCurrentSong() {
-	if a.pl.Current() == nil {
-		return
-	}
-	r := a.playingFrom
-	if sameList(a.playingQueue, a.pl.Queue()) && trackIndex(a.routeTracks(r), a.pl.Current()) >= 0 {
-		if r.page == pageArtist {
-			a.libOf(r.src).artists[r.id].tab = artistSongs
-		}
-		a.open(r)
-		a.locateSong = true
-		return
-	}
-	a.locateInQueue()
-}
-
-// locateInQueue 每次主动定位都重新滚到当前行，包括在队列中手动滚远后。
-func (a *app) locateInQueue() {
-	a.locateSong = false
-	a.nowPlaying, a.npPane, a.queueAt = true, paneQueue, -1
 }
 
 // sameTrack 同时比较音源和曲目 ID。

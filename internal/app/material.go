@@ -47,10 +47,15 @@ func (a *app) applyWindowMaterial() {
 }
 
 // materialOpacity 只降低背景的不透明度，文字、封面和控件保持清晰。
-// 侧栏比内容略透，保持层次，同时统一两者的色调。
-func (s settings) materialOpacity(c *ui.Context) (bg, sidebar float32) {
+// 侧栏比内容略透，保持层次，同时统一两者的色调。Windows 上有壁纸时侧栏用
+// 自绘玻璃模糊它，玻璃画出来是不透明的，采到半透明的画面会让侧栏比内容暗一截，
+// 所以壁纸铺满窗口时保持不透明。
+func (s settings) materialOpacity(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
 	switch s.WindowMaterial {
 	case "glass":
+		if wallpaper && glassFallback {
+			return 1, 1
+		}
 		if c.Vibrancy() {
 			return 0.78, 0.72
 		}
@@ -82,8 +87,8 @@ func (s settings) translucent(c *ui.Context) bool {
 	return false
 }
 
-func (s settings) materialPalette(c *ui.Context, p palette) palette {
-	bg, sidebar := s.materialOpacity(c)
+func (s settings) materialPalette(c *ui.Context, p palette, wallpaper bool) palette {
+	bg, sidebar := s.materialOpacity(c, wallpaper)
 	p.bg = p.bg.Alpha(bg)
 	p.sidebar = p.sidebar.Alpha(sidebar)
 	return p

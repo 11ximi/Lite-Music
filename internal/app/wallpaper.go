@@ -174,11 +174,10 @@ func (a *app) clearWallpaper() {
 }
 
 // wallpaperBackground 每帧仅合成一张静态位图，不主动请求动画帧。
-func (a *app) wallpaperBackground(c *ui.Context) bool {
+func (a *app) wallpaperBackground(c *ui.Context) {
 	if a.wallpaper.bmp == nil {
-		return false
+		return
 	}
 	ui.Image(c.Key("wallpaper"), a.wallpaper.bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).
 		Fit(ui.Cover).Opacity(float32(max(0, min(a.settings.WallpaperOpacity, 0.5)))).IgnoreInput(true)
-	return true
 }

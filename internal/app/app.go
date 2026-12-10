@@ -91,11 +91,8 @@ type app struct {
 	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
-	trackList ui.ListState
-	// 播放来源只关联当前队列，替换队列后不能误回到旧歌单。
-	playingFrom  route
-	playingQueue []music.Track
-	locateSong   bool // 切页后等待歌曲列表构建，再应用定位滚动
+	trackList   ui.ListState
+	locateCache locateCache
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
 	pageScroll      ui.ScrollState
 	navScroll       ui.ScrollState

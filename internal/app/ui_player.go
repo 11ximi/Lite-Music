@@ -202,7 +202,7 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
 		Step(0.01).AutoFocus().FocusRing(false).Label(T("Volume"))
 	if s.Changed() {
-		a.pl.SetVolume(a.volume)
+		a.setVolume(a.volume)
 	}
 	s.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pressed := s.Pressed()
@@ -234,7 +234,7 @@ func (a *app) scrollVolume(ev ui.InputEvent) bool {
 		return false
 	}
 	a.volume = min(1, max(0, a.volume-volumeScroll(ev)))
-	a.pl.SetVolume(a.volume)
+	a.setVolume(a.volume)
 	return true
 }
 
@@ -269,12 +269,7 @@ func (a *app) muteButton(c *ui.Context, color ui.Color) {
 		icon = iconMute
 	}
 	if iconButton(c.Key("mute"), icon, 16, color, T("Mute")).Clicked() {
-		if a.volume > 0 {
-			a.mutedFrom, a.volume = a.volume, 0
-		} else {
-			a.volume = max(a.mutedFrom, 0.5)
-		}
-		a.pl.SetVolume(a.volume)
+		a.toggleMute()
 	}
 }
 
@@ -283,7 +278,7 @@ func (a *app) volumeSlider(c *ui.Context, color, track ui.Color, width float32) 
 		a.muteButton(c, color)
 		s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Width(width).Height(16).FocusRing(false).Label(T("Volume"))
 		if s.Changed() {
-			a.pl.SetVolume(a.volume)
+			a.setVolume(a.volume)
 		}
 		hot := s.Hovered() || s.Pressed()
 		thick := float32(4)
@@ -343,7 +338,7 @@ func (a *app) playerBar(c *ui.Context) {
 		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: a.settings.edgeBackground(c, p.bg)})
 	edge.Opacity(edgeShown(edge, a.underBottom))
 	// 控制区保持居中，两侧平分剩余空间；窄屏中控制区可缩到 140 逻辑像素，歌曲区仍保留封面、部分标题和心形按钮。
-	const controls = 4*32 + 3*4 // 定位、歌词、队列和扬声器
+	const controls = 3*32 + 2*4 // 歌词、队列和扬声器
 	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
 			if tr == nil {
@@ -409,13 +404,6 @@ func (a *app) playerBar(c *ui.Context) {
 		})
 
 		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
-			locate := iconButton(c.Key("locate-current"), iconLocate, 16, p.muted, T("Locate Current Song")).Disabled(tr == nil)
-			if tr == nil {
-				locate.Opacity(0.35)
-			}
-			if locate.Clicked() {
-				a.locateCurrentSong()
-			}
 			lyr := p.muted
 			if a.nowPlaying {
 				lyr = p.accent

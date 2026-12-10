@@ -150,6 +150,8 @@ func TestNormGain(t *testing.T) {
 		// 音量较低时会提升，但不超过峰值。
 		{&music.Stream{Gain: 3, Peak: 0.8}, 1.25},
 		{&music.Stream{Gain: -4, Peak: 0}, 1},
+		// 没有峰值数据时不提升：不知道余量时放大就会削波，原声被压坏。
+		{&music.Stream{Gain: 6, Peak: 0}, 1},
 	} {
 		if g := normGain(c.st); math.Abs(g-c.want) > 1e-9 {
 			t.Errorf("%+v: %v, want %v", c.st, g, c.want)

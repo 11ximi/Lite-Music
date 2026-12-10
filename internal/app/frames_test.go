@@ -11,6 +11,7 @@ import (
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/netease"
 )
 
 // framesDir 读取 MM_FRAMES 指定的截图目录，未设置则跳过测试。
@@ -30,6 +31,30 @@ func TestHomeEmptyFrame(t *testing.T) {
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
 	saveFrame(t, dir, "home-empty.png", tt.Image())
+}
+
+// 设置 MM_FRAMES 后，保存音源卡片在浅色、深色和窄窗口下的图标与布局。
+func TestSourceCardsFrames(t *testing.T) {
+	dir := framesDir(t)
+	for _, size := range [][2]int{{640, 640}, {780, 640}, {1200, 780}} {
+		for _, dark := range []bool{false, true} {
+			a := localApp(t)
+			a.allLibs = a.libs
+			cloud := newFakeSource(netease.ID)
+			cloud.info.Name = "NetEase Cloud Music"
+			addFake(a, cloud).account = &music.Account{ID: "listener", Name: "Music Listener"}
+			other := newFakeSource("headphones")
+			other.info.Name = "Online Music"
+			addFake(a, other)
+			a.settings.DisabledSources = []string{other.info.ID}
+			a.libs = a.libs[:len(a.libs)-1]
+			a.settingsPage = "sources"
+			tt := ui.NewTester(a.settingsView, size[0], size[1])
+			tt.SetDark(dark)
+			settled(tt)
+			saveFrame(t, dir, fmt.Sprintf("sources-dark-%t-%dx%d.png", dark, size[0], size[1]), tt.Image())
+		}
+	}
 }
 
 // framesTracks 提供虚构乐队的带封面歌曲。

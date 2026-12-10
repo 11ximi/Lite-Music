@@ -15,7 +15,11 @@ func (s *Source) Like(id string, on bool) error {
 	if err := checkID(id); err != nil {
 		return err
 	}
-	return s.mutation("/api/radio/like", object{"trackId": id, "like": on, "alg": "itembased", "time": "3"})
+	if err := s.mutation("/api/radio/like", object{"trackId": id, "like": on, "alg": "itembased", "time": "3"}); err != nil {
+		return err
+	}
+	s.noteLike(id, on)
+	return nil
 }
 func (s *Source) CreatePlaylist(name string) (*music.Playlist, error) {
 	name = strings.TrimSpace(name)

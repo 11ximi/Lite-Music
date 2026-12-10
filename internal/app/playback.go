@@ -12,6 +12,4 @@ func (a *app) playTrack(tracks []music.Track, i int) {
 	} else {
 		a.pl.PlayTrack(tracks, i)
 	}
-	// 记下播放来源，定位按钮才能回到列表里的这首歌。
-	a.rememberPlayingFrom(a.route)
 }
