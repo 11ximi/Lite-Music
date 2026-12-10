@@ -101,6 +101,7 @@ type backdropCache struct {
 func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 	pl := a.pl
 	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
+	active := c.WindowActive()
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
 		// 无 GPU 时用更低分辨率且每首只绘制一次，雾效保持静止。
 		gpu := p.Accelerated()
@@ -121,8 +122,14 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 			bd.canvas, bd.before, bd.fadeAt = bd.before, bd.canvas, now
 		}
 		moving := fog && gpu && !still
-		lv, live := pl.Levels()
-		moved := bd.step(now, pl.Playing() && moving, lv, live && moving)
+		moved := false
+		if active {
+			lv, live := pl.Levels()
+			moved = bd.step(now, pl.Playing() && moving, lv, live && moving)
+		} else {
+			// 失焦后复用静态画布；恢复时从原漂移位置继续，不补算后台经过的时间。
+			bd.last = now
+		}
 		due := now.Sub(bd.at) >= backdropFrame-2*time.Millisecond
 		if bd.canvas == nil || bd.art != art || bd.tint != tint || bd.fog != fog || moved && due {
 			if bd.canvas == nil {
@@ -141,7 +148,7 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 		}
 		p.Image(bd.canvas.Bitmap(), r, ui.FillBox)
 		if bd.before != nil {
-			if k := float32(now.Sub(bd.fadeAt)) / float32(backdropFade); k < 1 {
+			if k := float32(now.Sub(bd.fadeAt)) / float32(backdropFade); active && k < 1 {
 				// 淡出时同时缓慢减速。
 				k = 1 - (1-k)*(1-k)*(1-k)
 				p.ImageRegion(bd.before.Bitmap(), ui.Rect{}, r, ui.ImageOptions{Tint: white.Alpha(1 - k)})

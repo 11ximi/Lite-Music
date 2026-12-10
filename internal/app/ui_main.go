@@ -17,7 +17,7 @@ const uiFont = "0xProto Nerd Font"
 
 func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
-	a.pal = paletteFor(&t)
+	a.pal = a.settings.materialPalette(c, paletteFor(&t))
 	p := a.pal
 	useAccent(&t, p)
 	t.Font = uiFont
@@ -36,7 +36,7 @@ func (a *app) view(c *ui.Context) {
 	// 系统材质不可用或壁纸接管背景时，显式铺满窗口，避免透明区域残留。
 	a.glass = glassPanes(c)
 	c.Root().Background(p.bg)
-	if c.Vibrancy() && a.wallpaper.bmp == nil {
+	if a.settings.translucent(c) && a.wallpaper.bmp == nil {
 		c.Root().Background(ui.Transparent)
 	}
 	root := ui.Box(c).Fill()
@@ -65,7 +65,8 @@ func (a *app) view(c *ui.Context) {
 				side.Material(sidebarGlass(p, wallpaper))
 			case wallpaper:
 				side.Background(p.sidebar.Alpha(0.15))
-			case !c.Vibrancy():
+			default:
+				// 材质模式下侧栏也叠一层同色调的半透明底色，避免与内容区色调断层。
 				side.Background(p.sidebar)
 			}
 			side.Children(func() { a.sidebar(c) })
@@ -288,7 +289,7 @@ func (a *app) clearSearch() {
 
 const playerBarHeight = 84
 
-const pageGap = 12
+const pageGap = 8
 
 // insets 返回上下浮栏占用高度，页面留出内边距后仍可滚动到栏下方。
 func (a *app) insets(c *ui.Context) (top, bottom float32) {
@@ -314,7 +315,7 @@ func topBar(c *ui.Context) float32 {
 	return max(c.TitleBar().Height, topBarHeight)
 }
 
-const topBarHeight = 40
+const topBarHeight = 36
 
 // startMark 标记滚动内容起点，上移后说明顶部栏下有内容。
 func (a *app) startMark(c *ui.Context) {
@@ -348,9 +349,9 @@ func edgeShown(el ui.Element, under bool) float32 {
 func (a *app) pageTop(c *ui.Context) {
 	top, _ := a.insets(c)
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.pal.bg})
-	// 指针悬停时也显示边缘，保持系统行为。
-	edge.Opacity(edgeShown(edge, a.underTop || edge.Hovered()))
+		Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackground(c, a.pal.bg)})
+	// 只有内容滚到栏下时才显示边缘；指针停留不改变顶栏外观。
+	edge.Opacity(edgeShown(edge, a.underTop))
 	if len(a.history) > 0 || len(a.forward) > 0 {
 		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
 			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, T("Back")).Disabled(len(a.history) == 0)
@@ -436,6 +437,9 @@ const homeFresh = time.Hour
 
 // loadHome 优先加载音源自定义首页，否则显示最近播放，歌单复用侧栏数据。
 func (a *app) loadHome(lib *library) {
+	if lib.homeLoading {
+		return
+	}
 	lib.homeLoading, lib.homeErr = true, ""
 	at := time.Now()
 	go func() {
@@ -453,13 +457,25 @@ func (a *app) loadHome(lib *library) {
 		}
 		a.post(func() {
 			lib.homeLoading = false
-			lib.home, lib.recent = home, recent
 			lib.homeAt = at
 			switch {
 			case homeErr != nil:
 				lib.homeErr = a.problem(lib, homeErr, T("Couldn't load this page"))
 			case recentErr != nil:
 				lib.homeErr = a.problem(lib, recentErr, T("Couldn't load this page"))
+			}
+			// 各结果分别更新：最近播放读取失败时，刚取回的首页仍应替换旧内容。
+			switch {
+			case homeErr == nil && home != nil:
+				lib.home, lib.recent = home, nil
+			case home == nil && homeErr == nil && recentErr == nil:
+				lib.home, lib.recent = nil, recent
+			}
+			if a.homeToast {
+				a.homeToast = false
+				if homeErr == nil && recentErr == nil {
+					a.toast = T("Recommendations updated")
+				}
 			}
 		})
 	}()

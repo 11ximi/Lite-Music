@@ -119,10 +119,25 @@ func browseLayout(page *music.Browse, pageID string, cols int) []browseRow {
 	return rows
 }
 
+// browseRowsCache 只保留当前页的布局；目录结果发布后整体替换，不原位修改分区。
+type browseRowsCache struct {
+	page *music.Browse
+	id   string
+	cols int
+	rows []browseRow
+}
+
+func (b *browseRowsCache) layout(page *music.Browse, id string, cols int) []browseRow {
+	if b.page != page || b.id != id || b.cols != cols {
+		*b = browseRowsCache{page: page, id: id, cols: cols, rows: browseLayout(page, id, cols)}
+	}
+	return b.rows
+}
+
 // browseRows 让页头随内容一同滚动。
 func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, header func(c *ui.Context)) {
 	cols := a.columns(c, 156)
-	layout := browseLayout(page, pageID, cols)
+	layout := a.browseRowsCache.layout(page, pageID, cols)
 	top, bottom := a.insets(c)
 	a.underTop, a.underBottom = true, true
 	rows := len(layout) + 1
@@ -149,7 +164,7 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 			}
 			ui.Box(c).Padding(0, 12, below, 12).Children(func() { a.featureCard(c, sec, pageID, r.section, now) })
 		case rowTitle:
-			a.browseTitle(c, sec, r.section == 0)
+			a.browseTitle(c, sec, pageID, r.section == 0)
 		case rowTrack:
 			a.trackRow(c, sec.Tracks, r.from, true, "")
 		default:
@@ -158,14 +173,30 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }
 
-// browseTitle 在分区还有更多内容时提供查看全部。
-func (a *app) browseTitle(c *ui.Context, sec *music.Section, first bool) {
+// browseTitle 在分区还有更多内容时提供查看全部；首页推荐歌单可强制刷新。
+func (a *app) browseTitle(c *ui.Context, sec *music.Section, pageID string, first bool) {
 	margin := float32(34)
 	if first {
 		margin = 0
 	}
 	ui.Row(c).Margin(margin, 12, 14, 12).AlignItems(ui.Baseline).Children(func() {
 		ui.Text(c, sec.Title).FontSize(19).FontWeight(700).LetterSpacing(-0.3).Grow(1).Shrink(1).MinWidth(0)
+		if pageID == "" && len(sec.Playlists) > 0 {
+			loading := a.library.homeLoading
+			refresh := roundButton(c.Key("refresh-recommended"), 16, a.pal.muted, T("Refresh Recommended Playlists")).Disabled(loading)
+			refresh.Children(func() {
+				// 加载时转圈，让点击后的重新请求看得见。
+				if loading {
+					ui.Spinner(c).Size(15, 15)
+					return
+				}
+				ui.Icon(c, iconRefresh).Size(16, 16)
+			})
+			if refresh.Clicked() {
+				a.homeToast = true
+				a.loadHome(a.library)
+			}
+		}
 		if sec.MorePage != "" {
 			more := ui.ButtonBase(c.Key("more")).Padding(2, 8).Radius(6).FocusRing(false).Label(T("See All"))
 			if more.Hovered() {
@@ -196,7 +227,7 @@ func (a *app) cardRow(c *ui.Context, sec *music.Section, r browseRow, cols int) 
 				a.showCard(c.Key(sec.Shows[i].ID), &sec.Shows[i])
 			case rowLinks:
 				l := &sec.Links[i]
-				if a.coverCard(c.Key(l.Page), l.Title, l.ImageURL, l.Subtitle, nil) {
+				if a.coverCardWith(c.Key(l.Page), l.Title, l.ImageURL, navIcon(l.Icon), l.Subtitle, nil) {
 					a.open(route{page: pageBrowse, id: l.Page})
 				}
 			}

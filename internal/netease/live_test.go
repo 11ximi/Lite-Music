@@ -31,10 +31,22 @@ func TestLiveReadOnly(t *testing.T) {
 		t.Logf("公开搜索：歌曲 %d，下一页 %v", len(result.Tracks), result.More)
 		if len(result.Tracks) == 0 {
 			t.Error("公开搜索未返回歌曲")
+		} else if result.Tracks[0].Album.ImageURL == "" {
+			t.Error("公开搜索首曲缺少封面")
 		}
 		for _, track := range result.Tracks {
 			if track.Source != ID {
 				t.Error("公开搜索歌曲缺少音源标记")
+			}
+		}
+	}
+	if home, err := s.Home(); err != nil {
+		t.Errorf("公开首页失败：%v", err)
+	} else if len(home.Sections) > 0 {
+		for _, l := range home.Sections[0].Links {
+			t.Logf("首页入口 %s 封面：%q", l.Title, l.ImageURL)
+			if l.ImageURL == "" {
+				t.Errorf("首页入口 %s 缺少封面", l.Title)
 			}
 		}
 	}

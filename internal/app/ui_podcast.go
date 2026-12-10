@@ -130,7 +130,7 @@ func (a *app) showPage(c *ui.Context) {
 	}
 	show := d.show
 	cur := a.pl.Current()
-	a.scrollPage(c, func() {
+	header := func(c *ui.Context) {
 		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
 			ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
 				a.coverFill(c, show.ImageURL, 600, 14)
@@ -168,14 +168,30 @@ func (a *app) showPage(c *ui.Context) {
 			})
 		})
 		a.section(c, T("Episodes"))
-		for i := range d.episodes {
-			a.episodeRow(c.Key(d.episodes[i].ID), d, i, cur)
+	}
+	top, bottom := a.insets(c)
+	// 视口外不构建边界标记，滚离首尾时仍保留边缘遮罩。
+	a.underTop, a.underBottom = true, true
+	rows := len(d.episodes) + 2
+	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
+		switch i {
+		case 0:
+			ui.Column(c).Children(func() {
+				a.startMark(c)
+				header(c)
+			})
+		case rows - 1:
+			ui.Column(c).Children(func() {
+				a.pageFoot(c, &d.page, func() { a.loadEpisodes(lib, id) })
+				if d.page.loaded && len(d.episodes) == 0 {
+					a.empty(c, T("No episodes yet"))
+				}
+				a.endMark(c)
+			})
+		default:
+			a.episodeRow(c.Key(d.episodes[i-1].ID), d, i-1, cur)
 		}
-		a.pageFoot(c, &d.page, func() { a.loadEpisodes(lib, id) })
-		if d.page.loaded && len(d.episodes) == 0 {
-			a.empty(c, T("No episodes yet"))
-		}
-	})
+	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
 }
 
 func episodeCount(n int) string {
@@ -218,7 +234,7 @@ func (a *app) episodeRow(c *ui.Context, d *showData, i int, cur *music.Track) {
 		ui.Text(c, clock(time.Duration(tr.Duration)*time.Millisecond)).FontSize(12).FontFeatures("tnum").TextColor(p.muted)
 	})
 	if row.Clicked() {
-		a.pl.PlayTrack(d.episodes, i)
+		a.playTrack(d.episodes, i)
 	}
 }
 
