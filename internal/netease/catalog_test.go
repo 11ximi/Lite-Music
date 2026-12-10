@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPlaylistOrderAndBatches(t *testing.T) {
@@ -166,6 +167,53 @@ func TestLikedPagesAndUserPlaylists(t *testing.T) {
 	}
 	if len(p) != 1001 || !p[0].Mine || !p[0].Fixed || !p[1].Saved || p[1].Mine || !reflect.DeepEqual(offsets, []int64{0, 1000}) {
 		t.Error("我的歌单分页或归属错误")
+	}
+}
+
+// 网易云对短时间内重复请求喜欢列表返回 405，同一账号共享一次结果，喜欢切换直接改缓存。
+func TestLikedRequestsAreShared(t *testing.T) {
+	gets, liked := 0, []json.Number{"1", "2"}
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		switch path {
+		case "/api/song/like/get":
+			gets++
+			return response(jsonText(object{"code": 200, "ids": liked})), nil
+		case "/api/radio/like":
+			if str(b["trackId"]) != "3" || !flag(b["like"]) {
+				t.Errorf("喜欢参数 = %v", b)
+			}
+			liked = append(liked, "3")
+			return response(`{"code":200}`), nil
+		}
+		return nil, fmt.Errorf("意外接口 %s", path)
+	})
+	installSession(t, s, "7")
+	for range 3 {
+		if result, err := s.IsLiked([]string{"1", "3"}); err != nil || !result["1"] || result["3"] {
+			t.Fatalf("喜欢查询错误：%v %v", result, err)
+		}
+	}
+	if gets != 1 {
+		t.Fatalf("同一账号的喜欢列表请求了 %d 次", gets)
+	}
+	if err := s.Like("3", true); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := s.IsLiked([]string{"3"}); err != nil || !result["3"] {
+		t.Fatalf("喜欢切换未写入缓存：%v %v", result, err)
+	}
+	if gets != 1 {
+		t.Fatalf("喜欢切换后又请求了喜欢列表，共 %d 次", gets)
+	}
+	// 超过共用时长后重新读取，站外新增的喜欢才会出现。
+	s.mu.Lock()
+	s.likedAt = time.Now().Add(-likedFresh)
+	s.mu.Unlock()
+	if _, err := s.IsLiked([]string{"1"}); err != nil {
+		t.Fatal(err)
+	}
+	if gets != 2 {
+		t.Fatalf("共用时长结束后没有重新请求，共 %d 次", gets)
 	}
 }
 

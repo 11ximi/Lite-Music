@@ -3,7 +3,7 @@ export default () => ({
   name: "Lite",
   identifier: "app.suyu.lite",
   slug: "lite-music",
-  version: "0.2.0",
+  version: "0.3.0",
   out: "build",
   // 图标已嵌入可执行文件，不再在安装目录重复一份；更新源启用前无需运行时图标。
   resourcesExclude: ["icon.png", "icon-dev.png"],

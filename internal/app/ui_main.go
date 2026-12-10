@@ -17,7 +17,10 @@ const uiFont = "0xProto Nerd Font"
 
 func (a *app) view(c *ui.Context) {
 	t := *c.Theme()
-	a.pal = a.settings.materialPalette(c, paletteFor(&t))
+	npOpen, npSettled := a.npState(c)
+	// 这一帧是否画壁纸：播放页完全展开时不画，窗口整个被它盖住。
+	wallpaper := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
+	a.pal = a.settings.materialPalette(c, paletteFor(&t), wallpaper)
 	p := a.pal
 	useAccent(&t, p)
 	t.Font = uiFont
@@ -33,7 +36,10 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.wasBehind = !active
 
-	if a.settings.translucent(c) {
+	// 系统材质不可用或壁纸接管背景时，显式铺满窗口，避免透明区域残留。
+	a.glass = glassPanes(c, wallpaper)
+	c.Root().Background(p.bg)
+	if a.settings.translucent(c) && !wallpaper {
 		c.Root().Background(ui.Transparent)
 	}
 	root := ui.Box(c).Fill()
@@ -44,20 +50,35 @@ func (a *app) view(c *ui.Context) {
 			c.OnShortcut(b.Mods, key, a.pl.TogglePlay)
 		}
 	}
-	npOpen, npSettled := a.npState(c)
 	root.Children(func() {
-		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
+		if wallpaper {
+			a.wallpaperBackground(c)
+		}
+		// 页面定位铺满，绘制在壁纸之上：普通子元素先画，定位元素后画，
+		// 壁纸若留在默认布局里会被页面盖住，侧栏玻璃也读不到它。
+		page := ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).AlignItems(ui.Stretch)
 		page.Children(func() {
 			if npOpen && npSettled {
 				// 播放页覆盖时停止构建底层，避免每帧开销翻倍；滚动位置由 app 保存，关闭后原位恢复。
 				return
 			}
 			side := ui.Column(c).Width(sidebarWidth)
-			// 材质模式下侧栏也叠一层同色调的半透明底色，避免与内容区色调断层。
-			side.Background(p.sidebar)
+			switch {
+			case a.glass:
+				side.Material(sidebarGlass(p, wallpaper))
+			case wallpaper:
+				side.Background(p.sidebar.Alpha(0.15))
+			default:
+				// 材质模式下侧栏也叠一层同色调的半透明底色，避免与内容区色调断层。
+				side.Background(p.sidebar)
+			}
 			side.Children(func() { a.sidebar(c) })
 			// 固定内容容器键，避免侧栏弹窗开关重建页面并重置边缘淡入。
-			ui.Box(c.Key("main")).Grow(1).Background(p.bg).Children(func() {
+			background := p.bg
+			if wallpaper {
+				background = ui.Transparent
+			}
+			ui.Box(c.Key("main")).Grow(1).Background(background).Children(func() {
 				a.content(c)
 				// 上下栏使用定位布局，绘制在可滚动内容上方。
 				a.pageTop(c)
@@ -71,6 +92,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.playlistNameDialog(c)
 	a.deletePlaylistDialog(c)
+	a.closeMainDialog(c, p)
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""
@@ -576,13 +598,12 @@ var builtinPages = map[string]struct {
 
 // sidebarItems 优先采用音源 Navigation，否则按能力生成默认入口。
 func (a *app) sidebarItems() []sidebarItem {
-	var items []sidebarItem
 	nav := a.src.Info().Navigation
 	if len(nav) == 0 {
-		for _, name := range []string{"home", "liked", "savedAlbums", "stations", "shows"} {
-			nav = append(nav, music.NavItem{Builtin: name})
-		}
+		nav = []music.NavItem{{Builtin: "home"}, {Builtin: "liked"}, {Builtin: "savedAlbums"}, {Builtin: "stations"}, {Builtin: "shows"}}
 	}
+	// 已知上限，避免每帧逐次扩容导航和结果切片。
+	items := make([]sidebarItem, 0, len(nav))
 	for _, n := range nav {
 		if n.Builtin == "" {
 			if a.can("browse") {

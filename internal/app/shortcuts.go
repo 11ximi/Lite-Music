@@ -26,6 +26,9 @@ var shortcutActions = []shortcutAction{
 	{"next", N("Next"), keyBinding{"Right", ui.Cmd}},
 	{"previous", N("Previous"), keyBinding{"Left", ui.Cmd}},
 	{"like", N("Like/Unlike"), keyBinding{"D", ui.Cmd}},
+	{"volumeUp", N("Increase Volume"), keyBinding{}},
+	{"volumeDown", N("Decrease Volume"), keyBinding{}},
+	{"mute", N("Mute"), keyBinding{}},
 	{"shuffle", N("Shuffle"), keyBinding{}},
 	{"repeat", N("Change Repeat Mode"), keyBinding{}},
 	{"nowPlaying", N("Now Playing"), keyBinding{"L", ui.Cmd}},
@@ -41,6 +44,11 @@ var globalShortcutActions = []shortcutAction{
 	{"next", N("Next"), keyBinding{}},
 	{"previous", N("Previous"), keyBinding{}},
 	{"like", N("Like/Unlike"), keyBinding{}},
+	{"volumeUp", N("Increase Volume"), keyBinding{}},
+	{"volumeDown", N("Decrease Volume"), keyBinding{}},
+	{"mute", N("Mute"), keyBinding{}},
+	{"shuffle", N("Shuffle"), keyBinding{}},
+	{"repeat", N("Change Repeat Mode"), keyBinding{}},
 }
 
 // 注册入口可由测试替换，避免占用真实系统按键。
@@ -122,6 +130,12 @@ func (a *app) shortcutRun(id string, c *ui.Context) {
 		a.pl.Prev()
 	case "like":
 		a.likeCurrent()
+	case "volumeUp":
+		a.setVolume(a.volume + 0.05)
+	case "volumeDown":
+		a.setVolume(a.volume - 0.05)
+	case "mute":
+		a.toggleMute()
 	case "shuffle":
 		a.pl.ToggleShuffle()
 	case "repeat":
@@ -276,7 +290,18 @@ func (a *app) globalShortcutRun(id string) {
 		a.pl.Prev()
 	case "like":
 		a.likeCurrent()
+	case "volumeUp":
+		a.setVolume(a.volume + 0.05)
+	case "volumeDown":
+		a.setVolume(a.volume - 0.05)
+	case "mute":
+		a.toggleMute()
+	case "shuffle":
+		a.pl.ToggleShuffle()
+	case "repeat":
+		a.pl.CycleRepeat()
 	}
+	a.redraw()
 }
 
 // saveGlobalShortcut 先保存再注册；注册被系统拒绝时恢复原绑定，避免设置显示

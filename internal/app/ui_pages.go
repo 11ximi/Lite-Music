@@ -429,6 +429,37 @@ func (a *app) trackRows(c *ui.Context, tracks []music.Track, covers bool, header
 		}
 		a.trackRow(c, tracks, i-1, covers, pid)
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+	// 第零行是页头，歌曲行比曲目下标多一；只滚动当前列表，不改变页面或播放状态。
+	at := a.locateCache.track(tracks, a.pl.Current())
+	if at >= 0 {
+		at++
+	}
+	a.locateButton(c, at, bottom)
+}
+
+// locateButton 在列表右下角铺定位键，点击把 at 行滚到中间；at 为负数时不显示，
+// 表示当前列表里没有正在播放的歌曲。
+func (a *app) locateButton(c *ui.Context, at int, bottom float32) {
+	if at < 0 {
+		return
+	}
+	p := a.pal
+	locate := iconButton(c.Key("locate-current"), iconLocate, 18, p.text, T("Locate Current Song")).
+		Absolute().Right(24).Bottom(bottom+16).Size(38, 38).Radius(19).
+		Background(p.sidebar).Border(0.5, p.press).Shadow(0, 2, 8, 0, p.cardShade)
+	if locate.Clicked() {
+		a.trackList.ScrollTo(at, ui.Center)
+	}
+}
+
+// trackIndex 按音源和曲目 ID 查找，避免不同音源的同名 ID 被误定位。
+func trackIndex(tracks []music.Track, current *music.Track) int {
+	for i := range tracks {
+		if sameTrack(&tracks[i], current) {
+			return i
+		}
+	}
+	return -1
 }
 
 // sameTrack 同时比较音源和曲目 ID。
