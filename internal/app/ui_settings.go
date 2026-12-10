@@ -78,6 +78,11 @@ func (a *app) changed() {
 	if a.settings.WindowMaterial != a.material {
 		a.applyWindowMaterial()
 	}
+	if a.lyricsWin != nil {
+		// 置顶和全屏避让在歌词窗口打开时立即生效。
+		a.desktopApplyTop()
+		a.desktopForegroundChanged()
+	}
 	a.redraw()
 }
 
@@ -466,6 +471,101 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			})
 		}
 	})
+
+	// 独立桌面歌词只在 Windows 提供，其他平台核实窗口能力后再开放。
+	if desktopLyricsAvailable() {
+		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) {
+			// 开关在播放栏和托盘，设置页只负责样式；悬停歌词窗口也能直接调整。
+			block(T("Turn on Desktop Lyrics from the player bar; hover the lyrics to change them."), func() {
+				ui.Text(c, T("Turn on Desktop Lyrics from the player bar; hover the lyrics to change them.")).
+					FontSize(12).TextColor(p.muted).LineHeight(1.5).Padding(12, 16)
+			})
+			row(T("Lyrics Scroll Mode"), "", func() {
+				labels := make([]string, len(desktopLyricModes))
+				for i, mode := range desktopLyricModes {
+					labels[i] = mode.label
+				}
+				if i, ok := choice(c, "lyrics-mode", T("Lyrics Scroll Mode"), labels, desktopLyricsModeIndex(s.desktopLyricsModeID())); ok {
+					s.DesktopLyricsMode = desktopLyricModes[i].id
+					a.changed()
+				}
+			})
+			row(T("Desktop Lyrics Lines"), T("One line shows the current lyric; two also show the next."), func() {
+				at := 0
+				if !s.DesktopLyricsSingle {
+					at = 1
+				}
+				if i, ok := choice(c, "lyrics-lines", T("Desktop Lyrics Lines"), []string{"One Line", "Two Lines"}, at); ok {
+					s.DesktopLyricsSingle = i == 0
+					a.changed()
+				}
+			})
+			row(T("Desktop Lyrics Appearance"), "", func() {
+				labels := make([]string, len(desktopLyricAppearances))
+				for i, appearance := range desktopLyricAppearances {
+					labels[i] = appearance.label
+				}
+				if i, ok := choice(c, "lyrics-appearance", T("Desktop Lyrics Appearance"), labels, desktopLyricsAppearanceIndex(s.desktopLyricsAppearanceID())); ok {
+					s.DesktopLyricsAppearance = desktopLyricAppearances[i].id
+					a.changed()
+				}
+			})
+			row(T("Font Size"), "", func() {
+				size := s.desktopLyricsSize()
+				if ui.Slider(c.Key("desktop-lyrics-size"), &size, desktopLyricsMinSize, desktopLyricsMaxSize).Step(1).Width(170).
+					Label(T("Desktop Lyrics Font Size")).Changed() {
+					s.DesktopLyricsSize = size
+					a.changed()
+				}
+			})
+			row(T("Text Color"), "", func() {
+				labels := make([]string, len(desktopLyricColors))
+				for i, color := range desktopLyricColors {
+					labels[i] = color.label
+				}
+				if i, ok := choice(c, "desktop-lyrics-color", T("Text Color"), labels, desktopLyricsColorIndex(s.DesktopLyricsColor)); ok {
+					s.DesktopLyricsColor = desktopLyricColors[i].id
+					a.changed()
+				}
+			})
+			if s.DesktopLyricsColor == "custom" {
+				row(T("Custom Lyrics Color"), "", func() {
+					box := ui.Box(c.Key("desktop-lyrics-custom"))
+					type editState struct{ text, saved string }
+					edit := ui.Local(box, "hex", func() editState {
+						return editState{s.DesktopLyricsCustomColor, s.DesktopLyricsCustomColor}
+					})
+					if edit.saved != s.DesktopLyricsCustomColor {
+						edit.text, edit.saved = s.DesktopLyricsCustomColor, s.DesktopLyricsCustomColor
+					}
+					box.Children(func() {
+						if ui.TextInput(c.Key("desktop-lyrics-hex"), &edit.text).Width(110).Placeholder("#rrggbb").Label(T("Custom Lyrics Color")).Changed() {
+							if hex, ok := desktopLyricsHex(edit.text); ok {
+								s.DesktopLyricsCustomColor, edit.saved = hex, hex
+								a.changed()
+							}
+						}
+					})
+				})
+			}
+			row(T("Always on Top"), "", func() {
+				on := !s.DesktopLyricsBelow
+				if ui.Switch(c.Key("desktop-lyrics-top"), &on).Label(T("Always on Top")).Changed() {
+					s.DesktopLyricsBelow = !on
+					a.changed()
+				}
+			})
+			row(T("Show Only Over Windows"), T("Hide the lyrics when another app is full screen."), func() {
+				if ui.Switch(c.Key("desktop-lyrics-windowed"), &s.DesktopLyricsWindowedOnly).Label(T("Show Only Over Windows")).Changed() {
+					a.changed()
+				}
+			})
+			notice := Tf("Lock from the lyrics toolbar. Unlock with %s or the tray menu.", desktopLyricsRecoveryKey)
+			block(notice, func() {
+				ui.Text(c, notice).FontSize(12).TextColor(p.muted).LineHeight(1.5).Padding(12, 16)
+			})
+		})
+	}
 
 	// 灵动岛设置仅在 macOS 显示。
 	if a.notch != nil {

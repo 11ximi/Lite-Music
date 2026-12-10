@@ -338,7 +338,7 @@ func (a *app) playerBar(c *ui.Context) {
 		Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: a.settings.edgeBackground(c, p.bg)})
 	edge.Opacity(edgeShown(edge, a.underBottom))
 	// 控制区保持居中，两侧平分剩余空间；窄屏中控制区可缩到 140 逻辑像素，歌曲区仍保留封面、部分标题和心形按钮。
-	const controls = 3*32 + 2*4 // 歌词、队列和扬声器
+	const controls = 4*32 + 3*4 // 桌面歌词、歌词、队列和扬声器
 	ui.Row(c).Absolute().Left(0).Right(0).Bottom(0).Height(playerBarHeight).PaddingX(20).Gap(20).AlignItems(ui.Center).Children(func() {
 		ui.Row(c).Grow(1).Basis(0).MinWidth(150).Children(func() {
 			if tr == nil {
@@ -404,6 +404,16 @@ func (a *app) playerBar(c *ui.Context) {
 		})
 
 		ui.Row(c).Grow(1).Basis(0).MinWidth(controls).Justify(ui.End).AlignItems(ui.Center).Gap(4).Children(func() {
+			// 桌面歌词入口放在播放栏，不必先打开设置。
+			if desktopLyricsAvailable() {
+				desktopLyrics := p.muted
+				if a.settings.DesktopLyrics {
+					desktopLyrics = p.accent
+				}
+				if iconButton(c.Key("desktop-lyrics"), iconDesktopLyrics, 16, desktopLyrics, T("Desktop Lyrics")).Clicked() {
+					a.setDesktopLyrics(!a.settings.DesktopLyrics)
+				}
+			}
 			lyr := p.muted
 			if a.nowPlaying {
 				lyr = p.accent

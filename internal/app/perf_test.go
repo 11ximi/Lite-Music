@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"testing"
 	"time"
@@ -42,6 +43,38 @@ func TestLocateIdleFrameBudget(t *testing.T) {
 	tt.Advance(time.Second)
 	if n := builds - before; n > 1 {
 		t.Fatalf("带定位键的暂停列表空闲时重建 %d 次/秒", n)
+	}
+}
+
+// 暂停的逐字歌词和正在播放的无歌词窗口都应空闲；统计构建以覆盖 After 定时器，避免 FramePending 漏检。
+func TestDesktopLyricsIdleFrameBudget(t *testing.T) {
+	for _, playing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("playing=%t", playing), func(t *testing.T) {
+			a := newTestApp()
+			a.settings.DesktopLyricsMode = "karaoke"
+			a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
+			if playing {
+				a.pl.Hold(0)
+				a.pl.SetLyrics(nil)
+			} else {
+				lines := lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", "")
+				lines[0].End = 10 * time.Second
+				lines[0].Words = lyrics.SpreadWords(lines[0].Text, 0, lines[0].End)
+				a.pl.SetLyrics(lines)
+				a.pl.Seek(2 * time.Second)
+			}
+			builds := 0
+			tt := ui.NewTester(func(c *ui.Context) { builds++; a.desktopLyricsView(c) }, desktopLyricsWidth, desktopLyricsHeight)
+			settled(tt)
+			tt.Advance(2 * time.Second)
+			before := builds
+			for range 300 {
+				tt.Advance(time.Second / 60)
+			}
+			if n := builds - before; n > 1 {
+				t.Fatalf("空闲桌面歌词在 5 秒内重建 %d 次", n)
+			}
+		})
 	}
 }
 
