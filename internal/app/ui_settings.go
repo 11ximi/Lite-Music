@@ -357,6 +357,27 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.changed()
 			}
 		})
+		row(T("Wallpaper"), T("Choose a local image for the main window. A copy is kept in the app."), func() {
+			ui.Column(c).Width(170).Gap(8).Children(func() {
+				if ui.Button(c.Key("choose-wallpaper"), T("Choose Wallpaper")).Width(170).FontSize(12).Disabled(a.wallpaper.busy).Clicked() {
+					a.chooseWallpaper()
+				}
+				if ui.Button(c.Key("clear-wallpaper"), T("Remove Wallpaper")).Width(170).FontSize(12).Disabled(s.Wallpaper == "" && !a.wallpaper.busy).Clicked() {
+					a.clearWallpaper()
+				}
+			})
+		})
+		if a.wallpaper.err != "" {
+			block(T("Wallpaper"), func() {
+				ui.Text(c, a.wallpaper.err).FontSize(12).TextColor(p.accent).Padding(12, 16)
+			})
+		}
+		row(T("Wallpaper Visibility"), T("Lower visibility keeps text easier to read."), func() {
+			if ui.Slider(c.Key("wallpaper-opacity"), &s.WallpaperOpacity, 0, 0.5).Step(0.05).Width(170).
+				Label(T("Adjust Wallpaper Visibility")).Disabled(s.Wallpaper == "").Changed() {
+				a.changed()
+			}
+		})
 		row(T("Now Playing Style"), T("Show the song playing as its cover, or as a record or a cassette turning as it plays"), func() {
 			labels := make([]string, len(playerStyles))
 			at := 0
@@ -370,6 +391,22 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				s.PlayerStyle = playerStyles[i].id
 				a.changed()
 				go retroBitmaps() // 播放页显示前已渲染
+			}
+		})
+		row(T("When Closing the Main Window"), "", func() {
+			at := 0
+			for i, action := range closeActions {
+				if action.id == s.CloseAction {
+					at = i
+				}
+			}
+			labels := make([]string, len(closeActions))
+			for i, action := range closeActions {
+				labels[i] = action.label
+			}
+			if i, ok := choice(c, "close-action", T("When Closing the Main Window"), labels, at); ok {
+				s.CloseAction = closeActions[i].id
+				a.changed()
 			}
 		})
 		// 仅 macOS 可选图标位置，其他平台固定使用托盘。

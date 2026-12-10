@@ -33,7 +33,10 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.wasBehind = !active
 
-	if c.Vibrancy() {
+	// 系统材质不可用或壁纸接管背景时，显式铺满窗口，避免透明区域残留。
+	a.glass = glassPanes(c)
+	c.Root().Background(p.bg)
+	if c.Vibrancy() && a.wallpaper.bmp == nil {
 		c.Root().Background(ui.Transparent)
 	}
 	root := ui.Box(c).Fill()
@@ -46,6 +49,10 @@ func (a *app) view(c *ui.Context) {
 	}
 	npOpen, npSettled := a.npState(c)
 	root.Children(func() {
+		wallpaper := false
+		if !npOpen || !npSettled {
+			wallpaper = a.wallpaperBackground(c)
+		}
 		page := ui.Row(c).Fill().AlignItems(ui.Stretch)
 		page.Children(func() {
 			if npOpen && npSettled {
@@ -53,12 +60,21 @@ func (a *app) view(c *ui.Context) {
 				return
 			}
 			side := ui.Column(c).Width(sidebarWidth)
-			if !c.Vibrancy() {
+			switch {
+			case a.glass:
+				side.Material(sidebarGlass(p, wallpaper))
+			case wallpaper:
+				side.Background(p.sidebar.Alpha(0.15))
+			case !c.Vibrancy():
 				side.Background(p.sidebar)
 			}
 			side.Children(func() { a.sidebar(c) })
 			// 固定内容容器键，避免侧栏弹窗开关重建页面并重置边缘淡入。
-			ui.Box(c.Key("main")).Grow(1).Background(p.bg).Children(func() {
+			background := p.bg
+			if wallpaper {
+				background = ui.Transparent
+			}
+			ui.Box(c.Key("main")).Grow(1).Background(background).Children(func() {
 				a.content(c)
 				// 上下栏使用定位布局，绘制在可滚动内容上方。
 				a.pageTop(c)
@@ -72,6 +88,7 @@ func (a *app) view(c *ui.Context) {
 	}
 	a.playlistNameDialog(c)
 	a.deletePlaylistDialog(c)
+	a.closeMainDialog(c, p)
 	if a.toast != "" {
 		c.Toast(a.toast)
 		a.toast = ""
@@ -464,6 +481,7 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 	if pl := lib.playlists[id]; pl != nil {
 		if thenPlay {
 			a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+			a.rememberPlayingFrom(route{page: pagePlaylist, src: lib.id, id: id})
 		}
 		if !lib.freshPl[id] && time.Since(lib.plAt[id]) > listsFresh {
 			a.freshenPlaylist(lib, id)
@@ -487,6 +505,7 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 			lib.playlists[id], lib.plAt[id] = pl, at
 			if thenPlay {
 				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+				a.rememberPlayingFrom(route{page: pagePlaylist, src: lib.id, id: id})
 			}
 		})
 	}()
