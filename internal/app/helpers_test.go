@@ -56,39 +56,40 @@ type fakeSource struct {
 	info music.Info
 	caps map[string]bool
 
-	signIn      func() (*music.Account, error)
-	signOut     func() error
-	account     func() (*music.Account, error)
-	search      func(query string, kind music.SearchKind, offset int) (*music.SearchResult, error)
-	suggest     func(query string) ([]string, error)
-	playlists   func() ([]music.Playlist, error)
-	playlist    func(id string) (*music.Playlist, error)
-	album       func(id string) (*music.AlbumPage, error)
-	artist      func(id string) (*music.ArtistPage, error)
-	liked       func(offset int) (*music.Page, error)
-	recent      func() ([]music.Track, error)
-	home        func() (*music.Browse, error)
-	browse      func(page string) (*music.Browse, error)
-	isLiked     func(ids []string) (map[string]bool, error)
-	like        func(id string, on bool) error
-	create      func(name string) (*music.Playlist, error)
-	rename      func(id, name string) error
-	remove      func(id string) error
-	addTo       func(id string, tracks []string) error
-	removeFrom  func(id string, tracks []string) error
-	move        func(id string, from, to int) error
-	follow      func(id string, on bool) error
-	saveAlbum   func(id string, on bool) error
-	savedAlbums func(offset int) (*music.AlbumList, error)
-	shows       func() ([]music.Show, error)
-	show        func(id string, offset int) (*music.ShowPage, error)
-	subscribe   func(id string, on bool) error
-	stations    func() ([]music.Station, error)
-	stationNext func(id string) ([]music.Track, error)
-	comments    func(track string, offset int) (*music.CommentPage, error)
-	likeComment func(track, comment string, on bool) error
-	lyrics      func(id string) (*music.Lyrics, error)
-	stream      func(id, quality string) (*music.Stream, error)
+	signIn          func() (*music.Account, error)
+	signOut         func() error
+	account         func() (*music.Account, error)
+	search          func(query string, kind music.SearchKind, offset int) (*music.SearchResult, error)
+	suggest         func(query string) ([]string, error)
+	playlists       func() ([]music.Playlist, error)
+	playlist        func(id string) (*music.Playlist, error)
+	album           func(id string) (*music.AlbumPage, error)
+	artist          func(id string) (*music.ArtistPage, error)
+	liked           func(offset int) (*music.Page, error)
+	recent          func() ([]music.Track, error)
+	home            func() (*music.Browse, error)
+	browse          func(page string) (*music.Browse, error)
+	isLiked         func(ids []string) (map[string]bool, error)
+	like            func(id string, on bool) error
+	create          func(name string) (*music.Playlist, error)
+	rename          func(id, name string) error
+	remove          func(id string) error
+	addTo           func(id string, tracks []string) error
+	removeFrom      func(id string, tracks []string) error
+	move            func(id string, from, to int) error
+	follow          func(id string, on bool) error
+	saveAlbum       func(id string, on bool) error
+	savedAlbums     func(offset int) (*music.AlbumList, error)
+	purchasedAlbums func(offset int) (*music.AlbumList, error)
+	shows           func() ([]music.Show, error)
+	show            func(id string, offset int) (*music.ShowPage, error)
+	subscribe       func(id string, on bool) error
+	stations        func() ([]music.Station, error)
+	stationNext     func(id string) ([]music.Track, error)
+	comments        func(track string, offset int) (*music.CommentPage, error)
+	likeComment     func(track, comment string, on bool) error
+	lyrics          func(id string) (*music.Lyrics, error)
+	stream          func(id, quality string) (*music.Stream, error)
 }
 
 func newFakeSource(id string) *fakeSource {
@@ -247,6 +248,12 @@ func (s *fakeSource) SavedAlbums(offset int) (*music.AlbumList, error) {
 		return &music.AlbumList{}, nil
 	}
 	return s.savedAlbums(offset)
+}
+func (s *fakeSource) PurchasedAlbums(offset int) (*music.AlbumList, error) {
+	if s.purchasedAlbums == nil {
+		return &music.AlbumList{}, nil
+	}
+	return s.purchasedAlbums(offset)
 }
 func (s *fakeSource) Shows() ([]music.Show, error) {
 	if s.shows == nil {

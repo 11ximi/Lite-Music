@@ -100,12 +100,12 @@ func New(dataDir string) *Source {
 
 func (*Source) Info() music.Info {
 	return music.Info{ID: ID, Name: i18n.T("NetEase Cloud Music"),
-		Navigation: []music.NavItem{{Title: i18n.T("Discover Music"), Builtin: "home", Icon: "home"}, {Title: i18n.T("Charts"), Page: "charts", Icon: "chart"}, {Title: i18n.T("Daily Picks"), Page: "daily", Icon: "calendar"}, {Title: i18n.T("Liked Songs"), Builtin: "liked", Icon: "heart"}, {Title: i18n.T("Saved Albums"), Builtin: "savedAlbums", Icon: "album"}, {Title: i18n.T("Personal FM"), Builtin: "stations", Icon: "radio"}, {Title: i18n.T("Podcasts"), Builtin: "shows", Icon: "podcast"}}}
+		Navigation: []music.NavItem{{Title: i18n.T("Discover Music"), Builtin: "home", Icon: "home"}, {Title: i18n.T("Charts"), Page: "charts", Icon: "chart"}, {Title: i18n.T("Daily Picks"), Page: "daily", Icon: "calendar"}, {Title: i18n.T("Liked Songs"), Builtin: "liked", Icon: "heart"}, {Title: i18n.T("Saved Albums"), Builtin: "savedAlbums", Icon: "album"}, {Title: i18n.T("Purchased Albums"), Builtin: "purchasedAlbums", Icon: "shoppingBag"}, {Title: i18n.T("Personal FM"), Builtin: "stations", Icon: "radio"}, {Title: i18n.T("Podcasts"), Builtin: "shows", Icon: "podcast"}}}
 }
 
 func (*Source) Can(what string) bool {
 	switch what {
-	case "signIn", "signOut", "account", "search", "suggest", "playlists", "playlist", "album", "artist", "liked", "recent", "home", "browse", "isLiked", "like", "createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack", "followArtist", "saveAlbum", "savedAlbums", "shows", "show", "subscribeShow", "stations", "comments", "likeComment", "lyrics", "stream":
+	case "signIn", "signOut", "account", "search", "suggest", "playlists", "playlist", "album", "artist", "liked", "recent", "home", "browse", "isLiked", "like", "createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack", "followArtist", "saveAlbum", "savedAlbums", "purchasedAlbums", "shows", "show", "subscribeShow", "stations", "comments", "likeComment", "lyrics", "stream":
 		return true
 	}
 	return false

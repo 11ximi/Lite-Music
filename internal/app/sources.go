@@ -30,7 +30,7 @@ var capabilities = []string{
 	"home", "browse",
 	"isLiked", "like",
 	"createPlaylist", "renamePlaylist", "deletePlaylist", "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack",
-	"followArtist", "saveAlbum", "savedAlbums",
+	"followArtist", "saveAlbum", "savedAlbums", "purchasedAlbums",
 	"shows", "show", "subscribeShow",
 	"stations",
 	"comments", "likeComment",
@@ -103,6 +103,11 @@ type library struct {
 
 	savedAlbums      []music.Album
 	savedAlbumsPaged paged
+
+	purchasedAlbums      []music.Album
+	purchasedAlbumsPaged paged
+	purchasedOffset      int    // 按服务端原始记录推进，去重不影响分页。
+	purchasedGeneration  uint64 // 清理后丢弃仍在途中的旧响应。
 }
 
 func newLibrary(src music.Source) *library {
@@ -126,6 +131,7 @@ func (l *library) forget() {
 	l.liked = nil
 	l.likedList, l.likedPaged, l.likedAt = nil, paged{}, time.Time{}
 	l.savedAlbums, l.savedAlbumsPaged = nil, paged{}
+	l.forgetPurchasedAlbums()
 	l.subscribed, l.subscribedOnce = nil, false
 	l.stations, l.stationsOnce = nil, false
 }
@@ -189,6 +195,9 @@ func (a *app) startLibrary(lib *library) {
 func (a *app) activate(lib *library) {
 	if lib == a.library {
 		return
+	}
+	if a.library != nil {
+		a.library.forgetPurchasedAlbums()
 	}
 	a.library = lib
 	a.settings.Source = lib.id

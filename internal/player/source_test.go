@@ -34,6 +34,7 @@ func (nothing) MovePlaylistTrack(string, int, int) error         { return music.
 func (nothing) FollowArtist(string, bool) error                  { return music.ErrUnsupported }
 func (nothing) SaveAlbum(string, bool) error                     { return music.ErrUnsupported }
 func (nothing) SavedAlbums(int) (*music.AlbumList, error)        { return nil, music.ErrUnsupported }
+func (nothing) PurchasedAlbums(int) (*music.AlbumList, error)    { return nil, music.ErrUnsupported }
 func (nothing) Shows() ([]music.Show, error)                     { return nil, music.ErrUnsupported }
 func (nothing) Show(string, int) (*music.ShowPage, error)        { return nil, music.ErrUnsupported }
 func (nothing) SubscribeShow(string, bool) error                 { return music.ErrUnsupported }

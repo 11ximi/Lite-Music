@@ -213,7 +213,7 @@ func TestNavigationIsTheSidebar(t *testing.T) {
 		t.Error("an entry the source didn't list")
 	}
 	f.info.Navigation = nil
-	if labels := strings.Join(got(), ","); labels != "Home,Liked Songs,Radio,Podcasts" {
+	if labels := strings.Join(got(), ","); labels != "Home,Liked Songs,Purchased Albums,Radio,Podcasts" {
 		t.Fatalf("default sidebar: %s", labels)
 	}
 }
