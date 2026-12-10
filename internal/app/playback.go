@@ -9,7 +9,7 @@ func (a *app) playTrack(tracks []music.Track, i int) {
 	}
 	if a.settings.KeepQueue {
 		a.pl.PlayQueuedTrack(tracks[i])
-		return
+	} else {
+		a.pl.PlayTrack(tracks, i)
 	}
-	a.pl.PlayTrack(tracks, i)
 }

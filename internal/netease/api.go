@@ -186,6 +186,10 @@ func (s *Source) api(path string, data object, opt requestOptions) (object, erro
 		if code == 404 {
 			return nil, music.ErrUnavailable
 		}
+		// 405 是网易云的频率限制，短时间内反复请求同一个接口就会触发。
+		if code == 405 {
+			return nil, fmt.Errorf(i18n.T("NetEase is limiting requests (%d)"), code)
+		}
 		return nil, fmt.Errorf(i18n.T("NetEase returned an error (%d)"), code)
 	}
 	received := res.Cookies()

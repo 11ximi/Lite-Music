@@ -112,6 +112,9 @@ func TestShortcutRebindDisableAndReset(t *testing.T) {
 	if a.pl.Playing() || a.settings.shortcut("play").Key != "" {
 		t.Fatal("disabled shortcut still resumed playback")
 	}
+	// 新增快捷键后恢复按钮位于滚动区底部，先滚动到操作所在位置。
+	tt.Scroll(800, 400, 0, 100000)
+	settled(tt)
 	if err := tt.Click("Restore default shortcuts"); err != nil {
 		t.Fatal(err)
 	}

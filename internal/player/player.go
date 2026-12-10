@@ -554,7 +554,7 @@ func (p *Player) applyGain() {
 const normPreamp = 4
 
 // normGain 返回让曲目响度与其他曲目一致的增益（按音源测量值），
-// 且不会高到使峰值削波。
+// 且不会高到使峰值削波。没有峰值数据时不提升，免得把原声推到削波失真。
 func normGain(st *music.Stream) float64 {
 	if st == nil || st.Gain == 0 && st.Peak == 0 {
 		return 1
@@ -562,6 +562,8 @@ func normGain(st *music.Stream) float64 {
 	g := math.Pow(10, (st.Gain+normPreamp)/20)
 	if st.Peak > 0 {
 		g = min(g, 1/st.Peak)
+	} else {
+		g = min(g, 1)
 	}
 	return g
 }

@@ -54,6 +54,13 @@ type Source struct {
 	loginTimeout time.Duration
 	// homeShown 记录首页推荐歌单展示到第几组，顺序由服务端按天固定。
 	homeShown int
+	// likedMu 让同一账号的喜欢列表查询排队，后到的直接用前一次的结果。
+	likedMu sync.Mutex
+	// likedCache 缓存喜欢列表的 ID：接口对短时间内重复请求返回 405。
+	likedCache []string
+	likedAt    time.Time
+	likedGen   uint64
+	likedUID   string
 }
 
 func New(dataDir string) *Source {
@@ -145,6 +152,7 @@ func (s *Source) SignOut() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.generation++
+	s.dropLikes()
 	if s.flight != nil {
 		s.flight.cancel()
 		s.flight = nil
@@ -159,11 +167,17 @@ func (s *Source) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.generation++
+	s.dropLikes()
 	if s.flight != nil {
 		s.flight.cancel()
 		s.flight = nil
 	}
 	return nil
+}
+
+// dropLikes 清掉喜欢列表缓存，退出或停用后不再保留账号的喜欢。
+func (s *Source) dropLikes() {
+	s.likedCache, s.likedAt, s.likedGen, s.likedUID = nil, time.Time{}, 0, ""
 }
 
 func (s *Source) accountSnapshot() (*music.Account, uint64, error) {

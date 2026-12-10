@@ -14,6 +14,8 @@ import (
 type settings struct {
 	// Language 是界面语言：i18n.English、i18n.Chinese 或跟随系统。
 	Language string `json:"language"`
+	// CloseAction 是主窗口关闭时的操作：ask、quit 或 tray；空值也会询问。
+	CloseAction string `json:"closeAction,omitempty"`
 	// Source 是最后使用的音源 ID。
 	Source string `json:"source,omitempty"`
 	// Captions 在播放时于本机生成字幕，需要先下载模型。
@@ -37,6 +39,10 @@ type settings struct {
 	Appearance string `json:"appearance"`
 	// WindowMaterial 是玻璃、透明或不透明；空为不透明。
 	WindowMaterial string `json:"windowMaterial,omitempty"`
+	// Wallpaper 是导入到用户数据目录中的壁纸文件。
+	Wallpaper string `json:"wallpaper,omitempty"`
+	// WallpaperOpacity 控制壁纸在主题背景上的可见度。
+	WallpaperOpacity float64 `json:"wallpaperOpacity"`
 	// GrowFromCover 让正在播放从播放栏封面展开并收回；
 	// 关闭时从窗口底部滑入。
 	GrowFromCover bool `json:"growFromCover"`
@@ -54,6 +60,8 @@ type settings struct {
 	Volume float64 `json:"volume"`
 	// Normalize 按音源提供的响度数据均衡歌曲音量。
 	Normalize bool `json:"normalize"`
+	// Version 是设置文件的版本，用来升级旧文件；0 为没有标记版本的旧设置。
+	Version int `json:"version"`
 	// HotComments 在歌曲间奏用热门评论替代歌词，需要音源支持评论。
 	HotComments bool `json:"hotComments"`
 	// Fog 用封面颜色的雾气填充正在播放的背景，并随低音起伏。
@@ -72,8 +80,11 @@ type settings struct {
 	path string // 设置加载和保存的位置
 }
 
+// settingsVersion 是设置文件的版本；字段含义变化时加一，加载旧文件时据此升级。
+const settingsVersion = 1
+
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 512}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512}
 }
 
 func settingsPath() (string, error) {
@@ -89,11 +100,33 @@ func loadSettings() settings {
 	s := defaultSettings()
 	if path, err := settingsPath(); err == nil {
 		if b, err := os.ReadFile(path); err == nil {
+			// 先读出文件里的版本：直接解析进带默认值的设置会把版本填成当前版本。
+			s.Version = fileVersion(b)
 			json.Unmarshal(b, &s)
+			s.upgrade()
 		}
 		s.path = path
 	}
 	return s
+}
+
+// fileVersion 返回设置文件标记的版本；没有这个字段的旧文件为 0。
+func fileVersion(b []byte) int {
+	var v struct {
+		Version int `json:"version"`
+	}
+	json.Unmarshal(b, &v)
+	return v.Version
+}
+
+// upgrade 把旧版本的设置升级到当前版本。旧版本默认打开音量均衡，
+// 但音源报告的响度并不都准确，会把一些歌压得比原声发闷，
+// 所以升级时关掉它，想用的人可以再打开。
+func (s *settings) upgrade() {
+	if s.Version < 1 {
+		s.Normalize = false
+	}
+	s.Version = settingsVersion
 }
 
 // renameSettings 可由测试替换，用来模拟重命名失败。

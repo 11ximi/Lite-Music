@@ -1,19 +1,25 @@
 package app
 
 import (
-	"hash/fnv"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+
+	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/YisuCoder/Lite-Music/internal/netease"
 )
 
-const sourceTileSize = 40
+const sourceTileSize = 44
+
+var (
+	iconSourceCloud      = strokeIcon(`<path d="M6.5 17.5a4.5 4.5 0 0 1-.7-8.95 6.5 6.5 0 0 1 12.4-1.1A4 4 0 0 1 20 15"/><path d="M16 19V11l4-1v7"/><ellipse cx="14.25" cy="19" rx="1.75" ry="1.5"/><ellipse cx="18.25" cy="17" rx="1.75" ry="1.5"/>`)
+	iconSourceHeadphones = strokeIcon(`<path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="12" width="4.5" height="8" rx="2"/><rect x="16.5" y="12" width="4.5" height="8" rx="2"/>`)
+	iconSourceLocal      = strokeIcon(`<path d="M9 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V10"/><path d="M17 19v-8l4 1"/><ellipse cx="14.5" cy="19" rx="2.5" ry="2"/>`)
+)
 
 // sourceCard 显示内置音源的账号和控制项。
 func (a *app) sourceCard(c *ui.Context, lib *library, p palette, signIn func(*library)) {
 	enabled := a.sourceEnabled(lib)
 	a.sourceFrame(c, p, lib, enabled, func() {
-		monogram(c, lib.name(), lib.id)
+		sourceTile(c, lib.id)
 	}, func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Baseline).MinWidth(0).Children(func() {
 			ui.Text(c, lib.name()).FontSize(14.5).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
@@ -74,9 +80,7 @@ func (a *app) localCard(c *ui.Context, lib *library, p palette) {
 		}
 	}
 	a.sourceFrame(c, p, lib, enabled, func() {
-		ui.Box(c).Size(sourceTileSize, sourceTileSize).Radius(10).Background(p.accent).Center().Shrink(0).Children(func() {
-			ui.Icon(c, iconNote).Size(20, 20).TextColor(p.onAccent)
-		})
+		sourceTile(c, lib.id)
 	}, func() {
 		ui.Text(c, T("Local Files")).FontSize(14.5).FontWeight(600).SingleLine()
 		ui.Text(c, status).FontSize(12).TextColor(p.muted).SingleLine()
@@ -97,37 +101,38 @@ func (a *app) sourceFrame(c *ui.Context, p palette, lib *library, enabled bool, 
 	if !enabled {
 		fade = 0.5
 	}
-	card := ui.Column(c).Radius(14).Background(p.bg).Border(1, p.hairline).
-		Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.03))
+	card := ui.Column(c).Radius(16).Background(p.bg).Border(1, p.hairline).
+		Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.03))
 	card.Children(func() {
-		ui.Row(c).Padding(14, 16).Gap(12).AlignItems(ui.Center).MinHeight(sourceTileSize + 28).Children(func() {
+		ui.Row(c).Padding(16, 18).Gap(14).AlignItems(ui.Center).MinHeight(sourceTileSize + 32).Children(func() {
 			ui.Box(c).Shrink(0).Opacity(fade).Children(tile)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Opacity(fade).Children(about)
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Opacity(fade).Children(about)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(controls)
 		})
 		if body == nil {
 			return
 		}
 		ui.Box(c).Height(1).Background(p.hairline)
-		ui.Column(c).Padding(14, 16, 16, 16+sourceTileSize+12).Gap(14).Children(body)
+		ui.Column(c).Padding(16, 18, 18, 18+sourceTileSize+14).Gap(14).Children(body)
 	})
 }
 
-// monogram 使用名称首字母和由音源 ID 决定的底色，重命名后颜色不变。
-func monogram(c *ui.Context, name, id string) {
-	letter := "?"
-	for _, r := range strings.TrimSpace(name) {
-		letter = strings.ToUpper(string(r))
-		break
+// sourceTile 使用统一的矢量音乐图标；未知音源使用耳机，标识不随名称改变。
+func sourceTile(c *ui.Context, id string) {
+	icon := iconSourceHeadphones
+	top, bottom := ui.RGB(48, 164, 155), ui.RGB(25, 119, 128)
+	switch id {
+	case netease.ID:
+		icon = iconSourceCloud
+		top, bottom = ui.RGB(241, 112, 124), ui.RGB(206, 66, 96)
+	case local.ID:
+		icon = iconSourceLocal
+		top, bottom = ui.RGB(111, 139, 240), ui.RGB(86, 99, 201)
 	}
-	h := fnv.New32a()
-	h.Write([]byte(id))
-	hue := float32(h.Sum32() % 360)
-	top, bottom := ui.Oklch(0.7, 0.14, hue), ui.Oklch(0.56, 0.16, hue+20)
-	ui.Box(c).Size(sourceTileSize, sourceTileSize).Radius(10).Shrink(0).Center().
-		Gradient(top, bottom, 180).
+	ui.Box(c).Size(sourceTileSize, sourceTileSize).Radius(13).Shrink(0).Center().
+		Gradient(top, bottom, 150).
 		Children(func() {
-			ui.Text(c, letter).FontSize(18).FontWeight(700).TextColor(ui.RGB(255, 255, 255))
+			ui.Icon(c, icon).Size(26, 26).TextColor(ui.RGB(255, 255, 255))
 		})
 }
 

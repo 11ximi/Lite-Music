@@ -51,6 +51,20 @@ func TestSettingsSaveRoundTrip(t *testing.T) {
 	}
 }
 
+// 旧设置文件默认打开着音量均衡，升级后关掉；已标记当前版本的设置保留用户的选择。
+func TestSettingsUpgradeTurnsOffNormalize(t *testing.T) {
+	old := settings{Normalize: true}
+	old.upgrade()
+	if old.Normalize || old.Version != settingsVersion {
+		t.Fatalf("old settings upgraded to %+v, want normalize off", old)
+	}
+	chosen := settings{Normalize: true, Version: settingsVersion}
+	chosen.upgrade()
+	if !chosen.Normalize {
+		t.Fatal("upgrade turned off normalize a user had turned on")
+	}
+}
+
 // 重命名失败时旧设置保持原样，临时文件也不会留下。
 func TestSettingsSaveKeepsOldFileOnRenameFailure(t *testing.T) {
 	dir := t.TempDir()

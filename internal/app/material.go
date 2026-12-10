@@ -10,8 +10,22 @@ import (
 // 窗口先创建为支持材质的透明表面，再按用户选择切换，保证 Windows 可在运行中启用玻璃。
 const materialBackground = "light-dark(#ffffff, #141416)"
 
+// systemMaterial 报告平台是否提供系统窗口材质：macOS，或 Windows 11 22H2 起。
+// 更低版本的 Windows 没有 DWM 背景材质，扩展框架只会留下局部透明。
+func systemMaterial(platform string, build uint32) bool {
+	return platform == "darwin" || platform == "windows" && build >= 22621
+}
+
+// initialVibrancy 是窗口创建时的材质，之后由设置切换。
+func initialVibrancy() mygo.Vibrancy {
+	if systemVibrancy() {
+		return mygo.VibrancyGlass
+	}
+	return mygo.VibrancyNone
+}
+
 func (s settings) windowVibrancy() mygo.Vibrancy {
-	if s.WindowMaterial == "glass" {
+	if s.WindowMaterial == "glass" && systemVibrancy() {
 		return mygo.VibrancyGlass
 	}
 	return mygo.VibrancyNone
@@ -33,10 +47,15 @@ func (a *app) applyWindowMaterial() {
 }
 
 // materialOpacity 只降低背景的不透明度，文字、封面和控件保持清晰。
-// 侧栏比内容略透，保持层次，同时统一两者的色调。
-func (s settings) materialOpacity(c *ui.Context) (bg, sidebar float32) {
+// 侧栏比内容略透，保持层次，同时统一两者的色调。Windows 上有壁纸时侧栏用
+// 自绘玻璃模糊它，玻璃画出来是不透明的，采到半透明的画面会让侧栏比内容暗一截，
+// 所以壁纸铺满窗口时保持不透明。
+func (s settings) materialOpacity(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
 	switch s.WindowMaterial {
 	case "glass":
+		if wallpaper && glassFallback {
+			return 1, 1
+		}
 		if c.Vibrancy() {
 			return 0.78, 0.72
 		}
@@ -68,8 +87,8 @@ func (s settings) translucent(c *ui.Context) bool {
 	return false
 }
 
-func (s settings) materialPalette(c *ui.Context, p palette) palette {
-	bg, sidebar := s.materialOpacity(c)
+func (s settings) materialPalette(c *ui.Context, p palette, wallpaper bool) palette {
+	bg, sidebar := s.materialOpacity(c, wallpaper)
 	p.bg = p.bg.Alpha(bg)
 	p.sidebar = p.sidebar.Alpha(sidebar)
 	return p
