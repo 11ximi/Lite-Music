@@ -2,6 +2,23 @@
 
 Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semver.org)。
 
+## [0.3.0] - 2026-12-10
+
+### Added
+
+- 关闭主窗口时可以选择退出程序或最小化到托盘，勾选后记住选择；设置里可以随时改。
+- 播放栏的定位按钮：翻到别的歌单或音源后，可以直接回到正在播放的歌曲。
+- 自定义壁纸：选择本地图片，调整可见度，随时移除。
+- Windows 10 及早期 Windows 11 上侧栏使用着色器玻璃，没有系统材质时也有毛玻璃观感。
+
+### Changed
+
+- 窗口材质按系统版本选择：Windows 11 22H2 及以上用系统材质，更低版本用自绘玻璃或不透明背景。
+
+### Fixed
+
+- Windows 10 上窗口材质不可用导致的半透明残留：部分区域透明、部分不透明。
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
@@ -25,4 +42,5 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 - 移除全部内置音源均未实现的发布评论、收藏他人歌单和喜欢播客单集入口及接口。
 - 清理未读取的字段、不可达分支与无引用文案，简化汉化维护注释。
 
+[0.3.0]: https://github.com/YisuCoder/Lite-Music/releases/tag/v0.3.0
 [0.2.0]: https://github.com/YisuCoder/Lite-Music/releases/tag/v0.2.0

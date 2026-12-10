@@ -14,6 +14,8 @@ import (
 type settings struct {
 	// Language 是界面语言：i18n.English、i18n.Chinese 或跟随系统。
 	Language string `json:"language"`
+	// CloseAction 是主窗口关闭时的操作：ask、quit 或 tray；空值也会询问。
+	CloseAction string `json:"closeAction,omitempty"`
 	// Source 是最后使用的音源 ID。
 	Source string `json:"source,omitempty"`
 	// Captions 在播放时于本机生成字幕，需要先下载模型。
@@ -33,6 +35,10 @@ type settings struct {
 	Quality string `json:"quality"`
 	// Appearance 是 light、dark 或 system。
 	Appearance string `json:"appearance"`
+	// Wallpaper 是导入到用户数据目录中的壁纸文件。
+	Wallpaper string `json:"wallpaper,omitempty"`
+	// WallpaperOpacity 控制壁纸在主题背景上的可见度。
+	WallpaperOpacity float64 `json:"wallpaperOpacity"`
 	// GrowFromCover 让正在播放从播放栏封面展开并收回；
 	// 关闭时从窗口底部滑入。
 	GrowFromCover bool `json:"growFromCover"`
@@ -69,7 +75,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WallpaperOpacity: 0.2, Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
 }
 
 func settingsPath() (string, error) {

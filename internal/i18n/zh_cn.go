@@ -2,6 +2,26 @@ package i18n
 
 // zhCN 以英文原文为键保存简体中文译文。
 var zhCN = map[string]string{
+	"Adjust Wallpaper Visibility":  "调整壁纸可见度",
+	"Locate Current Song":          "定位当前歌曲",
+	"When Closing the Main Window": "关闭主窗口时",
+	"Ask Every Time":               "每次询问",
+	"Quit":                         "退出程序",
+	"Minimize to Tray":             "最小化到托盘",
+	"The tray is unavailable. The window will stay open.": "托盘不可用，窗口将保持打开。",
+	"Close the Main Window?":                              "关闭主窗口？",
+	"Quit the app, or keep playing in the tray.":          "退出程序，或最小化到托盘继续播放。",
+	"Remember My Choice":                                  "记住我的选择",
+	"Wallpaper":                                           "自定义壁纸",
+	"Choose Wallpaper":                                    "选择壁纸",
+	"Remove Wallpaper":                                    "移除壁纸",
+	"Images":                                              "图片",
+	"Choose a local image for the main window. A copy is kept in the app.": "选择本地图片作为主窗口壁纸，应用会保存一份副本。",
+	"Wallpaper Visibility":                        "壁纸可见度",
+	"Lower visibility keeps text easier to read.": "降低可见度可以让文字更清晰。",
+	"Couldn't load wallpaper: %s":                 "无法加载壁纸：%s",
+	"Wallpaper must be smaller than 32 MB":        "壁纸文件不能超过 32 MB",
+	"Wallpaper must not exceed 32 million pixels": "壁纸不能超过 3200 万像素",
 
 	"Could not read the NetEase account file":     "无法读取网易云账号文件",
 	"Invalid NetEase account file":                "网易云账号文件格式无效",

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"testing"
 	"time"
 
@@ -9,6 +10,21 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
+
+// 静态壁纸不应让空闲窗口持续重绘，包括延迟定时器触发的构建。
+func TestWallpaperIdleFrameBudget(t *testing.T) {
+	a := newTestApp()
+	a.wallpaper.bmp = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 64, 32)))
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1180, 780)
+	settled(tt)
+	tt.Advance(2 * time.Second)
+	before := builds
+	tt.Advance(time.Second)
+	if n := builds - before; n > 1 {
+		t.Fatalf("静态壁纸空闲时重建 %d 次/秒", n)
+	}
+}
 
 // playingApp 返回正在播放带歌词歌曲的应用、测试器和视图构建次数。
 // 测试通过 pl.Seek 设置播放位置。

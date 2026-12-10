@@ -77,6 +77,7 @@ type app struct {
 	history []route
 	forward []route // 返回历史，最近访问的在前
 
+	closing     closeDialog  // 主窗口关闭前的选择与记住状态
 	accountOpen bool         // 账号行下拉菜单是否展开
 	signIn      signInDialog // 正在登录某个音源
 	// signInPages 按音源记录已打开的登录窗口，仅主线程访问。
@@ -90,6 +91,10 @@ type app struct {
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
 	trackList ui.ListState
+	// 播放来源只关联当前队列，替换队列后不能误回到旧歌单。
+	playingFrom  route
+	playingQueue []music.Track
+	locateSong   bool // 切页后等待歌曲列表构建，再应用定位滚动
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
 	pageScroll ui.ScrollState
 	navScroll  ui.ScrollState
@@ -144,11 +149,13 @@ type app struct {
 	underTop, underBottom bool
 	barScrub              scrubState
 	npScrub               scrubState
-	backdropCache         backdropCache // 播放页背景上次绘制的结果
-	npArt                 *artwork      // 播放页当前使用的封面色
-	npCoverState          coverState    // 播放页封面的倾斜和甩动状态
-	wallState             wallState     // 播放页封面墙的拖动状态
-	quiet                 quietState    // 当前歌曲的静默区间，用于热评
+	wallpaper             wallpaperState // 自定义壁纸及异步加载状态
+	glass                 bool           // 没有系统材质时用着色器玻璃代替不透明面板
+	backdropCache         backdropCache  // 播放页背景上次绘制的结果
+	npArt                 *artwork       // 播放页当前使用的封面色
+	npCoverState          coverState     // 播放页封面的倾斜和甩动状态
+	wallState             wallState      // 播放页封面墙的拖动状态
+	quiet                 quietState     // 当前歌曲的静默区间，用于热评
 	sig                   playerSig
 	quitting              bool
 
@@ -337,7 +344,7 @@ func Run() error {
 			TitleBarHeight: buttonsHeight,
 			// 参照 macOS 26 侧栏应用，将按钮放在侧栏内并与角落留距。
 			TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
-			Vibrancy:             mygo.VibrancySidebar,
+			Vibrancy:             mainWindowMaterial(),
 			BackgroundColor:      "light-dark(#ffffff, #141416)",
 			Content:              ui.View(a.view),
 		})
@@ -347,6 +354,7 @@ func Run() error {
 			a.globalShortcutError = msg
 		}
 		a.boot()
+		a.loadWallpaper(a.settings.Wallpaper, false)
 		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。
 		if runtime.GOOS == "darwin" {
 			a.notch = newNotch(a)
@@ -363,17 +371,13 @@ func Run() error {
 		if shotHook != nil {
 			shotHook(a)
 		}
-		// 关闭窗口后继续播放，可从 Dock 或托盘恢复；Linux 无托盘时直接退出。
+		// 仅主窗口的关闭按钮遵循关闭选项；菜单和系统退出仍直接退出。
 		a.win.OnClose(func(e *mygo.CloseEvent) {
 			if a.quitting {
 				return
 			}
 			e.PreventDefault()
-			if runtime.GOOS == "darwin" || a.tray != nil {
-				a.win.Hide()
-			} else {
-				mygo.App.Quit()
-			}
+			a.requestMainClose()
 		})
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
