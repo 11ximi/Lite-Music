@@ -196,11 +196,12 @@ type Section struct {
 	MorePage string `json:"morePage,omitempty"`
 }
 
-// Link 用于打开另一个 Browse 页面。
+// Link 用于打开另一个 Browse 页面；没有封面时用 Icon 显示入口图标。
 type Link struct {
 	Title    string `json:"title"`
 	Subtitle string `json:"subtitle,omitempty"`
 	ImageURL string `json:"imageUrl,omitempty"`
+	Icon     string `json:"icon,omitempty"`
 	Page     string `json:"page"`
 }
 
@@ -217,7 +218,7 @@ type NavItem struct {
 	Icon string `json:"icon,omitempty"`
 }
 
-// Stream 是应用自行播放的音频，即支持 PlaybackStream 的音源为曲目返回的内容。
+// Stream 是应用自行播放的音频：音源为曲目返回地址、格式及可选的大小和响度信息。
 type Stream struct {
 	URL     string            `json:"url"`
 	Type    string            `json:"type"` // mp3、flac、ogg、wav、m4a 或 aac
@@ -319,27 +320,15 @@ type SignInPage struct {
 	// URL 是登录页面地址。
 	URL string
 	// CookiesOf 是 Cookie 的作用域：发往该地址的请求所带的 Cookie 即为结果。
-	// 音源的网络权限必须覆盖该地址。
 	CookiesOf string
 	// Until 标明登录成功所需的 Cookie：全部出现后关闭窗口，
 	// 并以 Cookie 请求头返回。
 	Until []string
 	// UserAgent 告知页面所用的 User-Agent，用于拒绝未知客户端的网站。
 	UserAgent string
-	// Context 取消时关闭窗口；nil 沿用宿主超时。
+	// Context 取消时关闭登录窗口；窗口本身仍受应用设置的最长登录时间限制。
 	Context context.Context
 }
-
-// showSignInPage 展示登录页并返回其 Cookie；由应用设置。
-var showSignInPage = func(SignInPage) (string, error) {
-	return "", errors.New("can't show a sign-in page here")
-}
-
-// SetSignInPage 设置登录页的展示方式及 Cookie 获取方式。
-func SetSignInPage(show func(SignInPage) (string, error)) { showSignInPage = show }
-
-// ShowSignInPage 展示登录页（音源登录时调用）。
-func ShowSignInPage(page SignInPage) (string, error) { return showSignInPage(page) }
 
 // Prompter 是登录期间需要展示提示的音源。
 type Prompter interface {

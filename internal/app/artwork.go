@@ -31,7 +31,7 @@ type artwork struct {
 	tint     ui.Color // 封面最鲜艳的颜色
 	failed   bool
 	used     time.Time // 上次请求时间
-	size     int       // 保留的字节数：封面数据及背景像素
+	size     int       // 保留的字节数：封面数据、纹理及背景像素
 }
 
 // artCache 在协程中加载封面，缓存上限为 artLimit 字节；显示时保留 GPU 像素，CPU 只留压缩数据。
@@ -55,8 +55,9 @@ type artCache struct {
 	tidy    *time.Timer
 }
 
-// artLimit 限制压缩封面数据的总字节数；不按时间过期，返回旧页面可直接复用。
-const artLimit = 64 << 20
+// artLimit 限制封面及其纹理的总字节数；不按时间过期，返回旧页面可直接复用。
+// 浏览很多页面时会持续带入新封面，上限过高会长时间占用几十 MB 纹理。
+const artLimit = 16 << 20
 
 func newArtCache(post func(func())) *artCache {
 	return &artCache{art: map[string]*artwork{}, gone: map[string]weak.Pointer[artwork]{}, busy: map[string]bool{}, loads: map[string]*artLoad{}, sources: map[string]*artSource{}, sem: make(chan struct{}, 8), pixels: newPixelBudget(decodePixels), post: post, now: time.Now, limit: artLimit}
@@ -88,6 +89,17 @@ func (c *artCache) add(key string, a *artwork) {
 		c.size -= a.size
 		c.gone[key] = weak.Make(a)
 	}
+}
+
+// textureBytes 估算位图及其减半层占用的像素内存。此前缓存只计压缩数据，
+// 上限实际能留下多出数倍的纹理，浏览越久占用越大。
+func textureBytes(b *ui.Bitmap) int {
+	if b == nil {
+		return 0
+	}
+	w, h := b.Size()
+	// 各减半层相加约为底图的三分之一。
+	return w * h * 4 * 4 / 3
 }
 
 // get 返回封面，加载期间返回 nil。
@@ -132,7 +144,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 				return
 			}
 			// 背景与封面共享位图但各计容量，因为任意一项都可能单独保留。
-			a := &artwork{bmp: l.bmp, tint: l.tint, used: c.now(), size: l.size}
+			a := &artwork{bmp: l.bmp, tint: l.tint, used: c.now(), size: l.size + textureBytes(l.bmp)}
 			if blurred != nil {
 				a.backdrop = ui.NewBitmap(blurred)
 				a.size += len(blurred.Pix)
@@ -235,9 +247,11 @@ func coverPixels(data []byte) int {
 }
 
 // 大量解码结束并空闲 tidyAfter 后归还堆内存，tidyPixels 为触发阈值，避免 Go 长时间保留峰值占用。
+// 阈值按解码像素计，四字节一像素：4M 像素约等于 16 MB。此前取 32M 像素（约 128 MB），
+// 按缩略图尺寸浏览几乎到不了，归还只在启动时发生，页面越开越多后占用便一直留在进程里。
 const (
 	tidyAfter  = 3 * time.Second
-	tidyPixels = 32 << 20
+	tidyPixels = 4 << 20
 )
 
 // tidyUp 在大量解码结束且空闲一段时间后归还堆内存。

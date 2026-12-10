@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -338,6 +339,58 @@ func TestHomeFreshens(t *testing.T) {
 	a.homeAt = time.Now().Add(-2 * homeFresh)
 	a.freshenHome()
 	wait(t, asked, "Home")
+}
+
+// 推荐歌单标题旁的刷新按钮强制重新加载首页，期间保留旧内容且不重复请求。
+func TestRecommendedPlaylistsRefresh(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	started, release := make(chan struct{}, 2), make(chan struct{})
+	fake(a).home = func() (*music.Browse, error) {
+		started <- struct{}{}
+		<-release
+		return &music.Browse{Sections: []music.Section{{Title: "Recommended Playlists", Playlists: []music.Playlist{{ID: "2", Name: "新歌单"}}}}}, nil
+	}
+	old := &music.Browse{Sections: []music.Section{{Title: "Recommended Playlists", Playlists: []music.Playlist{{ID: "1", Name: "旧歌单"}}}}}
+	a.home, a.homeAt = old, time.Now()
+	tt := ui.NewTester(a.view, 1200, 800)
+	tt.Frame()
+	if err := tt.Click("Refresh Recommended Playlists"); err != nil {
+		t.Fatal(err)
+	}
+	wait(t, started, "Home")
+	if a.home != old {
+		t.Error("the old recommendations went while refreshing")
+	}
+	a.loadHome(a.library) // 刷新尚未完成时，按钮或缓存触发不会再次请求。
+	select {
+	case <-started:
+		t.Fatal("Home was asked for again while loading")
+	default:
+	}
+	close(release)
+	runPost(t, ch)
+	if a.toast != T("Recommendations updated") {
+		t.Errorf("toast = %q", a.toast)
+	}
+	tt.Frame()
+	if a.home.Sections[0].Playlists[0].Name != "新歌单" {
+		t.Errorf("Home shows %+v", a.home.Sections)
+	}
+}
+
+// 刷新失败时保留已显示的首页并给出错误。
+func TestHomeRefreshFailureKeepsContent(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	fake(a).home = func() (*music.Browse, error) { return nil, errors.New("offline") }
+	a.home = &music.Browse{Sections: []music.Section{{Title: "Old Home"}}}
+	a.homeAt = time.Now()
+	a.loadHome(a.library)
+	runPost(t, ch)
+	if a.home == nil || a.home.Sections[0].Title != "Old Home" || a.homeErr == "" {
+		t.Errorf("home %+v, error %q", a.home, a.homeErr)
+	}
 }
 
 // 音源的首页重新加载时保持旧内容，浏览页在音源声明内容变化后重新加载。

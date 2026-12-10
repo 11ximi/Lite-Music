@@ -12,10 +12,6 @@ import (
 func TestCatalogFallbackAndBrowsePages(t *testing.T) {
 	// 专辑和歌手结果按 mid 筛选，榜单和新专辑保留翻页偏移。
 	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, "search_for_qq_cp") {
-			reply(w, object{"data": object{"song": object{"list": []any{object{"mid": "songA", "name": "Song", "album": object{"mid": "albumA", "name": "Album"}, "singer": []any{object{"mid": "artistA", "name": "Singer"}}}, object{"mid": "songB", "album": object{"mid": "albumB", "name": "Album"}, "singer": []any{object{"mid": "artistB", "name": "Singer"}}}}}}})
-			return
-		}
 		if strings.Contains(r.URL.Path, "songlist") {
 			reply(w, object{"data": object{"list": []any{object{"dissid": 123, "dissname": "List"}}}})
 			return
@@ -27,6 +23,9 @@ func TestCatalogFallbackAndBrowsePages(t *testing.T) {
 		k, m := moduleRequest(t, r)
 		p := obj(m["param"])
 		switch str(m["method"]) {
+		case "DoSearchForQQMusicDesktop":
+			song := object{"list": []any{object{"mid": "songA", "name": "Song", "album": object{"mid": "albumA", "name": "Album"}, "singer": []any{object{"mid": "artistA", "name": "Singer"}}}, object{"mid": "songB", "album": object{"mid": "albumB", "name": "Album"}, "singer": []any{object{"mid": "artistB", "name": "Singer"}}}}}
+			moduleReply(w, k, object{"body": object{"song": song}, "meta": object{"sum": 2}})
 		case "GetAlbumDetail":
 			moduleReply(w, k, object{"basicInfo": object{"albumName": "Album"}, "singer": object{"singerList": []any{object{"mid": "artistA", "name": "Singer"}}}})
 		case "GetAll":

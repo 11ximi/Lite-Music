@@ -52,6 +52,8 @@ type Source struct {
 	endpoint     string
 	pollInterval time.Duration
 	loginTimeout time.Duration
+	// homeShown 记录首页推荐歌单展示到第几组，顺序由服务端按天固定。
+	homeShown int
 }
 
 func New(dataDir string) *Source {

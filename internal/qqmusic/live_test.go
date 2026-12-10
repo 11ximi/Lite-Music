@@ -23,18 +23,18 @@ func TestLivePublicReadOnly(t *testing.T) {
 	if os.Getenv("QQ_LIVE") != "1" {
 		t.Skip("set QQ_LIVE=1 to check public QQ Music endpoints")
 	}
-	s := New(t.TempDir())
+	s := New(t.TempDir(), nil)
 	defer s.Close()
 	s.client.Transport = statusTransport{t, http.DefaultTransport}
 	o, e := s.begin(false)
 	if e != nil {
 		t.Fatal("initialization failed")
 	}
-	d, e := s.searchSongs(o, "Jay Chou", 1, 3)
+	list, _, e := s.searchSongs(o, "Jay Chou", 1, 3)
 	if e != nil {
 		t.Fatal("public search failed")
 	}
-	tracks := s.tracks(o, rows(d["list"]))
+	tracks := s.tracks(o, list)
 	t.Logf("search count=%d format=tracks", len(tracks))
 	if len(tracks) == 0 {
 		t.Fatal("empty public search")
