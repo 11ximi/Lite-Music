@@ -23,6 +23,7 @@ type desktopLyricsState struct {
 	noticeTimer       *time.Timer
 	unlockHotkey      bool
 	modeMenu          bool
+	colors            bool
 }
 
 const (
