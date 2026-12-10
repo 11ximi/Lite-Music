@@ -160,8 +160,10 @@ type app struct {
 
 	settings    settings
 	settingsWin *mygo.Window
-	material    string // 已应用的窗口材质
-	cacheUsed   int64  // 歌曲缓存占用字节数，测量前为 -1
+	lyricsWin   *mygo.Window // 独立桌面歌词窗口，关闭时销毁
+	desktop     desktopLyricsState
+	material    string       // 已应用的窗口材质
+	cacheUsed   int64        // 歌曲缓存占用字节数，测量前为 -1
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
@@ -195,6 +197,9 @@ func (a *app) redraw() {
 	}
 	if a.settingsWin != nil {
 		a.settingsWin.Invalidate()
+	}
+	if a.lyricsWin != nil {
+		a.lyricsWin.Invalidate()
 	}
 }
 
@@ -334,6 +339,10 @@ func Run() error {
 		a.pl.Changed = func() {
 			a.keepSession()
 			a.syncCaptions()
+			// 暂停、跳转和切歌可能不经过 post，仍需刷新独立歌词窗口。
+			if a.lyricsWin != nil {
+				a.lyricsWin.Invalidate()
+			}
 		}
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
@@ -363,6 +372,7 @@ func Run() error {
 		}
 		a.boot()
 		a.loadWallpaper(a.settings.Wallpaper, false)
+		a.applyDesktopLyrics()
 		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。
 		if runtime.GOOS == "darwin" {
 			a.notch = newNotch(a)
@@ -401,6 +411,11 @@ func Run() error {
 		a.stopGlobalShortcuts()
 		if a.tray != nil {
 			a.tray.Destroy()
+		}
+		// 先让窗口保存位置，再关闭音源。
+		if a.lyricsWin != nil {
+			a.lyricsWin.Destroy()
+			a.lyricsWin = nil
 		}
 		a.closeSources()
 	})

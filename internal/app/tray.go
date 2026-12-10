@@ -104,16 +104,45 @@ func (a *app) trayMenu() *mygo.Menu {
 		}
 	}
 	name := mygo.App.Name()
-	return mygo.NewMenu([]*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		{Label: Tf("Open %s", name), Click: run(a.showMain)},
 		mygo.Separator(),
 		{Label: T("Play/Pause"), Click: run(func() { a.pl.TogglePlay() })},
 		{Label: T("Next"), Click: run(func() { a.pl.Next() })},
 		{Label: T("Previous"), Click: run(func() { a.pl.Prev() })},
 		{Label: T("Like/Unlike"), Click: run(a.likeCurrent)},
+	}
+	if desktopLyricsAvailable() {
+		// 歌词窗口锁定后不接收点击，托盘菜单是恢复交互的可靠入口之一。
+		lockLabel := T("Lock Desktop Lyrics")
+		if a.settings.DesktopLyricsLocked {
+			lockLabel = T("Unlock Desktop Lyrics")
+		}
+		items = append(items,
+			mygo.Separator(),
+			&mygo.MenuItem{
+				Label:   T("Show Desktop Lyrics"),
+				Type:    mygo.MenuItemCheckbox,
+				Checked: a.settings.DesktopLyrics,
+				Click: func(it *mygo.MenuItem, _ *mygo.Window) {
+					a.setDesktopLyrics(it.IsChecked())
+				},
+			},
+			// 普通菜单项而不是勾选框，避免原生菜单先切换状态再回调造成解锁歧义。
+			&mygo.MenuItem{
+				Label:    lockLabel,
+				Disabled: !a.settings.DesktopLyrics,
+				Click: func(*mygo.MenuItem, *mygo.Window) {
+					a.setDesktopLyricsLocked(!a.settings.DesktopLyricsLocked)
+				},
+			},
+		)
+	}
+	items = append(items,
 		mygo.Separator(),
-		{Label: T("Settings…"), Click: run(front(a.openSettings))},
+		&mygo.MenuItem{Label: T("Settings…"), Click: run(front(a.openSettings))},
 		mygo.Separator(),
-		{Label: Tf("Quit %s", name), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-	})
+		&mygo.MenuItem{Label: Tf("Quit %s", name), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+	)
+	return mygo.NewMenu(items)
 }
