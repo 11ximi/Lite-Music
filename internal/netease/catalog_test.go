@@ -69,6 +69,41 @@ func TestPlaylistOrderAndBatches(t *testing.T) {
 	}
 }
 
+// 歌单详情已带完整歌曲时不再重复请求歌曲详情，只用权限接口标记不可播放。
+func TestPlaylistUsesTheDetailsTracks(t *testing.T) {
+	asked := []string{}
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		asked = append(asked, path)
+		switch path {
+		case "/api/v6/playlist/detail":
+			return response(jsonText(object{"code": 200, "playlist": object{
+				"id": 9, "trackCount": 2,
+				"trackIds": []object{{"id": 1}, {"id": 2}},
+				"tracks":   []object{{"id": 1, "name": "一", "ar": []object{{"id": 3}}, "al": object{"id": 4}, "dt": 1000}, {"id": 2, "name": "二", "ar": []object{{"id": 3}}, "al": object{"id": 4}, "dt": 2000}},
+			}})), nil
+		case "/api/song/enhance/privilege":
+			if str(b["ids"]) != `["1","2"]` {
+				t.Errorf("权限参数 = %v", b["ids"])
+			}
+			return response(`{"code":200,"data":[{"id":1,"st":0},{"id":2,"st":-1}]}`), nil
+		}
+		return nil, fmt.Errorf("意外接口 %s", path)
+	})
+	p, err := s.Playlist("9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Tracks) != 2 || p.Tracks[0].Name != "一" || p.Tracks[1].Duration != 2000 {
+		t.Fatalf("歌曲 = %+v", p.Tracks)
+	}
+	if p.Tracks[0].Unavailable || !p.Tracks[1].Unavailable {
+		t.Error("不可播放标记错误")
+	}
+	if !reflect.DeepEqual(asked, []string{"/api/v6/playlist/detail", "/api/song/enhance/privilege"}) {
+		t.Errorf("请求 = %v", asked)
+	}
+}
+
 func TestLikedPagesAndUserPlaylists(t *testing.T) {
 	// 喜欢列表按五十首分页，我的歌单逐页读取并保留归属与固定歌单标志。
 	likes := make([]json.Number, 51)
@@ -134,16 +169,46 @@ func TestLikedPagesAndUserPlaylists(t *testing.T) {
 	}
 }
 
+// 推荐歌单在服务端按天固定且忽略分页；每次加载轮换一组，刷新按钮才能看到不同歌单。
+func TestHomeRotatesRecommendations(t *testing.T) {
+	list := make([]object, 72)
+	for i := range list {
+		list[i] = object{"id": 100 + i}
+	}
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		if path != "/api/personalized/playlist" {
+			return response(`{"code":200}`), nil
+		}
+		return response(jsonText(object{"code": 200, "result": list})), nil
+	})
+	want := [][]string{{"100", "101"}, {"124", "125"}, {"148", "149"}, {"100", "101"}}
+	for i, ids := range want {
+		b, err := s.Home()
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := b.Sections[1].Playlists
+		if len(got) != 24 || got[0].ID != ids[0] || got[1].ID != ids[1] {
+			t.Fatalf("加载 %d：首两个歌单 %v，期望 %v", i, got[:2], ids)
+		}
+	}
+}
+
 func TestPagesAndEpisodes(t *testing.T) {
 	// 专辑、歌手、首页、推荐、播客和最近播放都将真实接口结构转成带来源的歌曲。
+	toplist := 0
 	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		if path == "/api/toplist" {
+			toplist++
+		}
 		fixtures := map[string]string{
 			"/api/v1/album/1":                      `{"album":{"id":1,"name":"专辑"},"songs":[{"id":2,"duration":88,"artists":[{"id":3}],"album":{"id":1}}]}`,
 			"/api/v1/artist/3":                     `{"artist":{"id":3,"followed":true},"hotSongs":[{"id":2}]}`,
 			"/api/artist/albums/3":                 `{"hotAlbums":[{"id":1}]}`,
 			"/api/personalized/playlist":           `{"result":[{"id":4,"tracks":[{"id":2}]}]}`,
-			"/api/toplist":                         `{"list":[{"id":4}]}`,
-			"/api/v3/discovery/recommend/songs":    `{"data":{"dailySongs":[{"id":2}]}}`,
+			"/api/toplist":                         `{"list":[{"id":4,"coverImgUrl":"http://img.test/chart"}]}`,
+			"/api/v6/playlist/detail":              `{"playlist":{"id":19723756,"tracks":[{"id":2,"al":{"picUrl":"http://img.test/chart-song"}}]}}`,
+			"/api/v3/discovery/recommend/songs":    `{"data":{"dailySongs":[{"id":2,"al":{"picUrl":"http://img.test/daily"}}]}}`,
 			"/api/v1/discovery/recommend/resource": `{"recommend":[{"id":4,"tracks":[{"id":2}]}]}`,
 			"/api/djradio/v2/get":                  `{"data":{"id":5,"programCount":100}}`,
 			"/api/dj/program/byradio":              `{"programs":[{"id":6,"name":"节目","mainSong":{"id":9007199254740993},"radio":{"id":5,"name":"播客"},"dj":{"nickname":"主播"},"createTime":1704067200000}],"count":52}`,
@@ -152,6 +217,9 @@ func TestPagesAndEpisodes(t *testing.T) {
 		}
 		if path == "/api/dj/program/byradio" && (str(b["radioId"]) != "5" || number(b["offset"]) != 50 || b["asc"] != false) {
 			t.Error("节目分页参数错误")
+		}
+		if path == "/api/v6/playlist/detail" && (str(b["id"]) != "19723756" || number(b["n"]) != 1) {
+			t.Error("排行榜入口应只取飙升榜首曲")
 		}
 		raw, ok := fixtures[path]
 		if !ok {
@@ -169,11 +237,14 @@ func TestPagesAndEpisodes(t *testing.T) {
 		t.Fatal("艺人转换错误", err)
 	}
 	home, err := s.Home()
-	if err != nil || home.Sections[1].Playlists[0].Tracks[0].Source != ID {
+	if err != nil || home.Sections[1].Playlists[0].Tracks[0].Source != ID || home.Sections[0].Links[0].ImageURL != "https://img.test/daily" || home.Sections[0].Links[1].ImageURL != "https://img.test/chart-song" {
 		t.Fatal("首页转换错误", err)
 	}
+	if toplist != 0 {
+		t.Error("首页为排行榜入口请求了榜单列表")
+	}
 	charts, err := s.Browse("charts")
-	if err != nil || charts.Sections[0].Playlists[0].ID != "4" {
+	if err != nil || charts.Sections[0].Playlists[0].ID != "4" || toplist != 1 {
 		t.Fatal("排行榜转换错误", err)
 	}
 	daily, err := s.Browse("daily")

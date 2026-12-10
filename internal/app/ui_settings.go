@@ -41,9 +41,13 @@ func (a *app) openSettings() {
 		DisableMinimize: true,
 		// 设置窗口不使用应用菜单，Linux 和 Windows 下按 Alt 才显示。
 		AutoHideMenuBar: true,
-		BackgroundColor: "light-dark(#f4f4f6, #1c1c1f)",
+		// 与主窗口一样支持材质切换。
+		Vibrancy:        mygo.VibrancyGlass,
+		Transparent:     true,
+		BackgroundColor: materialBackground,
 		Content:         ui.View(a.settingsView),
 	})
+	a.applyWindowMaterial()
 	a.settingsWin.OnClosed(func() {
 		a.settingsWin = nil
 		if a.signIn.inSettings {
@@ -70,6 +74,9 @@ func (a *app) changed() {
 	a.settings.applyAppearance()
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
+	}
+	if a.settings.WindowMaterial != a.material {
+		a.applyWindowMaterial()
 	}
 	a.redraw()
 }
@@ -133,6 +140,7 @@ type settingsSection struct {
 	id, title string
 	icon      *ui.SVG
 	build     func(row settingsRow, block settingsBlock)
+	plain     bool // 内容本身是卡片列表，不再套一层分组
 }
 
 // settingsMatch 使用已转小写的查询匹配任一文本。
@@ -147,7 +155,7 @@ func settingsMatch(query string, texts ...string) bool {
 
 func (a *app) settingsView(c *ui.Context) {
 	t := *c.Theme()
-	p := paletteFor(&t)
+	p := a.settings.materialPalette(c, paletteFor(&t))
 	useAccent(&t, p)
 	t.Font = uiFont
 	c.SetTheme(&t)
@@ -207,7 +215,7 @@ func (a *app) settingsView(c *ui.Context) {
 				}
 			})
 			edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(topBar(c)).DragWindow().
-				Material(glass.ScrollEdge{Hard: true, Background: p.bg})
+				Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackground(c, p.bg)})
 			title := current.title
 			if query != "" {
 				title = T("Search Results")
@@ -219,7 +227,7 @@ func (a *app) settingsView(c *ui.Context) {
 				ui.Text(c, title).FontSize(15).FontWeight(700).SingleLine().Shrink(1).MinWidth(0)
 			})
 			// 悬停时也显示边缘，保持系统行为。
-			edge.Opacity(edgeShown(edge, a.settingsUnderTop || header.Hovered()))
+			edge.Opacity(edgeShown(edge, a.settingsUnderTop))
 		})
 	})
 	if a.signIn.inSettings {
@@ -290,7 +298,7 @@ func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title
 		ui.Text(c, title).FontSize(12).FontWeight(600).TextColor(p.muted).Margin(14, 4, 4, 4)
 	}
 	all := query == "" || settingsMatch(query, sec.title)
-	ui.Column(c.Key(sec.id)).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(func() {
+	draw := func() {
 		sec.build(func(label, desc string, control func()) {
 			if all || settingsMatch(query, label, desc) {
 				settingsRowView(c, p, label, desc, control)
@@ -300,7 +308,13 @@ func (a *app) settingsGroup(c *ui.Context, p palette, sec settingsSection, title
 				draw()
 			}
 		})
-	})
+	}
+	// 音源页每项已有自己的卡片，再包一层边框和分隔线会显得很重。
+	if sec.plain {
+		ui.Column(c.Key(sec.id)).Gap(10).Children(draw)
+		return
+	}
+	ui.Column(c.Key(sec.id)).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(draw)
 }
 
 func settingsRowView(c *ui.Context, p palette, label, desc string, control func()) {
@@ -320,7 +334,11 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	s := &a.settings
 	var sections []settingsSection
 	add := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
-		sections = append(sections, settingsSection{id, title, icon, build})
+		sections = append(sections, settingsSection{id: id, title: title, icon: icon, build: build})
+	}
+	addPlain := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
+		add(id, title, icon, build)
+		sections[len(sections)-1].plain = true
 	}
 
 	add("general", T("General"), iconSettings, func(row settingsRow, block settingsBlock) {
@@ -357,6 +375,26 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 				a.changed()
 			}
 		})
+		// 材质依赖系统合成器，Linux 只保留不透明外观。
+		if runtime.GOOS != "linux" {
+			row(T("Window Material"), materialDescription(), func() {
+				materials := []struct{ id, label string }{{"glass", "Glass"}, {"transparent", "Transparent"}, {"opaque", "Opaque"}}
+				at := 2
+				for i, m := range materials {
+					if m.id == s.WindowMaterial {
+						at = i
+					}
+				}
+				labels := make([]string, len(materials))
+				for i, m := range materials {
+					labels[i] = m.label
+				}
+				if i, ok := choice(c, "material", T("Window Material"), labels, at); ok {
+					s.WindowMaterial = materials[i].id
+					a.changed()
+				}
+			})
+		}
 		row(T("Wallpaper"), T("Choose a local image for the main window. A copy is kept in the app."), func() {
 			ui.Column(c).Width(170).Gap(8).Children(func() {
 				if ui.Button(c.Key("choose-wallpaper"), T("Choose Wallpaper")).Width(170).FontSize(12).Disabled(a.wallpaper.busy).Clicked() {
@@ -450,13 +488,12 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		})
 	}
 
-	add("sources", T("Music Sources"), iconNote, func(row settingsRow, block settingsBlock) {
+	addPlain("sources", T("Music Sources"), iconNote, func(row settingsRow, block settingsBlock) {
 		var names []string
 		for _, lib := range a.allLibs {
 			names = append(names, lib.name())
 		}
-		block(T("Built-in sources are ready to use")+" "+strings.Join(names, " "), func() {
-			ui.Text(c, T("Built-in sources are ready to use")).FontSize(12).TextColor(p.muted).Padding(12, 16)
+		block(strings.Join(names, " "), func() {
 			for _, lib := range a.allLibs {
 				if lib.id == local.ID {
 					if a.local != nil {
@@ -474,6 +511,16 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 	})
 
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
+		row(T("Clicking a Track"), T("Keep the queue to insert a new track next and play it immediately. Play All still replaces the queue."), func() {
+			at := 0
+			if s.KeepQueue {
+				at = 1
+			}
+			if i, ok := choice(c, "track-click", T("Clicking a Track"), []string{"Replace with Current List", "Keep Existing Queue"}, at); ok {
+				s.KeepQueue = i == 1
+				a.changed()
+			}
+		})
 		row(T("Quality"), T("What's asked of sources that have a choice, from the next song on"), func() {
 			labels := make([]string, len(qualityLevels))
 			at := 1
@@ -561,8 +608,7 @@ func (a *app) anyCan(what string) bool {
 	return false
 }
 
-// setupNotice 返回音源需要完成的设置：优先使用音源给出的原因，
-// 否则列出仍为空的设置项。
+// setupNotice 返回音源需要完成的设置：优先使用音源给出的原因。
 func setupNotice(lib *library) string {
 	if lib.setupReason != "" {
 		return lib.setupReason

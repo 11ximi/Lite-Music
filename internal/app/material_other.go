@@ -2,12 +2,9 @@
 
 package app
 
-import (
-	"runtime"
+import "runtime"
 
-	"github.com/egoist/mygo"
-)
-
-func mainWindowMaterial() mygo.Vibrancy {
-	return windowMaterial(runtime.GOOS, 0)
+// systemVibrancy 在非 Windows 上按平台判断：macOS 有系统材质，Linux 没有。
+func systemVibrancy() bool {
+	return systemMaterial(runtime.GOOS, 0)
 }

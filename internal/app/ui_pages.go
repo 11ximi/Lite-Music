@@ -592,8 +592,7 @@ func (a *app) trackRow(c *ui.Context, tracks []music.Track, i int, covers bool, 
 		ui.Text(c, clock(tr.Length())).FontSize(12.5).FontFeatures("tnum").TextColor(p.faint).Width(44).TextAlign(ui.End)
 	})
 	if row.Clicked() && !tr.Unavailable {
-		a.pl.PlayTrack(tracks, i)
-		a.rememberPlayingFrom(a.route)
+		a.playTrack(tracks, i)
 	}
 }
 
@@ -610,10 +609,27 @@ func (a *app) nowPlayingBars(c *ui.Context) {
 	})
 }
 
+// imageScale 是封面像素与逻辑尺寸之比。常量按 2 倍屏给出；普通屏上缩小一半，
+// 省下四分之三的封面像素和下载量，高分屏保持原样。
+var imageScale float64 = 1
+
+// setImageScale 记录主显示器缩放，限制在 0.5 到 1：低于 2 倍屏时按比例缩小，
+// 2 倍及以上不变。窗口移动后新的封面键自然生效，旧缓存随后被淘汰。
+func setImageScale(s float64) {
+	if s <= 0 {
+		s = 1
+	}
+	imageScale = min(max(s/2, 0.5), 1)
+}
+
 // sized 将显示尺寸编码进封面键，缓存不会保留超出需要的尺寸。
 func sized(url string, px int) string {
 	if url == "" {
 		return ""
+	}
+	// 播放页和页头的大封面按两倍屏取图，缩小会明显发虚。
+	if px < 500 {
+		px = max(int(float64(px)*imageScale), 16)
 	}
 	return fmt.Sprintf("%s#%d", url, px)
 }

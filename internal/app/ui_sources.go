@@ -18,7 +18,6 @@ func (a *app) sourceCard(c *ui.Context, lib *library, p palette, signIn func(*li
 		ui.Row(c).Gap(6).AlignItems(ui.Baseline).MinWidth(0).Children(func() {
 			ui.Text(c, lib.name()).FontSize(14.5).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
 		})
-		ui.Text(c, T("Built-in")).FontSize(12).TextColor(p.muted).SingleLine()
 		if enabled && !lib.needsSetup && lib.account != nil {
 			ui.Text(c, Tf("Signed in as %s", lib.account.Name)).FontSize(12).TextColor(p.muted).SingleLine()
 		}
@@ -80,7 +79,7 @@ func (a *app) localCard(c *ui.Context, lib *library, p palette) {
 		})
 	}, func() {
 		ui.Text(c, T("Local Files")).FontSize(14.5).FontWeight(600).SingleLine()
-		ui.Text(c, T("Built-in")+" · "+status).FontSize(12).TextColor(p.muted).SingleLine()
+		ui.Text(c, status).FontSize(12).TextColor(p.muted).SingleLine()
 	}, func() {
 		if enabled && len(folders) > 0 && ui.Button(c.Key("rescan"), T("Rescan")).Disabled(a.local.Scanning()).Clicked() {
 			a.local.Rescan()

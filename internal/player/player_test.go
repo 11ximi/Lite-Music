@@ -202,6 +202,20 @@ func TestCache(t *testing.T) {
 	}
 }
 
+// 小上限也能保留一首不超过一半容量的歌曲；此前按四分之一计算，100 MB 上限下
+// 连一首四五十 MB 的无损歌都存不下。
+func TestCacheKeepsOneLargeSong(t *testing.T) {
+	c := NewCache(t.TempDir(), 1000)
+	if f := c.part(&music.Stream{Quality: "lossless", Type: "flac", Size: 400}); f == nil {
+		t.Fatal("拒绝了不超过上限一半的歌曲")
+	} else {
+		f.Close()
+	}
+	if c.part(&music.Stream{Quality: "lossless", Type: "flac", Size: 600}) != nil {
+		t.Error("接受了超过上限一半的歌曲")
+	}
+}
+
 // 退出电台时保留当前歌曲及其之前的歌曲，移除电台在其后排入的歌曲，
 // 并不再向其请求更多。
 func TestEndRadio(t *testing.T) {

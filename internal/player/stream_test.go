@@ -335,7 +335,7 @@ func TestFileStreamSeeks(t *testing.T) {
 }
 
 // 大小未知的歌曲可在下载中按比特率跳转，落点与已知大小时一致。此前会等待
-// 全部下载：插件边获取边转换的歌曲没有大小，点击已下载位置之后会一直无声
+// 全部下载：大小未知的流点击已下载位置之后会一直无声
 // 直到剩余部分下载完。
 func TestSeekBeforeAllIsIn(t *testing.T) {
 	b, err := os.ReadFile("testdata/seek.mp3")

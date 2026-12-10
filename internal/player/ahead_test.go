@@ -11,7 +11,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
-// served 把每首曲目当作服务器上各自地址的歌曲返回（类似插件），
+// served 为每首曲目返回服务器上的独立播放地址，
 // 并统计音源与服务器的请求次数。
 type served struct {
 	nothing
@@ -72,7 +72,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 }
 
 // 当前歌曲开始播放后即请求下一首并在此期间下载；轮到它时直接播放，
-// 音源只请求一次、地址只获取一次（插件的地址可能只允许请求一次）。
+// 音源只请求一次、地址只获取一次（远程播放地址可能只允许请求一次）。
 func TestNextSongComesInAhead(t *testing.T) {
 	p, ch, src, q := servedQueue(t, "a", "b")
 	p.PlayQueue(q, 0)

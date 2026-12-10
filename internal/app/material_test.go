@@ -3,7 +3,6 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,17 +11,17 @@ func TestWindowMaterialCompatibility(t *testing.T) {
 	for _, tc := range []struct {
 		platform string
 		build    uint32
-		want     mygo.Vibrancy
+		want     bool
 	}{
-		{"windows", 19045, mygo.VibrancyNone},
-		{"windows", 22000, mygo.VibrancyNone},
-		{"windows", 22621, mygo.VibrancySidebar},
-		{"windows", 26100, mygo.VibrancySidebar},
-		{"darwin", 0, mygo.VibrancySidebar},
-		{"linux", 0, mygo.VibrancyNone},
+		{"windows", 19045, false},
+		{"windows", 22000, false},
+		{"windows", 22621, true},
+		{"windows", 26100, true},
+		{"darwin", 0, true},
+		{"linux", 0, false},
 	} {
-		if got := windowMaterial(tc.platform, tc.build); got != tc.want {
-			t.Errorf("%s/%d：材质 %q，期望 %q", tc.platform, tc.build, got, tc.want)
+		if got := systemMaterial(tc.platform, tc.build); got != tc.want {
+			t.Errorf("%s/%d：系统材质 %v，期望 %v", tc.platform, tc.build, got, tc.want)
 		}
 	}
 }

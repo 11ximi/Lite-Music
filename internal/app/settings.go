@@ -33,8 +33,12 @@ type settings struct {
 	NotchGreeted bool `json:"notchGreeted"`
 	// Quality 是请求的音质：standard、high 或 lossless，音源可以忽略。
 	Quality string `json:"quality"`
+	// KeepQueue 点击单曲时保留队列并立即播放；关闭时用当前列表替换队列。
+	KeepQueue bool `json:"keepQueue"`
 	// Appearance 是 light、dark 或 system。
 	Appearance string `json:"appearance"`
+	// WindowMaterial 是玻璃、透明或不透明；空为不透明。
+	WindowMaterial string `json:"windowMaterial,omitempty"`
 	// Wallpaper 是导入到用户数据目录中的壁纸文件。
 	Wallpaper string `json:"wallpaper,omitempty"`
 	// WallpaperOpacity 控制壁纸在主题背景上的可见度。
@@ -75,7 +79,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WallpaperOpacity: 0.2, Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 2048}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", WallpaperOpacity: 0.2, Volume: 0.8, Normalize: true, AppIcon: "dock-and-menubar", CacheMB: 512}
 }
 
 func settingsPath() (string, error) {
@@ -98,7 +102,11 @@ func loadSettings() settings {
 	return s
 }
 
+// renameSettings 可由测试替换，用来模拟重命名失败。
+var renameSettings = os.Rename
+
 // save 把设置写回加载位置；测试中没有路径时不写。
+// 先写同目录的临时文件，关掉后再重命名，失败时旧设置保持完整。
 func (s settings) save() error {
 	path := s.path
 	if path == "" {
@@ -111,7 +119,29 @@ func (s settings) save() error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0o600)
+	return writeFileAtomic(path, b)
+}
+
+// writeFileAtomic 写入并替换 path；任一步失败都会删掉临时文件。
+func writeFileAtomic(path string, b []byte) (err error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(tmp)
+		}
+	}()
+	if _, err = f.Write(b); err != nil {
+		return err
+	}
+	if err = f.Close(); err != nil {
+		return err
+	}
+	return renameSettings(tmp, path)
 }
 
 // applyAppearance 应用浅色、深色或跟随系统，仅在变化时重绘所有窗口。
@@ -139,6 +169,10 @@ var cacheLimits = []struct {
 	label string
 }{
 	{0, N("Off")},
+	{50, N("50 MB")},
+	{100, N("100 MB")},
+	{256, N("256 MB")},
+	{512, N("512 MB")},
 	{1024, N("1 GB")},
 	{2048, N("2 GB")},
 	{5120, N("5 GB")},
