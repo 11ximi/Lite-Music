@@ -19,6 +19,13 @@ const (
 	desktopLyricsMinSize     = 14
 	desktopLyricsMaxSize     = 48
 	desktopLyricsDefaultSize = 26
+	// 工具栏在窗口底部的固定高度以及它和歌词的间距。
+	// 歌词画布据此下移，避免小字号时二者之间空出大片区域。
+	desktopLyricsToolbarHeight = 44
+	desktopLyricsToolbarGap    = 14
+	desktopLyricsPadding       = 10
+	// 自定义颜色面板的高度，面板展开时歌词画布需要为它让出位置。
+	desktopLyricsColorPanelHeight = 48
 )
 
 // desktopLyricColors 是桌面歌词当前行的预设颜色；设置里保存 id。
@@ -166,6 +173,7 @@ func (a *app) openDesktopLyrics() {
 			a.desktop.offDisplays = nil
 		}
 		a.desktop.modeMenu = false
+		a.desktop.colors = false
 		a.lyricsWin = nil
 		a.desktopDismissNotice()
 		a.releaseDesktopLyricsUnlock()
@@ -202,6 +210,7 @@ func (a *app) setDesktopLyrics(on bool) {
 func (a *app) setDesktopLyricsLocked(locked bool) {
 	a.settings.DesktopLyricsLocked = locked
 	if locked {
+		a.desktop.colors = false
 		a.desktopLockNotice()
 	} else {
 		a.desktopDismissNotice()
@@ -240,12 +249,26 @@ func (a *app) desktopLyricsView(c *ui.Context) {
 		}
 	}
 
-	root := ui.Column(c).Fill().Justify(ui.Start).AlignItems(ui.Center).Padding(10, 28).
+	root := ui.Column(c).Fill().Justify(ui.Start).AlignItems(ui.Center).Padding(desktopLyricsPadding, 28).
 		DragWindow().Label(T("Desktop Lyrics"))
 	// 指针移入歌词窗口时显示样式工具栏；焦点仍在工具栏里时保持显示，
 	// 以免输入十六进制颜色时移开指针就把它藏起来。锁定时窗口不接收指针，从托盘或快捷键恢复。
 	hover := root.Hovered() || root.FocusWithin() || a.desktop.modeMenu
+	if !hover {
+		a.desktop.colors = false
+	}
+	// 工具栏收起时把歌词画布压在工具栏上方，悬停出现工具栏也不会推动歌词；
+	// 展开自定义颜色面板时整体上移，避免面板遮住正在调色的当前行。
+	// 最大字号下画布已靠近顶部，上移量以不裁掉歌词为限。
+	bottom := float32(desktopLyricsPadding + desktopLyricsToolbarHeight + desktopLyricsToolbarGap)
+	space := float32(desktopLyricsHeight) - bottom - desktopLyricsPadding - desktopLyricsCanvasHeight(size, a.settings.DesktopLyricsSingle)
+	if a.desktop.colors {
+		space -= min(desktopLyricsColorPanelHeight+6, space)
+	}
 	root.Children(func() {
+		if space > 0 {
+			ui.Box(c.Key("lyrics-space")).Height(space).Shrink(0)
+		}
 		a.desktopLyricsContent(c, look, size, now, next, tr, loaded)
 		if !a.settings.DesktopLyricsLocked && hover {
 			a.desktopLyricsToolbar(c, look)
@@ -266,14 +289,14 @@ func (a *app) desktopLyricsContent(c *ui.Context, look desktopLyricsLook, size f
 // desktopLyricsToolbar 复用菜单和分段选择器，次要选项按需展开，避免悬停时堆满窗口。
 func (a *app) desktopLyricsToolbar(c *ui.Context, look desktopLyricsLook) {
 	s := &a.settings
-	outer := ui.Column(c.Key("lyrics-toolbar")).Absolute().Bottom(10).Left(0).Right(0).AlignItems(ui.Center).Gap(6)
-	colors := ui.Local(outer, "colors", func() bool { return false })
+	outer := ui.Column(c.Key("lyrics-toolbar")).Absolute().Bottom(desktopLyricsPadding).Left(0).Right(0).AlignItems(ui.Center).Gap(6)
+	colors := &a.desktop.colors
 	outer.Children(func() {
 		if *colors {
-			ui.Row(c.Key("lyrics-color-panel")).Padding(10, 14).Gap(10).AlignItems(ui.Center).Radius(14).
+			ui.Row(c.Key("lyrics-color-panel")).Height(desktopLyricsColorPanelHeight).Padding(10, 14).Gap(10).AlignItems(ui.Center).Radius(14).
 				Background(look.panel).Border(1, look.border).Children(func() { a.desktopLyricsStyleControls(c, look) })
 		}
-		ui.Row(c.Key("tools")).Gap(8).Padding(6, 10).AlignItems(ui.Center).Radius(14).
+		ui.Row(c.Key("tools")).Gap(8).Padding(6, 10).Height(desktopLyricsToolbarHeight).AlignItems(ui.Center).Radius(14).
 			Background(look.panel).Border(1, look.border).Children(func() {
 			menuButton := func(key, label, value string, open *bool, build func(*ui.Menu)) {
 				b := ui.ButtonBase(c.Key(key)).Padding(5, 9).Radius(8).Label(label)
