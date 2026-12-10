@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -273,16 +274,61 @@ func (s *Source) Artist(id string) (*music.ArtistPage, error) {
 	}
 	return &music.ArtistPage{Artist: artistOf(b["artist"]), Tracks: convert(b["hotSongs"], trackOf), Albums: convert(albums["hotAlbums"], albumOf)}, nil
 }
+
+// likedFresh 是喜欢列表 ID 的共用时长：网易云对短时间内重复请求返回 405，
+// 同一账号在这个时间内只请求一次，列表和心形按钮共用结果。
+const likedFresh = 30 * time.Second
+
 func (s *Source) likedIDs() ([]string, uint64, error) {
 	a, gen, err := s.accountSnapshot()
 	if err != nil {
 		return nil, gen, err
 	}
+	s.likedMu.Lock()
+	defer s.likedMu.Unlock()
+	s.mu.Lock()
+	if s.likedGen == gen && s.likedUID == a.ID && time.Since(s.likedAt) < likedFresh {
+		ids := append([]string(nil), s.likedCache...)
+		s.mu.Unlock()
+		return ids, gen, nil
+	}
+	s.mu.Unlock()
 	b, err := s.api("/api/song/like/get", object{"uid": a.ID}, requestOptions{auth: true, generation: &gen})
 	if err != nil {
 		return nil, gen, err
 	}
-	return convert(b["ids"], str), gen, nil
+	ids := convert(b["ids"], str)
+	s.mu.Lock()
+	// 退出或换账号后不能把旧账号的喜欢列表写回缓存。
+	if s.generation == gen {
+		s.likedCache, s.likedAt, s.likedGen, s.likedUID = ids, time.Now(), gen, a.ID
+	}
+	s.mu.Unlock()
+	return ids, gen, nil
+}
+
+// noteLike 把喜欢切换写进缓存，省掉紧接着的重新请求。
+func (s *Source) noteLike(id string, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.likedAt.IsZero() {
+		return
+	}
+	ids := make([]string, 0, len(s.likedCache)+1)
+	found := false
+	for _, x := range s.likedCache {
+		if x == id {
+			found = true
+			if !on {
+				continue
+			}
+		}
+		ids = append(ids, x)
+	}
+	if on && !found {
+		ids = append(ids, id)
+	}
+	s.likedCache = ids
 }
 func (s *Source) Liked(offset int) (*music.Page, error) {
 	if err := checkOffset(offset); err != nil {

@@ -155,7 +155,7 @@ func settingsMatch(query string, texts ...string) bool {
 
 func (a *app) settingsView(c *ui.Context) {
 	t := *c.Theme()
-	p := a.settings.materialPalette(c, paletteFor(&t))
+	p := a.settings.materialPalette(c, paletteFor(&t), false)
 	useAccent(&t, p)
 	t.Font = uiFont
 	c.SetTheme(&t)

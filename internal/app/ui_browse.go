@@ -171,6 +171,8 @@ func (a *app) browseRows(c *ui.Context, page *music.Browse, pageID string, heade
 			a.cardRow(c, sec, r, cols)
 		}
 	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+	// 歌曲以行号和曲目下标分开存放，定位当前歌曲要先在布局里找到它的行。
+	a.locateButton(c, a.locateCache.browse(page, layout, a.pl.Current()), bottom)
 }
 
 // browseTitle 在分区还有更多内容时提供查看全部；首页推荐歌单可强制刷新。
