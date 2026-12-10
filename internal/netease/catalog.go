@@ -2,9 +2,11 @@ package netease
 
 import (
 	"errors"
+	"strings"
+	"sync"
+
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/music"
-	"strings"
 )
 
 func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
@@ -20,7 +22,8 @@ func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music
 	if strings.TrimSpace(query) == "" {
 		return out, nil
 	}
-	b, err := s.api("/api/search/get", object{"s": query, "type": typ, "limit": pageSize, "offset": offset}, requestOptions{})
+	// 云搜索返回完整封面与权限字段；旧 search/get 已不再给出封面地址。
+	b, err := s.api("/api/cloudsearch/pc", object{"s": query, "type": typ, "limit": pageSize, "offset": offset}, requestOptions{})
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +145,7 @@ func (s *Source) Playlist(id string) (*music.Playlist, error) {
 	p := s.playlistOf(raw)
 	ids := convert(raw["trackIds"], func(v any) string { return str(obj(v)["id"]) })
 	if len(ids) > 0 {
-		p.Tracks, err = s.songDetails(ids, opt)
+		p.Tracks, err = s.playlistTracks(ids, p.Tracks, opt)
 		if err != nil {
 			return nil, err
 		}
@@ -151,6 +154,75 @@ func (s *Source) Playlist(id string) (*music.Playlist, error) {
 		p.TrackCount = len(p.Tracks)
 	}
 	return &p, nil
+}
+
+// playlistTracks 按 trackIds 的顺序整理歌曲。歌单详情通常已带完整歌曲，
+// 只对服务端截掉的部分补查详情，省下一次重复的大响应。
+func (s *Source) playlistTracks(ids []string, have []music.Track, opt requestOptions) ([]music.Track, error) {
+	found := make(map[string]music.Track, len(have))
+	detailed := make(map[string]bool, len(have))
+	for _, t := range have {
+		found[t.ID] = t
+		detailed[t.ID] = true
+	}
+	var missing []string
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if _, ok := found[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) > 0 {
+		more, err := s.songDetails(missing, opt)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range more {
+			found[t.ID] = t
+		}
+	}
+	// 详情自带的歌曲没有权限字段，用只返回权限的接口补上，避免重新下载歌曲信息。
+	if len(detailed) > 0 {
+		s.markPrivileges(ids, found, detailed, opt)
+	}
+	out := make([]music.Track, 0, len(ids))
+	for _, id := range ids {
+		t, ok := found[id]
+		if !ok {
+			t = music.Track{ID: id, Source: ID, Name: i18n.Tf("Song %s (unavailable)", id), Unavailable: true}
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// markPrivileges 用轻量的权限接口标记详情自带歌曲是否可播放；查询失败不阻止
+// 浏览，播放时仍会再判断。
+func (s *Source) markPrivileges(ids []string, found map[string]music.Track, detailed map[string]bool, opt requestOptions) {
+	seen := map[string]bool{}
+	unique := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	b, err := s.api("/api/song/enhance/privilege", object{"ids": jsonText(unique)}, opt)
+	if err != nil {
+		return
+	}
+	for _, v := range rows(b["data"]) {
+		p := obj(v)
+		id := str(p["id"])
+		if t, ok := found[id]; ok && detailed[id] {
+			t.Unavailable = number(p["st"]) < 0
+			found[id] = t
+		}
+	}
 }
 func (s *Source) Playlists() ([]music.Playlist, error) {
 	a, gen, err := s.accountSnapshot()
@@ -266,11 +338,48 @@ func (s *Source) Recent() ([]music.Track, error) {
 	return out, nil
 }
 func (s *Source) Home() (*music.Browse, error) {
-	b, err := s.api("/api/personalized/playlist", object{"limit": 24, "total": true, "n": 1000}, requestOptions{})
+	const homeCount = 24
+	links := []music.Link{
+		{Title: i18n.T("Daily Picks"), Page: "daily", Icon: "calendar", Subtitle: i18n.T("Recommendations for your taste")},
+		{Title: i18n.T("Charts"), Page: "charts", Icon: "chart", Subtitle: i18n.T("Discover trending music")},
+	}
+	// 入口封面和推荐歌单互不依赖，并行请求，首页只需等最慢的一个。
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if d, e := s.api("/api/v3/discovery/recommend/songs", nil, requestOptions{}); e == nil {
+			if songs := rows(obj(d["data"])["dailySongs"]); len(songs) > 0 {
+				links[0].ImageURL = trackOf(songs[0]).Album.ImageURL
+			}
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		// 直接取飙升榜首曲的专辑封面，避免先查榜单列表或加载整榜歌曲详情。
+		if d, e := s.api("/api/v6/playlist/detail", object{"id": "19723756", "n": 1, "s": 0}, requestOptions{}); e == nil {
+			if tracks := rows(obj(d["playlist"])["tracks"]); len(tracks) > 0 {
+				links[1].ImageURL = trackOf(tracks[0]).Album.ImageURL
+			}
+		}
+	}()
+	// 推荐歌单每天固定顺序且忽略分页参数；取两组，每次加载轮换一组，
+	// 让刷新按钮能看到不同的歌单。
+	b, err := s.api("/api/personalized/playlist", object{"limit": 2 * homeCount, "total": true, "n": 1000}, requestOptions{})
+	wg.Wait()
 	if err != nil {
 		return nil, err
 	}
-	return &music.Browse{Title: i18n.T("Discover Music"), Subtitle: i18n.T("NetEase Cloud Music"), Sections: []music.Section{{Title: i18n.T("Discover"), Links: []music.Link{{Title: i18n.T("Daily Picks"), Page: "daily", Subtitle: i18n.T("Recommendations for your taste")}, {Title: i18n.T("Charts"), Page: "charts", Subtitle: i18n.T("Discover trending music")}}}, {Title: i18n.T("Recommended Playlists"), Playlists: convert(b["result"], s.playlistOf)}}}, nil
+	playlists := rows(b["result"])
+	shown := playlists
+	if len(playlists) >= 2*homeCount {
+		s.mu.Lock()
+		start := (s.homeShown % (len(playlists) / homeCount)) * homeCount
+		s.homeShown++
+		s.mu.Unlock()
+		shown = playlists[start : start+homeCount]
+	}
+	return &music.Browse{Title: i18n.T("Discover Music"), Subtitle: i18n.T("NetEase Cloud Music"), Sections: []music.Section{{Title: i18n.T("Discover"), Links: links}, {Title: i18n.T("Recommended Playlists"), Playlists: convert(shown, s.playlistOf)}}}, nil
 }
 func (s *Source) Browse(page string) (*music.Browse, error) {
 	switch page {

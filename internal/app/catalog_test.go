@@ -141,6 +141,34 @@ func TestSearchLoadsMore(t *testing.T) {
 	}
 }
 
+// 返回近期搜索复用结果，超限只淘汰最久未访问项，淘汰项再次打开时重新请求。
+func TestSearchesKeepOnlyRecent(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	fake(a).search = func(query string, _ music.SearchKind, _ int) (*music.SearchResult, error) {
+		return &music.SearchResult{Tracks: []music.Track{song(query, query)}}, nil
+	}
+	routeFor := func(i int) route {
+		return route{page: pageSearch, src: "fake", query: fmt.Sprint(i), kind: music.SearchTracks}
+	}
+	for i := range searchCacheLimit {
+		a.loadSearch(routeFor(i), false)
+		runPost(t, ch)
+	}
+	kept := a.searches[routeFor(0)]
+	a.loadSearch(routeFor(0), false)
+	a.loadSearch(routeFor(searchCacheLimit), false)
+	runPost(t, ch)
+	if len(a.searches) != searchCacheLimit || a.searches[routeFor(0)] != kept || a.searches[routeFor(1)] != nil {
+		t.Fatal("search eviction discarded a recently revisited result")
+	}
+	a.loadSearch(routeFor(1), false)
+	runPost(t, ch)
+	if got := a.searches[routeFor(1)].res.Tracks; len(got) != 1 || got[0].ID != "1" {
+		t.Fatalf("an evicted search did not reload its results: %+v", got)
+	}
+}
+
 // 历史搜索可通过点击或方向键重新搜索；此前选项重新分配键后会丢失。
 func TestSearchHistoryChoice(t *testing.T) {
 	for _, keys := range []bool{false, true} {

@@ -1,6 +1,10 @@
 package qqmusic
 
 import (
+	"crypto/rand"
+	"crypto/sha1"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -9,12 +13,64 @@ import (
 	"strings"
 )
 
-func (s *Source) searchSongs(o operation, q string, page, n int) (object, error) {
-	r, e := s.get(o, "https://c.y.qq.com/soso/fcgi-bin/search_for_qq_cp", url.Values{"ct": {"24"}, "qqmusic_ver": {"1298"}, "remoteplace": {"txt.yqq.top"}, "t": {"0"}, "aggr": {"1"}, "cr": {"1"}, "catZhida": {"0"}, "lossless": {"0"}, "flag_qc": {"0"}, "p": {strconv.Itoa(page)}, "n": {strconv.Itoa(n)}, "w": {q}})
-	if e != nil {
-		return nil, e
+// searchID 生成 QQ 搜索请求 ID；接口用它区分每次搜索。
+func searchID() string {
+	var b [18]byte
+	_, _ = rand.Read(b[:])
+	return strings.ToUpper(hex.EncodeToString(b[:])) + "Z"
+}
+
+// webSign 计算网页接口的 zzc 签名；搜索网关会对未签名请求返回 2001。
+func webSign(payload string) string {
+	sum := sha1.Sum([]byte(payload))
+	h := strings.ToUpper(hex.EncodeToString(sum[:]))
+	pick := func(idx []int) string {
+		var b strings.Builder
+		for _, i := range idx {
+			if i < len(h) {
+				b.WriteByte(h[i])
+			}
+		}
+		return b.String()
 	}
-	return obj(obj(r["data"])["song"]), nil
+	scramble := [20]int{89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179}
+	raw := make([]byte, len(scramble))
+	for i, v := range scramble {
+		n, _ := strconv.ParseUint(h[i*2:i*2+2], 16, 8)
+		raw[i] = byte(v) ^ byte(n)
+	}
+	b64 := strings.NewReplacer("/", "", "+", "", "=", "").Replace(base64.StdEncoding.EncodeToString(raw))
+	return strings.ToLower("zzc" + pick([]int{23, 14, 6, 36, 16, 40, 7, 19}) + b64 + pick([]int{16, 1, 32, 12, 19, 27, 8, 5}))
+}
+
+// searchSongs 搜索歌曲；旧版 soso 接口已下线，改用网页网关并附签名。
+// 接口偶发返回 2001 风控码和空结果，换搜索 ID 重试一次。
+func (s *Source) searchSongs(o operation, q string, page, n int) ([]any, int64, error) {
+	who := uin(o.cookies)
+	if who == "" {
+		who = "0"
+	}
+	param := object{"query": q, "search_type": 0, "num_per_page": n, "page_num": page, "remoteplace": "txt.newclient.top", "grp": 1}
+	data := object{
+		"comm":  object{"ct": 19, "cv": 2276, "uin": who, "format": "json", "platform": "yqq.json"},
+		"req_1": object{"module": "music.search.SearchCgiService", "method": "DoSearchForQQMusicDesktop", "param": param},
+	}
+	var last error
+	for range 2 {
+		param["searchid"] = searchID()
+		b, _ := json.Marshal(data)
+		r, e := s.get(o, "https://u.y.qq.com/cgi-bin/musics.fcg", url.Values{"data": {string(b)}, "sign": {webSign(string(b))}})
+		if e != nil {
+			return nil, 0, e
+		}
+		m := obj(r["req_1"])
+		if m != nil && number(m["code"]) == 0 {
+			data := obj(m["data"])
+			return rows(obj(obj(data["body"])["song"])["list"]), number(obj(data["meta"])["sum"]), nil
+		}
+		last = failure(music.ErrUnavailable, "QQ Music rejected the search")
+	}
+	return nil, 0, last
 }
 func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music.SearchResult, error) {
 	if e := checkOffset(offset); e != nil {
@@ -41,14 +97,14 @@ func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music
 	if kind != music.SearchTracks {
 		n, page = 60, 1
 	}
-	d, e := s.searchSongs(o, query, page, n)
+	list, total, e := s.searchSongs(o, query, page, n)
 	if e != nil {
 		return nil, e
 	}
-	tracks := s.tracks(o, rows(d["list"]))
+	tracks := s.tracks(o, list)
 	if kind == music.SearchTracks {
 		out.Tracks = tracks
-		out.More = number(d["totalnum"]) > int64(page*30)
+		out.More = total > int64(offset+len(tracks))
 		return out, nil
 	}
 	seen := map[string]bool{}
@@ -201,12 +257,12 @@ func (s *Source) Album(id string) (*music.AlbumPage, error) {
 	if a.Name == "" {
 		return nil, failure(music.ErrUnavailable, "QQ Music album not found")
 	}
-	r, e := s.searchSongs(o, a.Name, 1, 60)
+	list, _, e := s.searchSongs(o, a.Name, 1, 60)
 	if e != nil {
 		return nil, e
 	}
 	var tracks []music.Track
-	for _, t := range s.tracks(o, rows(r["list"])) {
+	for _, t := range s.tracks(o, list) {
 		if t.Album.ID == id {
 			tracks = append(tracks, t)
 		}
@@ -224,13 +280,13 @@ func (s *Source) Artist(id string) (*music.ArtistPage, error) {
 	if e != nil {
 		return nil, e
 	}
-	r, e := s.searchSongs(o, parts[2], 1, 60)
+	list, _, e := s.searchSongs(o, parts[2], 1, 60)
 	if e != nil {
 		return nil, e
 	}
 	p := &music.ArtistPage{Artist: music.Artist{ID: id, Name: parts[2]}}
 	seen := map[string]bool{}
-	for _, t := range s.tracks(o, rows(r["list"])) {
+	for _, t := range s.tracks(o, list) {
 		match := false
 		for _, a := range t.Artists {
 			v := strings.SplitN(a.ID, ":", 3)

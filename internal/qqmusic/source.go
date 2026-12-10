@@ -56,9 +56,12 @@ type operation struct {
 }
 
 func failure(kind error, message string) error { return music.Fail(kind, i18n.T(message)) }
-func New(dataDir string) *Source {
+
+// New 创建内置音源；show 由应用注入，负责展示隔离的账号登录窗口。
+// 无需网页登录的只读调用可传 nil。
+func New(dataDir string, show func(music.SignInPage) (string, error)) *Source {
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &Source{path: filepath.Join(dataDir, "session.json"), ctx: ctx, cancel: cancel, client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, showSignInPage: music.ShowSignInPage, media: map[string]string{}}
+	s := &Source{path: filepath.Join(dataDir, "session.json"), ctx: ctx, cancel: cancel, client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, showSignInPage: show, media: map[string]string{}}
 	f, err := os.Open(s.path)
 	if err == nil {
 		b, e := io.ReadAll(io.LimitReader(f, (1<<20)+1))
@@ -214,6 +217,10 @@ func uin(c map[string]string) string {
 }
 func (s *Source) SignIn() (*music.Account, error) {
 	s.mu.Lock()
+	if s.showSignInPage == nil {
+		s.mu.Unlock()
+		return nil, failure(music.ErrSignIn, "Could not open QQ Music sign-in")
+	}
 	s.invalidateLocked()
 	o := operation{ctx: s.ctx, gen: s.generation, guid: s.state.GUID}
 	ctx, cancel := context.WithCancel(o.ctx)
@@ -228,7 +235,7 @@ func (s *Source) SignIn() (*music.Account, error) {
 	}
 	ch := make(chan answer, 1)
 	go func() {
-		c, e := show(music.SignInPage{SourceID: ID, Name: i18n.T("QQ Music"), URL: origin, CookiesOf: origin, Until: []string{"uin", "qm_keyst"}, UserAgent: userAgent})
+		c, e := show(music.SignInPage{SourceID: ID, Name: i18n.T("QQ Music"), URL: origin, CookiesOf: origin, Until: []string{"uin", "qm_keyst"}, UserAgent: userAgent, Context: ctx})
 		ch <- answer{c, e}
 	}()
 	var a answer
