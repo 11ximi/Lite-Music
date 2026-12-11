@@ -210,11 +210,11 @@ type Link struct {
 type NavItem struct {
 	Title string `json:"title"`
 	Page  string `json:"page,omitempty"`
-	// Builtin 取值为 home、liked、savedAlbums、stations 或 shows；
+	// Builtin 取值为 home、liked、savedAlbums、purchasedAlbums、stations 或 shows；
 	// 音源不支持的不会显示。
 	Builtin string `json:"builtin,omitempty"`
 	// Icon 指定应用内置图标：home、note、album、artist、playlist、radio、
-	// podcast、chart、calendar、heart、search 或 star。
+	// podcast、chart、calendar、heart、search、shoppingBag 或 star。
 	Icon string `json:"icon,omitempty"`
 }
 
@@ -383,6 +383,8 @@ type Source interface {
 	FollowArtist(id string, on bool) error
 	SaveAlbum(id string, on bool) error
 	SavedAlbums(offset int) (*AlbumList, error)
+	// PurchasedAlbums 列出当前账号实际购买的专辑，与收藏专辑分开分页。
+	PurchasedAlbums(offset int) (*AlbumList, error)
 
 	// Shows 列出听众订阅的播客。
 	Shows() ([]Show, error)
