@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## 本地临时文件
+
+- Windows 构建产物、探针、截图、监控日志和一次性 `.ps1` 脚本统一放在 `D:\tmp` 下（例如 `D:\tmp\LiteBuild`、`D:\tmp\LiteProbe`、`D:\tmp\ps1`），不要写到 `D:\` 根目录。`D:\Lite` 是安装目录，保持原位。
+
 ## Tests
 
 Only write a test for behaviour that can actually break. If the code under test could change without the test noticing, or the test would fail on a harmless rewording, don't write it.

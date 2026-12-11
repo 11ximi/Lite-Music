@@ -6,15 +6,84 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// 悬停音量按钮即显示当前音量，在按钮或弹层上滚轮实时更新，单击切换静音且再次单击恢复。
+func TestVolumeHoverShowsAndClickMutes(t *testing.T) {
+	a := newTestApp()
+	a.setVolume(0.63)
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Center().Children(func() { a.volumeButton(c, white) })
+	}, 300, 500)
+	settled(tt)
+	if a.volumeOpen || tt.HasText("63%") {
+		t.Fatal("音量弹层在悬停前就展开了")
+	}
+	r, ok := tt.Find("Mute")
+	if !ok {
+		t.Fatal("找不到音量按钮")
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	if !a.volumeOpen || !tt.HasText("63%") {
+		t.Fatalf("悬停未展开：open=%v texts=%q", a.volumeOpen, tt.Texts())
+	}
+
+	// 按钮上滚轮一格改变 3%，百分比同帧更新。
+	tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 99)
+	tt.Frame()
+	if !tt.HasText("60%") {
+		t.Fatalf("滚轮后没有显示 60%%：%q", tt.Texts())
+	}
+
+	// 滚轮落在弹层上方的百分比区域也调节音量，不穿透去滚动后方内容。
+	panel, ok := tt.Find("Volume")
+	if !ok {
+		t.Fatal("找不到音量弹层")
+	}
+	tt.Wheel(panel.X+panel.W/2, panel.Y+8, 0, 99)
+	tt.Frame()
+	if !tt.HasText("57%") {
+		t.Fatalf("弹层上的滚轮没有调节音量：%q", tt.Texts())
+	}
+
+	// 单击静音，弹层保持展开；再次单击恢复静音前的音量。
+	if err := tt.Click("Mute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.volume != 0 || !tt.HasText("0%") || !a.volumeOpen {
+		t.Fatalf("单击没有静音或弹层收起：volume=%v open=%v texts=%q", a.volume, a.volumeOpen, tt.Texts())
+	}
+	if _, ok := tt.Find("Unmute"); !ok {
+		t.Fatal("静音后按钮没有变为取消静音")
+	}
+	if err := tt.Click("Unmute"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if math.Abs(a.volume-0.57) > 1e-9 {
+		t.Fatalf("取消静音没有恢复音量：%v", a.volume)
+	}
+
+	// 指针移开后收起；暂停时没有 tickTimes 补帧，靠弹层自己请求下一帧。
+	tt.Move(5, 5)
+	tt.Advance(2 * time.Millisecond)
+	tt.Frame()
+	if a.volumeOpen {
+		t.Fatal("指针移开后音量弹层仍然展开")
+	}
+}
 
 // 调节音量后无需退出程序即可从磁盘恢复；此前只有退出钩子写入音量。
 func TestVolumeInputPersists(t *testing.T) {
 	for _, control := range []string{"wheel", "slider"} {
 		t.Run(control, func(t *testing.T) {
 			a := newTestApp()
+			a.setVolume(0.5)
 			a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 			tt := ui.NewTester(func(c *ui.Context) {
 				ui.Column(c).Fill().Center().Children(func() {
@@ -25,12 +94,17 @@ func TestVolumeInputPersists(t *testing.T) {
 					}
 				})
 			}, 300, 300)
-			r, ok := tt.Find("Volume")
+			r, ok := tt.Find("Mute")
+			if control == "slider" {
+				r, ok = tt.Find("Volume")
+			}
 			if !ok {
 				t.Fatal("找不到音量控件")
 			}
 			before := a.volume
 			if control == "wheel" {
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Frame()
 				tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, -99)
 			} else {
 				if err := tt.Click("Volume"); err != nil {
