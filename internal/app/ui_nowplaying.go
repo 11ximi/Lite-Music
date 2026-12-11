@@ -419,9 +419,9 @@ func (a *app) npTabs() []npTab {
 		if a.captionsShown() {
 			tabs = append(tabs, npTab{paneCaptions, T("Captions")})
 		}
-		tabs = append(tabs, npTab{paneQueue, T("Up Next")})
+		tabs = append(tabs, npTab{paneQueue, T("Queue")})
 	} else {
-		tabs = []npTab{{paneLyrics, T("Lyrics")}, {paneStage, T("Stage")}, {paneQueue, T("Up Next")}, {paneWall, T("Wall")}}
+		tabs = []npTab{{paneLyrics, T("Lyrics")}, {paneStage, T("Stage")}, {paneQueue, T("Queue")}, {paneWall, T("Wall")}}
 	}
 	if tr != nil && a.trackLib(tr).can("comments") {
 		tabs = append(tabs, npTab{paneComments, T("Comments")})
@@ -753,13 +753,42 @@ func (a *app) queuePane(c *ui.Context) {
 		}
 		a.queueAt = at
 	}
+	mixed := false
+	queue := pl.Queue()
+	for _, tr := range queue {
+		if tr.Source != queue[0].Source {
+			mixed = true
+			break
+		}
+	}
+	ui.Row(c.Key("queue-actions")).Height(28).PaddingX(8).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Spacer(c)
+		if pl.Radio() == "" && at+1 < len(order) {
+			iconButton(c.Key("clear-upcoming"), iconTrash, 15, white.Alpha(0.65), T("Clear Upcoming Songs")).
+				Menu(func(m *ui.Menu) {
+					if m.Item(T("Clear Upcoming Songs")).Chosen() {
+						a.queueEdit(func() bool { return a.pl.ClearUpcoming() })
+					}
+				})
+		}
+		if at >= 0 {
+			if iconButton(c.Key("locate-queue"), iconLocate, 15, white.Alpha(0.65), T("Locate Current Song")).Clicked() {
+				a.queueList.ScrollTo(at, ui.Center)
+			}
+		}
+	})
 	a.queueList.Key = func(row int) any { return order[row] }
 	ui.List(c.Key("queue"), &a.queueList, len(order), func(r int) {
 		i := order[r]
 		tr := &pl.Queue()[i]
 		playing := r == at
-		row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(14).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
-			ContextMenu(a.songItems(tr, ""))
+		items := a.queueItems(*tr, i)
+		tip := tr.Name
+		if names := tr.ArtistNames(); names != "" {
+			tip += " · " + names
+		}
+		row := ui.ButtonBase(c.Key(i)).Height(58).PaddingX(10).Gap(10).Radius(12).AlignItems(ui.Center).FocusRing(false).Label(tr.Name).
+			Tooltip(tip).ContextMenu(items)
 		switch {
 		case playing:
 			row.Background(white.Alpha(0.12))
@@ -775,7 +804,18 @@ func (a *app) queuePane(c *ui.Context) {
 				ui.Text(c, tr.Name).FontSize(14).FontWeight(600).SingleLine()
 				a.artistLinks(c, tr, white.Alpha(0.55), white).FontSize(12.5).SingleLine()
 			})
-			ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.4))
+			if playing {
+				ui.Icon(c, iconPlay).Size(12, 12).TextColor(white.Alpha(0.85)).Label(T("Current Song"))
+			}
+			if mixed {
+				name := tr.Source
+				if lib := a.libOf(tr.Source); lib != nil {
+					name = T(lib.src.Info().Name)
+				}
+				ui.Text(c, name).FontSize(10).TextColor(white.Alpha(0.6)).SingleLine().MaxWidth(68).Tooltip(name)
+			}
+			ui.Text(c, clock(tr.Length())).FontSize(12).FontFeatures("tnum").TextColor(white.Alpha(0.55))
+			iconButton(c.Key("queue-more"), iconMore, 16, white.Alpha(0.65), Tf("Queue Actions: %s", tr.Name)).Menu(items)
 		})
 		if row.Clicked() && !tr.Unavailable && !playing {
 			pl.Jump(i)
