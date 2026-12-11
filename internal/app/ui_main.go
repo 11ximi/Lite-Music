@@ -190,6 +190,10 @@ func (a *app) load(r route) {
 		if !lib.savedAlbumsPaged.loaded {
 			a.loadSavedAlbums(lib)
 		}
+	case pagePurchasedAlbums:
+		if !lib.purchasedAlbumsPaged.loaded {
+			a.loadPurchasedAlbums(lib)
+		}
 	case pageBrowse:
 		a.loadBrowse(lib, r.id, false)
 	case pageSection:
@@ -399,6 +403,8 @@ func (a *app) content(c *ui.Context) {
 		a.likedPage(c)
 	case pageSavedAlbums:
 		a.savedAlbumsPage(c)
+	case pagePurchasedAlbums:
+		a.purchasedAlbumsPage(c)
 	case pageBrowse:
 		a.browsePage(c)
 	case pageSection:
@@ -589,18 +595,19 @@ var builtinPages = map[string]struct {
 	label string
 	icon  func() *ui.SVG
 }{
-	"home":        {pageHome, "", "Home", func() *ui.SVG { return iconHome }},
-	"liked":       {pageLiked, "liked", "Liked Songs", func() *ui.SVG { return iconHeart }},
-	"savedAlbums": {pageSavedAlbums, "savedAlbums", "Saved Albums", func() *ui.SVG { return iconAlbum }},
-	"stations":    {pageStations, "stations", "Radio", func() *ui.SVG { return iconRadio }},
-	"shows":       {pageShows, "shows", "Podcasts", func() *ui.SVG { return iconPodcast }},
+	"home":            {pageHome, "", "Home", func() *ui.SVG { return iconHome }},
+	"liked":           {pageLiked, "liked", "Liked Songs", func() *ui.SVG { return iconHeart }},
+	"savedAlbums":     {pageSavedAlbums, "savedAlbums", "Saved Albums", func() *ui.SVG { return iconAlbum }},
+	"purchasedAlbums": {pagePurchasedAlbums, "purchasedAlbums", "Purchased Albums", func() *ui.SVG { return iconShoppingBag }},
+	"stations":        {pageStations, "stations", "Radio", func() *ui.SVG { return iconRadio }},
+	"shows":           {pageShows, "shows", "Podcasts", func() *ui.SVG { return iconPodcast }},
 }
 
 // sidebarItems 优先采用音源 Navigation，否则按能力生成默认入口。
 func (a *app) sidebarItems() []sidebarItem {
 	nav := a.src.Info().Navigation
 	if len(nav) == 0 {
-		nav = []music.NavItem{{Builtin: "home"}, {Builtin: "liked"}, {Builtin: "savedAlbums"}, {Builtin: "stations"}, {Builtin: "shows"}}
+		nav = []music.NavItem{{Builtin: "home"}, {Builtin: "liked"}, {Builtin: "savedAlbums"}, {Builtin: "purchasedAlbums"}, {Builtin: "stations"}, {Builtin: "shows"}}
 	}
 	// 已知上限，避免每帧逐次扩容导航和结果切片。
 	items := make([]sidebarItem, 0, len(nav))

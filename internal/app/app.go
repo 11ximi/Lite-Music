@@ -34,6 +34,7 @@ const (
 	pageShows
 	pageLiked
 	pageSavedAlbums
+	pagePurchasedAlbums
 	pageBrowse
 	pageSection
 )
@@ -162,8 +163,8 @@ type app struct {
 	settingsWin *mygo.Window
 	lyricsWin   *mygo.Window // 独立桌面歌词窗口，关闭时销毁
 	desktop     desktopLyricsState
-	material    string       // 已应用的窗口材质
-	cacheUsed   int64        // 歌曲缓存占用字节数，测量前为 -1
+	material    string // 已应用的窗口材质
+	cacheUsed   int64  // 歌曲缓存占用字节数，测量前为 -1
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话

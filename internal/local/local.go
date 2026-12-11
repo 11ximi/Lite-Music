@@ -481,6 +481,10 @@ func (s *Source) SavedAlbums(offset int) (*music.AlbumList, error) {
 	return nil, music.ErrUnsupported
 }
 
+func (s *Source) PurchasedAlbums(int) (*music.AlbumList, error) {
+	return nil, music.ErrUnsupported
+}
+
 func (s *Source) Shows() ([]music.Show, error) { return nil, music.ErrUnsupported }
 func (s *Source) Show(id string, offset int) (*music.ShowPage, error) {
 	return nil, music.ErrUnsupported

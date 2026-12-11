@@ -186,6 +186,21 @@ func (a *app) desktopLyricsWords(c *ui.Context, look desktopLyricsLook, size flo
 	}
 }
 
+// desktopLyricsSlotHeight 是一个歌词槽位的高度，与槽位内的行高和内边距一致。
+func desktopLyricsSlotHeight(size float32) float32 {
+	return size*1.2 + 8
+}
+
+// desktopLyricsCanvasHeight 是当前行和下一行占用的固定画布高度，
+// 不再使用固定的大画布，避免小字号时歌词与底部工具栏隔得太远。
+func desktopLyricsCanvasHeight(size float32, single bool) float32 {
+	height := desktopLyricsSlotHeight(size)
+	if !single {
+		height += 6 + desktopLyricsSlotHeight(size*0.7)
+	}
+	return height
+}
+
 func (a *app) drawDesktopLyrics(c *ui.Context, look desktopLyricsLook, size float32, now, next string, tr *music.Track, loaded bool) {
 	mode := a.settings.desktopLyricsModeID()
 	single := a.settings.DesktopLyricsSingle
@@ -199,7 +214,7 @@ func (a *app) drawDesktopLyrics(c *ui.Context, look desktopLyricsLook, size floa
 	}
 	// 固定歌词画布与行槽位，背景和中心线不随歌词长度、首句等待或最后一句改变。
 	const width = float32(desktopLyricsWidth - 100)
-	container := ui.Column(c.Key("lyrics-content")).Width(width).Height(150).Shrink(0).
+	container := ui.Column(c.Key("lyrics-content")).Width(width).Height(desktopLyricsCanvasHeight(size, single)).Shrink(0).
 		AlignItems(ui.Center).Justify(ui.Center).Gap(6)
 	type transition struct {
 		text, next string
@@ -246,7 +261,7 @@ func (a *app) drawDesktopLyrics(c *ui.Context, look desktopLyricsLook, size floa
 		}
 	}
 	slot := func(key, value string, fontSize float32, weight int, color ui.Color, words, animate bool) {
-		height := fontSize*1.2 + 8
+		height := desktopLyricsSlotHeight(fontSize)
 		row := ui.Box(c.Key(key)).Width(width - 48).Height(height).Shrink(0).Clip()
 		row.Children(func() {
 			text := func(key, value string, offset float32, color ui.Color) {

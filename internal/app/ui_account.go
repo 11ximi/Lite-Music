@@ -63,7 +63,7 @@ func (a *app) loadAccount(lib *library) {
 			case first && was == nil && acc != nil && lib.homeErr == "" && !lib.needsSignIn:
 				// 启动内容已属于当前账号，不必重载；账号确认前查询的喜欢状态已被丢弃，需重查。
 				lib.liked = nil
-			case (was == nil) != (acc == nil):
+			case (was == nil) != (acc == nil) || was != nil && acc != nil && was.ID != acc.ID:
 				a.afterAccount(lib)
 			}
 		})
