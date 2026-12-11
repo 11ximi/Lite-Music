@@ -116,12 +116,14 @@ type app struct {
 	globalShortcutsSuspended  bool              // 录入快捷键期间临时暂停全局热键，避免按键被系统截走。
 	desktopUnlockSuspended    bool              // 录入期间临时暂停桌面歌词解锁热键。
 
-	settingsPage      string // 当前显示的设置页
-	settingsQuery     string // 设置中的搜索关键词
-	settingsSearchBox ui.Handle
-	settingsUnderTop  bool   // 设置页已滚动到顶部边缘下方
-	settingsToast     string // 设置窗口视口内的一次性提示
-	settingsToastErr  bool   // 当前设置窗口提示是否为错误样式
+	settingsPage         string // 当前显示的设置页
+	settingsShortcutTab  int    // 快捷键页选中的分组：0 应用内，1 全局
+	settingsShortcutSeen bool   // 本次进入快捷键页时已按失败状态选择过分组
+	settingsQuery        string // 设置中的搜索关键词
+	settingsSearchBox    ui.Handle
+	settingsUnderTop     bool   // 设置页已滚动到顶部边缘下方
+	settingsToast        string // 设置窗口视口内的一次性提示
+	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
 
 	suggestions suggestState // 搜索框查询对应的建议
 
@@ -146,9 +148,13 @@ type app struct {
 	radioStarting string // 已请求首曲的电台，或空字符串
 	stationAt     int    // 少量电台时切换器所选电台
 
-	volume     float64
-	volumeOpen bool // 播放器音量的弹窗是否展开
-	mutedFrom  float64
+	volume          float64
+	audioAt         time.Duration // 上次诊断采样的播放位置
+	audioWall       time.Time     // 上次诊断采样的时间
+	volumeOpen      bool          // 播放器音量的弹窗是否展开
+	volumeHot       bool          // 上一帧指针、拖动或键盘焦点仍在音量控件内
+	volumeDismissed bool          // Esc 关闭后，等待指针和键盘焦点离开按钮再允许展开
+	mutedFrom       float64
 
 	rowBars barState
 	// underTop 和 underBottom 表示页面内容是否延伸到上下栏后方，用于显示边缘遮罩。
@@ -313,6 +319,8 @@ func Run() error {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
 	}
+	// 语音转写等后台任务会短暂拉高 CPU；播放器优先于普通进程，避免音频缓冲欠载。
+	raisePriority()
 	a := &app{
 		signInOver: new(atomic.Pointer[mygo.Window]),
 		lyricAt:    -1,

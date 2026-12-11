@@ -40,6 +40,9 @@ func TestVolumeControlsScroll(t *testing.T) {
 				a.volume = tc.start
 				tt.Frame()
 				r, ok := tt.Find("Volume")
+				if control == "button" {
+					r, ok = tt.Find("Mute")
+				}
 				if !ok {
 					t.Fatal("no volume control")
 				}

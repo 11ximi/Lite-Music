@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+
+	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
 // performanceTransport 只记录主机、接口路径及耗时，不写查询参数、请求头或响应内容。
@@ -87,6 +89,26 @@ func (p *perfPeak) max() (heap, sys uint64) {
 
 var performanceEventSink chan map[string]any
 
+// audioEventSink 收集播放链路诊断；只在 MM_PERF_DIR 开启时存在。
+var audioEventSink chan map[string]any
+
+// recordAudioEvent 把解码等待与输出停顿写入 audio.jsonl，不阻塞播放线程。
+func recordAudioEvent(event string, fields map[string]any) {
+	if audioEventSink == nil {
+		return
+	}
+	e := map[string]any{"kind": event, "unixMilli": time.Now().UnixMilli()}
+	for k, v := range fields {
+		e[k] = v
+	}
+	select {
+	case audioEventSink <- e:
+	default:
+	}
+}
+
+func audioLogging() bool { return audioEventSink != nil }
+
 // recordPageLoad 记录请求到主线程发布的时间；日志在后台写入，不阻塞页面响应。
 func recordPageLoad(kind, source, id, phase string, started time.Time) {
 	if performanceEventSink == nil {
@@ -114,6 +136,16 @@ func init() {
 		}
 		if f, err := os.OpenFile(filepath.Join(dir, "network.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
 			http.DefaultTransport = &performanceTransport{RoundTripper: http.DefaultTransport, file: f}
+		}
+		if f, err := os.OpenFile(filepath.Join(dir, "audio.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
+			audioEventSink = make(chan map[string]any, 64)
+			player.Log = recordAudioEvent
+			go func() {
+				encoder := json.NewEncoder(f)
+				for event := range audioEventSink {
+					encoder.Encode(event)
+				}
+			}()
 		}
 	}
 }
