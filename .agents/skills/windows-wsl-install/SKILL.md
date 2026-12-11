@@ -2,7 +2,7 @@
 name: windows-wsl-install
 description: >-
   Use this skill when the user asks to compile Lite-Music for Windows from WSL2,
-  output the installer to D:/YiXiMi, uninstall the local D:\Lite copy, install
+  output the installer to D:/tmp/YiXiMi, uninstall the local D:\Lite copy, install
   the new build, verify checksums, and launch it.
 ---
 
@@ -21,9 +21,9 @@ description: >-
    ```bash
    PATH="<shim-dir>:$PATH" go tool mygo build -platform windows/amd64
    ```
-4. **Copy installer to `D:/YiXiMi/Lite.exe`**:
+4. **Copy installer to `D:/tmp/YiXiMi/Lite.exe`**:
    ```bash
-   cp -f build/windows-amd64/lite-music-setup-*.exe /mnt/d/YiXiMi/Lite.exe
+   cp -f build/windows-amd64/lite-music-setup-*.exe /mnt/d/tmp/YiXiMi/Lite.exe
    ```
 5. **Stop running Lite and silently uninstall old `D:\Lite`**:
    ```bash
@@ -42,12 +42,12 @@ description: >-
 6. **Install new build silently to `D:\Lite`**:
    ```bash
    /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -InputFormat None -Command '
-     $p = Start-Process -FilePath "D:\YiXiMi\Lite.exe" -ArgumentList "/S /D=D:\Lite" -Wait -PassThru
+     $p = Start-Process -FilePath "D:\tmp\YiXiMi\Lite.exe" -ArgumentList "/S /D=D:\Lite" -Wait -PassThru
      exit $p.ExitCode
    ' < /dev/null
    ```
 7. **Verify checksums and launch**:
-   - Confirm `sha256sum build/windows-amd64/Lite.exe /mnt/d/Lite/Lite.exe` and `sha256sum build/windows-amd64/lite-music-setup-*.exe /mnt/d/YiXiMi/Lite.exe` match.
+   - Confirm `sha256sum build/windows-amd64/Lite.exe /mnt/d/Lite/Lite.exe` and `sha256sum build/windows-amd64/lite-music-setup-*.exe /mnt/d/tmp/YiXiMi/Lite.exe` match.
    - Launch detached:
      ```bash
      /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -InputFormat None -Command '

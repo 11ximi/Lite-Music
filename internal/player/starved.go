@@ -21,24 +21,45 @@ type watched struct {
 }
 
 func (w *watched) Read(dst []float32) (int, error) {
-	defer w.begin()()
+	defer w.begin("read")()
 	return w.stream.Read(dst)
 }
 
 func (w *watched) SetPosition(frame int64) error {
-	defer w.begin()()
+	defer w.begin("seek")()
 	return w.stream.SetPosition(frame)
 }
 
-func (w *watched) begin() func() {
+func (w *watched) begin(call string) func() {
 	start := w.now()
 	w.since.Store(start.UnixNano())
 	return func() {
 		w.since.Store(0)
-		if w.ended != nil && w.now().Sub(start) >= starvedAfter {
-			w.ended()
+		took := w.now().Sub(start)
+		if took >= starvedAfter {
+			w.report(call, took)
+			if w.ended != nil {
+				w.ended()
+			}
 		}
 	}
+}
+
+// report 只在诊断开启时记录一次长时间等待，并区分缓存、内存与在线下载。
+func (w *watched) report(call string, took time.Duration) {
+	if Log == nil {
+		return
+	}
+	fields := map[string]any{"call": call, "milliseconds": took.Milliseconds()}
+	if dl, _ := w.stream.source(); dl != nil {
+		dl.mu.Lock()
+		fields["cached"] = dl.onDisk
+		fields["downloaded"] = dl.n
+		fields["size"] = dl.size
+		fields["done"] = dl.done
+		dl.mu.Unlock()
+	}
+	Log("decode-stall", fields)
 }
 
 // starved 报告当前调用是否已等待 starvedAfter。
