@@ -334,3 +334,69 @@ func (a *app) pageFoot(c *ui.Context, pg *paged, next func()) {
 		next()
 	}
 }
+
+const (
+	toastTypeInfo  = "info"
+	toastTypeError = "error"
+)
+
+func (a *app) showToast(msg string, isErr bool) {
+	a.toast = msg
+	a.toastErr = isErr
+}
+
+func (a *app) showSettingsToast(msg string, isErr bool) {
+	a.settingsToast = msg
+	a.settingsToastErr = isErr
+}
+
+// appToastViewport 按 Lite-Music 深浅主题统一渲染浮层提示，避免默认反色白块，
+// 并按窗口布局锚定在内容区居中、避开侧栏分割线和底部播放栏。
+func appToastViewport(c *ui.Context, p palette, left, bottom, maxWidth float32) {
+	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
+		viewport.Left(left).Right(0).Bottom(bottom).AlignItems(ui.Center).Gap(8)
+		for _, ts := range toasts {
+			toast := ui.ToastBase(c, ts)
+			isErr := ts.Type == toastTypeError
+			fill := ui.RGBA(255, 255, 255, 0.97)
+			border := ui.RGBA(0, 0, 0, 0.10)
+			shadowColor := ui.RGBA(0, 0, 0, 0.16)
+			shadowY, shadowBlur := float32(8), float32(24)
+			if p.dark {
+				fill = ui.RGBA(38, 38, 42, 0.96)
+				border = ui.RGBA(255, 255, 255, 0.12)
+				shadowColor = ui.RGBA(0, 0, 0, 0.50)
+				shadowY, shadowBlur = 10, 28
+			}
+			if isErr {
+				if p.dark {
+					fill = fill.MixOklab(p.accent, 0.08)
+					border = p.accent.Alpha(0.45)
+				} else {
+					fill = fill.MixOklab(p.accent, 0.05)
+					border = p.accent.Alpha(0.35)
+				}
+			}
+			box := toast.Root.Row().AlignItems(ui.Start).Gap(8).Padding(9, 14).Radius(12).MaxWidth(maxWidth).
+				Background(fill).Border(1, border).Shadow(0, shadowY, shadowBlur, -4, shadowColor).TextColor(p.text).
+				Transition(ui.ElementTransition{
+					Animation: &ui.Snappy,
+					Enter:     &ui.Motion{Y: 8, Scale: 0.96},
+					Exit:      &ui.Motion{Y: 4, Scale: 0.98},
+				})
+			if box.Clicked() {
+				c.CloseToast(ts.ID)
+			}
+			box.Children(func() {
+				if isErr {
+					ui.Box(c).Size(6, 6).Radius(3).Background(p.accent).Margin(6, 0, 0, 0).Shrink(0)
+				}
+				ui.Text(c, ts.Title).FontSize(12.5).FontWeight(500).LineHeight(1.4).TextColor(p.text).Shrink(1).MinWidth(0)
+				if ts.Action != "" {
+					toast.ActionButton().Padding(2, 8).Radius(6).TextColor(p.accent).FontWeight(600).
+						Children(func() { ui.Text(c, ts.Action).FontSize(12.5) })
+				}
+			})
+		}
+	})
+}

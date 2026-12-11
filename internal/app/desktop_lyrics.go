@@ -127,6 +127,9 @@ func (a *app) applyDesktopLyrics() {
 	case !a.settings.DesktopLyrics && a.lyricsWin != nil:
 		a.lyricsWin.Destroy()
 		a.lyricsWin = nil
+		a.releaseDesktopLyricsUnlock()
+	case !a.settings.DesktopLyrics:
+		a.releaseDesktopLyricsUnlock()
 	}
 	if a.lyricsWin != nil {
 		a.lyricsWin.SetIgnoreMouseEvents(a.settings.DesktopLyricsLocked)

@@ -199,6 +199,9 @@ func (a *app) desktopDismissNotice() {
 
 // registerDesktopLyricsUnlock 注册固定的解锁快捷键，只在锁定时占用系统按键。
 func (a *app) registerDesktopLyricsUnlock() bool {
+	if a.desktopUnlockSuspended {
+		return false
+	}
 	if a.desktop.unlockHotkey {
 		return true
 	}

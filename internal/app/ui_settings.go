@@ -24,6 +24,9 @@ func (a *app) openSettings() {
 		a.settingsWin.Show()
 		a.settingsWin.Focus()
 		a.measureCache()
+		if a.settingsPage == "shortcuts" && len(a.globalShortcutFailed) > 0 && !a.shortcutRecording() {
+			a.applyGlobalShortcuts()
+		}
 		return
 	}
 	a.measureCache()
@@ -49,14 +52,21 @@ func (a *app) openSettings() {
 		BackgroundColor: materialBackground,
 		Content:         ui.View(a.settingsView),
 	})
+	if runtime.GOOS != "darwin" {
+		// 设置窗口不使用应用菜单，显式清空以避免 Windows/Linux 继承主菜单加速键。
+		a.settingsWin.SetMenu(mygo.NewMenu(nil))
+	}
 	a.applyWindowMaterial()
+	a.settingsWin.OnBlur(func() {
+		a.cancelShortcutRecordingOnBlur()
+	})
 	a.settingsWin.OnClosed(func() {
 		a.settingsWin = nil
 		if a.signIn.inSettings {
 			a.signIn.open = false
 		}
-		a.shortcutEditing, a.shortcutError = "", ""
-		a.globalShortcutEditing, a.globalShortcutError = "", ""
+		a.endShortcutRecording(true)
+		a.settingsToast, a.settingsToastErr = "", false
 		a.syncDock()
 	})
 	a.syncDock()
@@ -167,7 +177,12 @@ func (a *app) settingsView(c *ui.Context) {
 	t.Font = uiFont
 	c.SetTheme(&t)
 	c.Root().Background(p.bg)
-	if a.shortcutEditing == "" && a.globalShortcutEditing == "" {
+	if a.shortcutRecording() {
+		// 即使焦点离开录入按钮（如点到空白处），Esc 与退格/删除仍能立即退出或清除。
+		c.OnShortcut(0, ui.KeyEscape, func() { a.endShortcutRecording(true) })
+		c.OnShortcut(0, ui.KeyBackspace, a.clearRecordingShortcut)
+		c.OnShortcut(0, ui.KeyDelete, a.clearRecordingShortcut)
+	} else {
 		c.OnShortcut(ui.Cmd, ui.KeyW, func() {
 			if a.settingsWin != nil {
 				a.settingsWin.Close()
@@ -240,6 +255,15 @@ func (a *app) settingsView(c *ui.Context) {
 	if a.signIn.inSettings {
 		a.signInDialog(c, p)
 	}
+	if a.settingsToast != "" {
+		kind := toastTypeInfo
+		if a.settingsToastErr {
+			kind = toastTypeError
+		}
+		c.AddToast(ui.Toast{ID: "settings-toast", Title: a.settingsToast, Type: kind})
+		a.settingsToast, a.settingsToastErr = "", false
+	}
+	appToastViewport(c, p, settingsSidebarWidth+1, 16, 380)
 }
 
 const settingsSidebarWidth = 220
@@ -280,8 +304,10 @@ func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, sel
 	})
 	if b.Clicked() {
 		a.settingsPage, a.settingsQuery = sec.id, ""
-		a.shortcutEditing, a.shortcutError = "", ""
-		a.globalShortcutEditing, a.globalShortcutError = "", ""
+		a.endShortcutRecording(true)
+		if sec.id == "shortcuts" && len(a.globalShortcutFailed) > 0 {
+			a.applyGlobalShortcuts()
+		}
 	}
 }
 
@@ -624,8 +650,8 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 		})
 	})
 
-	add("shortcuts", T("Keyboard Shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) {
-		a.shortcutSettings(c, p, row, block)
+	addPlain("shortcuts", T("Keyboard Shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) {
+		a.shortcutSettings(c, p, block, strings.ToLower(strings.TrimSpace(a.settingsQuery)))
 	})
 
 	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
