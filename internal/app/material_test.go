@@ -1,10 +1,22 @@
 package app
 
 import (
+	"encoding/json"
+	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 )
+
+func windowMaterialOn(t *testing.T) {
+	t.Helper()
+	old := windowMaterialAvailable
+	windowMaterialAvailable = true
+	t.Cleanup(func() { windowMaterialAvailable = old })
+}
 
 // Windows 10 和早期 Windows 11 不启用 DWM 材质，避免扩展框架后出现局部透明。
 func TestWindowMaterialCompatibility(t *testing.T) {
@@ -26,9 +38,47 @@ func TestWindowMaterialCompatibility(t *testing.T) {
 	}
 }
 
+// 材质不透明度会回退零值并夹紧越界值，避免手工改配置导致窗口看不清。
+func TestMaterialOpacityBoundsAndModes(t *testing.T) {
+	for _, tc := range []struct {
+		in, want float64
+	}{
+		{0, materialDefaultOpacity},
+		{-0.2, materialDefaultOpacity},
+		{math.NaN(), materialDefaultOpacity},
+		{0.1, materialMinOpacity},
+		{0.624, 0.62},
+		{0.78, 0.78},
+		{1.5, materialMaxOpacity},
+	} {
+		s := settings{MaterialOpacity: tc.in}
+		if got := s.materialOpacityValue(); got != tc.want {
+			t.Errorf("materialOpacityValue(%v) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+
+	windowMaterialOn(t)
+	glassS := settings{WindowMaterial: "glass", MaterialOpacity: materialMinOpacity}
+	transS := settings{WindowMaterial: "transparent", MaterialOpacity: materialMinOpacity}
+	tt := ui.NewTester(func(c *ui.Context) {
+		bg, side := glassS.materialOpacity(c, false)
+		if c.Vibrancy() && (bg != 0.50 || side != 0.45) {
+			t.Errorf("glass 最低不透明度 = (%v, %v), want (0.5, 0.45)", bg, side)
+		}
+		tBg, tSide := transS.materialOpacity(c, false)
+		if tBg < 0.679 || tSide < 0.659 {
+			t.Errorf("transparent 最低不透明度过低：(%v, %v)", tBg, tSide)
+		}
+	}, 200, 120)
+	tt.SetVibrancy(true)
+	tt.Frame()
+}
+
 // 材质不可用时根背景重新铺满，不能沿用前一帧的透明背景。
 func TestMainBackgroundFallbackCoverage(t *testing.T) {
 	a := newTestApp()
+	a.settings.WindowMaterial = "glass"
+	a.settings.MaterialOpacity = materialMinOpacity
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetVibrancy(true)
 	settled(tt)
@@ -40,5 +90,109 @@ func TestMainBackgroundFallbackCoverage(t *testing.T) {
 		if alpha != 0xffff {
 			t.Errorf("背景在 %v 未完全覆盖：alpha=%d", point, alpha)
 		}
+	}
+}
+
+// 调整透明玻璃不透明度会立即改变主窗口渲染的半透明程度，切回不透明后恢复完全覆盖。
+func TestMaterialOpacityAppliesToMainView(t *testing.T) {
+	windowMaterialOn(t)
+	a := newTestApp()
+	a.settings.WindowMaterial = "glass"
+	a.settings.MaterialOpacity = materialMinOpacity
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.SetVibrancy(true)
+	settled(tt)
+	_, _, _, lowContent := tt.Image().At(1000, 680).RGBA()
+	_, _, _, lowSide := tt.Image().At(16, 680).RGBA()
+
+	a.settings.MaterialOpacity = materialMaxOpacity
+	tt.Frame()
+	settled(tt)
+	_, _, _, highContent := tt.Image().At(1000, 680).RGBA()
+	_, _, _, highSide := tt.Image().At(16, 680).RGBA()
+
+	if !(lowContent < highContent && lowSide < highSide) {
+		t.Fatalf("调整不透明度未改变背景 alpha：content %d->%d, side %d->%d", lowContent>>8, highContent>>8, lowSide>>8, highSide>>8)
+	}
+	if lowContent>>8 < 120 || lowSide>>8 < 110 {
+		t.Fatalf("最低不透明度 alpha 过低，影响可读性：content=%d, side=%d", lowContent>>8, lowSide>>8)
+	}
+
+	a.settings.WindowMaterial = "opaque"
+	tt.Frame()
+	settled(tt)
+	_, _, _, opaqueContent := tt.Image().At(1000, 680).RGBA()
+	if opaqueContent != 0xffff {
+		t.Fatalf("切回不透明后内容区未完全覆盖：alpha=%d", opaqueContent>>8)
+	}
+}
+
+// 材质不透明度滑杆在不透明模式下禁用；切到透明玻璃后可用键盘调节、受上下限约束并写盘。
+func TestMaterialOpacitySliderInput(t *testing.T) {
+	windowMaterialOn(t)
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settingsQuery = "Material Opacity"
+	tt := ui.NewTester(a.settingsView, 900, 700)
+	settled(tt)
+
+	// 默认是不透明材质，滑杆禁用，按键不会改变数值。
+	_ = tt.Click("Adjust Material Opacity")
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	if a.settings.MaterialOpacity != materialDefaultOpacity {
+		t.Fatalf("不透明模式下滑杆不应改变数值：%v", a.settings.MaterialOpacity)
+	}
+
+	// 切换到透明玻璃后滑杆可用，Home/End 分别到达可读下限与上限并保存。
+	a.settings.WindowMaterial = "glass"
+	tt.Frame()
+	settled(tt)
+	if err := tt.Click("Adjust Material Opacity"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	if a.settings.MaterialOpacity != materialMinOpacity {
+		t.Fatalf("Home 未到达最低不透明度：%v", a.settings.MaterialOpacity)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	if a.settings.MaterialOpacity != materialMaxOpacity {
+		t.Fatalf("End 未到达最高不透明度：%v", a.settings.MaterialOpacity)
+	}
+
+	data, err := os.ReadFile(a.settings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved settings
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.MaterialOpacity != materialMaxOpacity || saved.WindowMaterial != "glass" {
+		t.Fatalf("材质不透明度未保存：%+v", saved)
+	}
+}
+
+// Windows 10 着色器玻璃根据材质不透明度调整清晰度与着色，且不透明材质不受滑杆影响。
+func TestSidebarGlassFollowsMaterialOpacity(t *testing.T) {
+	p := paletteFor(ui.LightTheme())
+	low := sidebarGlass(p, true, settings{WindowMaterial: "glass", MaterialOpacity: materialMinOpacity}).(glass.Glass)
+	def := sidebarGlass(p, true, settings{WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity}).(glass.Glass)
+	high := sidebarGlass(p, true, settings{WindowMaterial: "glass", MaterialOpacity: materialMaxOpacity}).(glass.Glass)
+	if !(low.Clarity > def.Clarity && def.Clarity == 0 && high.Tint.A > def.Tint.A) {
+		t.Fatalf("壁纸模式着色器玻璃未随不透明度单调变化：low=%+v, def=%+v, high=%+v", low, def, high)
+	}
+
+	lowPlain := sidebarGlass(p, false, settings{WindowMaterial: "glass", MaterialOpacity: materialMinOpacity}).(glass.Glass)
+	highPlain := sidebarGlass(p, false, settings{WindowMaterial: "glass", MaterialOpacity: materialMaxOpacity}).(glass.Glass)
+	if !(lowPlain.Tint.A < highPlain.Tint.A && lowPlain.Clarity > highPlain.Clarity) {
+		t.Fatalf("无壁纸着色器玻璃未随不透明度变化：low=%+v, high=%+v", lowPlain, highPlain)
+	}
+
+	opaqueWall := sidebarGlass(p, true, settings{WindowMaterial: "opaque", MaterialOpacity: materialMinOpacity}).(glass.Glass)
+	if opaqueWall != (glass.Glass{}) {
+		t.Fatalf("不透明材质不应受玻璃滑杆影响：%+v", opaqueWall)
 	}
 }
