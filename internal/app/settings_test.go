@@ -23,6 +23,7 @@ func TestSettingsSaveRoundTrip(t *testing.T) {
 	want.Volume = 0.35
 	want.KeepQueue = true
 	want.WindowMaterial = "glass"
+	want.MaterialOpacity = 0.65
 	want.DisabledSources = []string{"qqmusic"}
 	want.Shortcuts = map[string]keyBinding{"play": {Key: "P"}}
 	if err := want.save(); err != nil {

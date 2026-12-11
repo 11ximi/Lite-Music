@@ -32,33 +32,74 @@ func TestGlassSidebarCovers(t *testing.T) {
 	}
 }
 
-// 设置 MM_FRAMES 后保存有无壁纸、深浅主题和系统材质的玻璃侧栏，用于人工检查观感。
+// 设置 MM_FRAMES 后保存有无壁纸、深浅主题、系统材质与低高不透明度的玻璃画面，用于人工检查观感。
 func TestGlassFrames(t *testing.T) {
 	dir := framesDir(t)
 	glassFallbackOn(t)
+	windowMaterialOn(t)
 	for _, dark := range []bool{false, true} {
 		for _, vib := range []bool{false, true} {
 			for _, wp := range []bool{false, true} {
-				a := newTestApp()
-				a.settings.WindowMaterial = "glass"
-				name := "glass-light"
-				if dark {
-					name = "glass-dark"
+				for _, op := range []struct {
+					suffix string
+					val    float64
+				}{{"-low", materialMinOpacity}, {"", materialDefaultOpacity}, {"-high", materialMaxOpacity}} {
+					a := newTestApp()
+					a.settings.WindowMaterial = "glass"
+					a.settings.MaterialOpacity = op.val
+					name := "glass-light"
+					if dark {
+						name = "glass-dark"
+					}
+					if vib {
+						name += "-system"
+					}
+					if wp {
+						a.wallpaper.bmp = ui.NewBitmap(glassTexture())
+						a.settings.Wallpaper = "preview.jpg"
+						name += "-wallpaper"
+					}
+					name += op.suffix
+					tt := ui.NewTesterWith(a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+					tt.SetVibrancy(vib)
+					settled(tt)
+					saveFrame(t, dir, name+".png", tt.Image())
 				}
-				if vib {
-					name += "-system"
-				}
-				if wp {
-					a.wallpaper.bmp = ui.NewBitmap(glassTexture())
-					a.settings.Wallpaper = "preview.jpg"
-					name += "-wallpaper"
-				}
-				tt := ui.NewTesterWith(a.view, 1180, 780, ui.TesterOptions{Dark: dark})
-				tt.SetVibrancy(vib)
-				settled(tt)
-				saveFrame(t, dir, name+".png", tt.Image())
 			}
 		}
+	}
+	a := newTestApp()
+	a.settings.WindowMaterial = "glass"
+	a.settings.MaterialOpacity = materialDefaultOpacity
+	st := ui.NewTester(a.settingsView, 780, 640)
+	st.SetVibrancy(true)
+	settled(st)
+	saveFrame(t, dir, "glass-settings.png", st.Image())
+}
+
+// 即使材质不透明度调到下限，玻璃侧栏仍保持足够模糊和完全覆盖，避免壁纸干扰侧栏文字。
+func TestSidebarGlassLowestOpacityStillBlursWallpaper(t *testing.T) {
+	glassFallbackOn(t)
+	a := newTestApp()
+	a.settings.WindowMaterial = "glass"
+	a.settings.MaterialOpacity = materialMinOpacity
+	a.wallpaper.bmp = ui.NewBitmap(stripes())
+	a.settings.Wallpaper = "preview.jpg"
+	a.settings.WallpaperOpacity = 0.5
+	tt := ui.NewTester(a.view, 1180, 780)
+	settled(tt)
+	img := tt.Image()
+	side := contrast(img, image.Rect(10, 400, 220, 700))
+	content := contrast(img, image.Rect(850, 500, 1100, 700))
+	if content < 500 {
+		t.Fatalf("内容区的壁纸反差只有 %.0f，测试的壁纸没有画出来", content)
+	}
+	if side*4 > content {
+		t.Fatalf("最低不透明度下侧栏反差 %.0f、内容区 %.0f：玻璃模糊不足", side, content)
+	}
+	_, _, _, al := img.At(100, 500).RGBA()
+	if al>>8 != 255 {
+		t.Fatalf("最低不透明度下侧栏出现透明区域：alpha=%d", al>>8)
 	}
 }
 
