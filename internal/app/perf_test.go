@@ -12,6 +12,25 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
+// 暂停的播放队列和新增管理按钮不应持续请求帧，包括延迟任务带来的重建。
+func TestQueueIdleFrameBudget(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "一"), song("2", "二"), song("3", "三")})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying, a.npPane = true, paneQueue
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1180, 780)
+	settled(tt)
+	tt.Advance(2 * time.Second)
+	before := builds
+	for range 120 {
+		tt.Advance(time.Second / 60)
+	}
+	if n := builds - before; n > 1 {
+		t.Fatalf("暂停队列空闲时在两秒内重建 %d 次", n)
+	}
+}
+
 // 静态壁纸不应让空闲窗口持续重绘，包括延迟定时器触发的构建。
 func TestWallpaperIdleFrameBudget(t *testing.T) {
 	a := newTestApp()

@@ -41,12 +41,13 @@ type Player struct {
 	// Changed 若设置，在播放内容、位置或播放状态变化时收到通知。
 	Changed func()
 
-	queue   []music.Track
-	order   []int // 播放顺序中的队列下标（是否随机均可）
-	at      int   // 当前曲目在 order 中的位置，-1 表示无
-	shuffle bool
-	repeat  RepeatMode
-	volume  float64
+	queue    []music.Track
+	order    []int // 播放顺序中的队列下标（是否随机均可）
+	queueGen int   // 队列结构变更计数，用于确认延迟操作仍针对原队列
+	at       int   // 当前曲目在 order 中的位置，-1 表示无
+	shuffle  bool
+	repeat   RepeatMode
+	volume   float64
 
 	// 电台在队列接近末尾时继续追加 feed 给出的曲目，直到播放其他内容。
 	radio    string
@@ -212,6 +213,7 @@ func (p *Player) PlayQueuedTrack(t music.Track) {
 	p.order = append(p.order, 0)
 	copy(p.order[at+1:], p.order[at:])
 	p.order[at] = i
+	p.queueGen++
 	p.loadSkipping(at, 0, stay, true, 0)
 }
 
@@ -233,6 +235,7 @@ func (p *Player) playQueue(tracks []music.Track, start, dir int) {
 	for i := range p.order {
 		p.order[i] = i
 	}
+	p.queueGen++
 	if p.shuffle {
 		p.shuffleOrder(start)
 		start = 0
@@ -278,6 +281,7 @@ func (p *Player) EndRadio() {
 		for i := range p.order {
 			p.order[i] = i
 		}
+		p.queueGen++
 	}
 	if awaiting {
 		// 已在末尾等待更多内容：不再继续播放。
@@ -339,6 +343,7 @@ func (p *Player) appendTracks(tracks []music.Track) {
 			in[k] = true
 			p.order = append(p.order, len(p.queue))
 			p.queue = append(p.queue, t)
+			p.queueGen++
 		}
 	}
 }
@@ -358,6 +363,7 @@ func (p *Player) ToggleShuffle() {
 	if len(p.order) == 0 {
 		return
 	}
+	p.queueGen++
 	cur := p.order[max(p.at, 0)]
 	if p.shuffle {
 		p.shuffleOrder(cur)
@@ -413,6 +419,9 @@ func (p *Player) Downloaded() (float64, bool) {
 
 // PlayOrder 返回按播放顺序排列的队列下标，以及当前曲目在其中的位置（无则为 -1）。
 func (p *Player) PlayOrder() ([]int, int) { return p.order, p.at }
+
+// QueueGeneration 返回队列结构变更计数；延迟执行的操作据此确认仍针对原队列。
+func (p *Player) QueueGeneration() int { return p.queueGen }
 
 func (p *Player) Next() {
 	if len(p.order) == 0 {
@@ -907,6 +916,7 @@ func (p *Player) Restore(s Session) {
 	}
 	p.queue, p.order = s.Queue, s.Order
 	p.shuffle, p.repeat = s.Shuffle, s.Repeat%3
+	p.queueGen++
 	p.loadSkipping(s.At, 0, stay, false, time.Duration(s.Position)*time.Millisecond)
 }
 
