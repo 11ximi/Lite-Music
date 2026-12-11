@@ -139,9 +139,26 @@ jobs:
           else
             echo "Apple notarization secrets are not configured; skipping notary credential setup."
           fi
-      - name: Build and upload
+      - name: Build
+        run: go tool mygo build -platform "${{ matrix.platform }}"
+      # MyGo's -upload needs updates.github or updates.s3 in mygo.config.ts,
+      # which this app does not configure. Build without it and attach the
+      # installers to the draft release made by the first job instead.
+      - name: Upload the draft release assets
         env:
           GH_TOKEN: ${{ github.token }}
-          # 当前未启用自动更新，配置更新源后才会用到该密钥。
-          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
-        run: go tool mygo build -platform "${{ matrix.platform }}" -upload
+          TAG: ${{ needs.draft-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          found=0
+          while IFS= read -r -d '' file; do
+            found=1
+            gh release upload "$TAG" "$file" --repo "$GITHUB_REPOSITORY" --clobber
+          done < <(find build -type f \( \
+            -name '*-setup-*.exe' -o -name '*.dmg' -o -name '*.zip' -o \
+            -name '*.tar.gz' -o -name '*.deb' -o -name '*.rpm' -o -name '*.pkg.tar.zst' \
+          \) -print0)
+          if [ "$found" -eq 0 ]; then
+            echo "::error::no release artifacts were built"
+            exit 1
+          fi
