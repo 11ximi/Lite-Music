@@ -33,7 +33,7 @@ const version = "2.0.1"
 // release 是语音资源发布所用的标签。
 const release = "sherpa-onnx-" + version
 
-const repo = "YisuCoder/Lite-Music"
+const repo = "11ximi/Lite-Music"
 
 // 各平台压缩包及所需库，C API 库排在首位。
 type archive struct {

@@ -26,3 +26,14 @@ Only write a test for behaviour that can actually break. If the code under test 
 - Look at visuals instead of asserting on them. The `MM_FRAMES` tests save PNGs into that directory and skip when it isn't set. Check pixels only for coverage, such as whether a layer still covers the window.
 - Start each test with a one-sentence comment saying the behaviour it checks, in the style of the code.
 - Run `go test ./internal/...` before committing, and run a new UI test with `-count=5`. Fix or delete a flaky test; don't retry it.
+
+## UI & Product Review
+
+- Design for compact desktop viewports (Settings is `780x640`, minimum `640x420`). Do not add top/bottom status banners, "everything is OK" notices, redundant explanation boxes, or manual maintenance buttons when automatic and silent-when-healthy UX works.
+- Put validation and error feedback where the user is looking: use high-contrast accent styling (`p.accent`) in a pre-allocated in-place slot (no scroll-jump) plus a viewport-anchored themed toast (`appToastViewport`) so errors remain visible at any scroll position without crossing the sidebar hairline or covering the player bar.
+- Before installing, committing, or shipping any user-facing UI change, follow the `product-manager-review` skill: define and consult a dedicated `product-manager` subagent for UX critique and obtain its visual sign-off on `MM_FRAMES` rendered screenshots (including minimum viewport and error states).
+
+## Releases & Versioning
+
+- Follow `RELEASING.md` as the single source of truth for Semantic Versioning, Go/No-Go release gates, platform verification tiers, and rollback/hotfix rules. Never skip version numbers arbitrarily or rewrite published tags.
+- Before cutting a release or deciding a version number, follow the `project-manager-release` skill to run a `project-manager` subagent Go/No-Go audit against `CHANGELOG.md`, `mygo.config.ts`, `.github/workflows/release.yml`, GitHub Secrets/tags, and verified platform scope.

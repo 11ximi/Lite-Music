@@ -4,7 +4,7 @@ package speech
 
 const libVersion = "2.0.1"
 
-const libBase = "https://github.com/YisuCoder/Lite-Music/releases/download/sherpa-onnx-2.0.1/"
+const libBase = "https://github.com/11ximi/Lite-Music/releases/download/sherpa-onnx-2.0.1/"
 
 // libFiles 按平台列出动态库，C API 库在前。
 var libFiles = map[string][]nativeFile{
