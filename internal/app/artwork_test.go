@@ -90,6 +90,31 @@ func TestArtCacheDropsLeastRecentCovers(t *testing.T) {
 	}
 }
 
+// 连续加载封面时空闲归还不能被永久放弃：此前加载非空就直接返回，
+// 浏览后 Go 保留的峰值堆再也回不到系统，专用工作集停在九十 MB 以上。
+func TestArtCacheTidyRetriesWhileLoading(t *testing.T) {
+	c := newArtCache(func(f func()) { f() })
+	freed := make(chan struct{}, 1)
+	c.free = func() { freed <- struct{}{} }
+	c.decoded = tidyPixels
+	c.loads["cover"] = &artLoad{}
+
+	c.tidyNow()
+	if c.tidy == nil {
+		t.Fatal("still loading covers, but the trim was dropped instead of retried")
+	}
+	c.tidy.Stop()
+	c.tidy = nil
+
+	delete(c.loads, "cover")
+	c.tidyNow()
+	select {
+	case <-freed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("idle after browsing, but the heap was never given back")
+	}
+}
+
 // 封面仅按容量淘汰；此前五分钟过期会导致返回页面或窗口时重复加载。
 func TestArtCacheKeepsCoversUnderLimit(t *testing.T) {
 	now := time.Unix(1e9, 0)
