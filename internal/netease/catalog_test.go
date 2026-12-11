@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 func TestPlaylistOrderAndBatches(t *testing.T) {
@@ -102,6 +104,140 @@ func TestPlaylistUsesTheDetailsTracks(t *testing.T) {
 	}
 	if !reflect.DeepEqual(asked, []string{"/api/v6/playlist/detail", "/api/song/enhance/privilege"}) {
 		t.Errorf("请求 = %v", asked)
+	}
+}
+
+// 补缺完成后才发布完整有序歌单，辅助权限成功或失败均不得修改已发布快照。
+func TestPlaylistProgressPublishesBeforePrivileges(t *testing.T) {
+	for _, failPrivileges := range []bool{false, true} {
+		t.Run(fmt.Sprintf("privilegeFailure=%t", failPrivileges), func(t *testing.T) {
+			detailsEntered, releaseDetails := make(chan struct{}), make(chan struct{})
+			privilegesEntered, releasePrivileges := make(chan struct{}), make(chan struct{})
+			defer func() {
+				for _, release := range []chan struct{}{releaseDetails, releasePrivileges} {
+					select {
+					case <-release:
+					default:
+						close(release)
+					}
+				}
+			}()
+			s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+				switch path {
+				case "/api/v6/playlist/detail":
+					return response(`{"playlist":{"id":9,"name":"歌单","trackIds":[{"id":3},{"id":1},{"id":2},{"id":1}],"tracks":[{"id":1,"name":"一"}]}}`), nil
+				case "/api/v3/song/detail":
+					close(detailsEntered)
+					<-releaseDetails
+					return response(`{"songs":[{"id":2,"name":"二"},{"id":3,"name":"三"}],"privileges":[{"id":2,"st":-1}]}`), nil
+				case "/api/song/enhance/privilege":
+					close(privilegesEntered)
+					<-releasePrivileges
+					if failPrivileges {
+						return response(`{"code":500,"message":"权限查询失败"}`), nil
+					}
+					return response(`{"data":[{"id":1,"st":-1},{"id":2,"st":0}]}`), nil
+				}
+				return nil, fmt.Errorf("意外接口 %s", path)
+			})
+			ready := make(chan *music.Playlist, 2)
+			type result struct {
+				playlist *music.Playlist
+				err      error
+			}
+			done := make(chan result, 1)
+			go func() {
+				var progressive music.ProgressivePlaylist = s
+				p, err := progressive.PlaylistProgress("9", func(p *music.Playlist) { ready <- p })
+				done <- result{p, err}
+			}()
+			select {
+			case <-detailsEntered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("未开始补缺")
+			}
+			select {
+			case <-ready:
+				t.Fatal("补缺完成前发布了半歌单")
+			default:
+			}
+			close(releaseDetails)
+			select {
+			case <-privilegesEntered:
+			case <-time.After(5 * time.Second):
+				t.Fatal("未开始辅助权限查询")
+			}
+			var preview *music.Playlist
+			select {
+			case preview = <-ready:
+			default:
+				t.Fatal("辅助权限查询前未发布歌单")
+			}
+			if !preview.PermissionsPending || preview.ID != "9" || preview.Name != "歌单" || preview.TrackCount != 4 || len(preview.Tracks) != 4 {
+				t.Fatalf("预览状态或歌曲不完整：%+v", preview)
+			}
+			for i, id := range []string{"3", "1", "2", "1"} {
+				if preview.Tracks[i].ID != id || preview.Tracks[i].Name == "" {
+					t.Fatalf("预览位置 %d 未恢复完整歌曲及顺序：%+v", i, preview.Tracks)
+				}
+			}
+			if preview.Tracks[1].Unavailable || !preview.Tracks[2].Unavailable {
+				t.Fatal("预览未保留已知权限或提前标记未知权限")
+			}
+			before := *preview
+			before.Tracks = append([]music.Track(nil), preview.Tracks...)
+			close(releasePrivileges)
+			select {
+			case got := <-done:
+				if got.err != nil || got.playlist == nil {
+					t.Fatalf("辅助权限查询阻止了浏览：%v", got.err)
+				}
+				p := got.playlist
+				if p.PermissionsPending || p.TrackCount != 4 || len(p.Tracks) != 4 {
+					t.Fatalf("最终结果不完整或仍在等待权限：%+v", p)
+				}
+				want := append([]music.Track(nil), before.Tracks...)
+				want[1].Unavailable, want[3].Unavailable = !failPrivileges, !failPrivileges
+				if !reflect.DeepEqual(p.Tracks, want) {
+					t.Fatalf("最终歌曲或权限错误：%+v", p.Tracks)
+				}
+				if !reflect.DeepEqual(*preview, before) {
+					t.Fatal("最终权限更新修改了已发布快照")
+				}
+				p.Tracks[0].Name = "修改最终切片"
+				if !reflect.DeepEqual(*preview, before) {
+					t.Fatal("最终结果与预览共用了歌曲切片")
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("权限解除阻塞后歌单未完成")
+			}
+			select {
+			case <-ready:
+				t.Fatal("重复发布歌单快照")
+			default:
+			}
+		})
+	}
+}
+
+// 没有详情自带曲目时直接返回完整歌曲，不发布等待辅助权限的快照。
+func TestPlaylistProgressWithoutAuxiliaryPrivileges(t *testing.T) {
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		switch path {
+		case "/api/v6/playlist/detail":
+			return response(`{"playlist":{"id":9,"trackIds":[{"id":1}]}}`), nil
+		case "/api/v3/song/detail":
+			return response(`{"songs":[{"id":1}],"privileges":[{"id":1,"st":-1}]}`), nil
+		}
+		return nil, fmt.Errorf("意外接口 %s", path)
+	})
+	published := false
+	p, err := s.PlaylistProgress("9", func(*music.Playlist) { published = true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if published || p.PermissionsPending || len(p.Tracks) != 1 || !p.Tracks[0].Unavailable {
+		t.Fatalf("无辅助权限查询的结果错误：%+v，发布=%t", p, published)
 	}
 }
 
@@ -239,6 +375,59 @@ func TestHomeRotatesRecommendations(t *testing.T) {
 		if len(got) != 24 || got[0].ID != ids[0] || got[1].ID != ids[1] {
 			t.Fatalf("加载 %d：首两个歌单 %v，期望 %v", i, got[:2], ids)
 		}
+	}
+}
+
+// 入口封面响应被阻塞时推荐已可发布，补图不能修改已经交给 UI 的页面。
+func TestHomePublishesRecommendationsBeforeEntryCovers(t *testing.T) {
+	release := make(chan struct{})
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		if path == "/api/personalized/playlist" {
+			return response(`{"result":[{"id":4,"name":"推荐"}]}`), nil
+		}
+		<-release
+		if path == "/api/v3/discovery/recommend/songs" {
+			return response(`{"data":{"dailySongs":[{"id":2,"al":{"picUrl":"https://img.test/daily"}}]}}`), nil
+		}
+		if path == "/api/v6/playlist/detail" {
+			return response(`{"playlist":{"tracks":[{"id":2,"al":{"picUrl":"https://img.test/chart"}}]}}`), nil
+		}
+		return nil, fmt.Errorf("意外接口 %s", path)
+	})
+	ready := make(chan *music.Browse, 1)
+	type result struct {
+		page *music.Browse
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() { page, err := s.HomeProgress(func(b *music.Browse) { ready <- b }); done <- result{page, err} }()
+	var preview *music.Browse
+	select {
+	case preview = <-ready:
+		if len(preview.Sections[1].Playlists) != 1 || preview.Sections[1].Playlists[0].ID != "4" || preview.Sections[0].Links[0].Page != "daily" || preview.Sections[0].Links[1].Page != "charts" {
+			t.Fatal("提前发布的推荐或导航不完整")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("推荐仍在等待辅助封面")
+	}
+	close(release)
+	select {
+	case got := <-done:
+		if got.err != nil || got.page.Sections[0].Links[0].ImageURL != "https://img.test/daily" || got.page.Sections[0].Links[1].ImageURL != "https://img.test/chart" {
+			t.Fatalf("最终入口封面未补齐：%v", got.err)
+		}
+		if preview.Sections[0].Links[0].ImageURL != "" || preview.Sections[0].Links[1].ImageURL != "" {
+			t.Fatal("补图修改了已发布页面")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("封面解除阻塞后首页未完成")
 	}
 }
 

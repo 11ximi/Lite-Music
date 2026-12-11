@@ -2,6 +2,7 @@ package app
 
 import (
 	"runtime"
+	"runtime/debug"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -164,6 +165,48 @@ func (a *app) show(r route) {
 		a.query, a.searched = r.query, r
 	}
 	a.load(r)
+	a.trimIdle()
+}
+
+// 浏览后 Go 常保留峰值堆，不归还时专用工作集会停在九十 MB 以上。
+// 切页后等待片刻再检查，避开连续点击和首帧解码。
+const (
+	trimDelay = 6 * time.Second
+	trimHeap  = 12 << 20
+	trimEvery = 20 * time.Second
+)
+
+// trimIdle 在页面切换后空闲时归还浏览留下的空闲堆；连续切页会推迟到真正停下之后。
+func (a *app) trimIdle() {
+	if a.trim != nil {
+		a.trim.Reset(trimDelay)
+		return
+	}
+	a.trim = time.AfterFunc(trimDelay, func() {
+		a.post(func() {
+			a.trim = nil
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			a.trimNow(m.HeapIdle)
+		})
+	})
+}
+
+// trimNow 在空闲堆足够多且过了冷却时间时归还；测试直接调用以覆盖冷却判断。
+func (a *app) trimNow(idle uint64) {
+	if idle < trimHeap {
+		return
+	}
+	// 在页面间来回点击时不要反复让运行时归还内存。
+	if now := time.Now(); now.Sub(a.trimmed) < trimEvery {
+		return
+	}
+	a.trimmed = time.Now()
+	free := a.trimFree
+	if free == nil {
+		free = debug.FreeOSMemory
+	}
+	go free()
 }
 
 // load 按需加载页面内容。
@@ -459,13 +502,28 @@ func (a *app) loadHome(lib *library) {
 		return
 	}
 	lib.homeLoading, lib.homeErr = true, ""
+	lib.homeGeneration++
+	generation := lib.homeGeneration
 	at := time.Now()
+	recordPageLoad("home", lib.id, "", "start", at)
 	go func() {
 		var home *music.Browse
 		var recent []music.Track
 		var homeErr, recentErr error
 		if lib.can("home") {
-			home, homeErr = lib.src.Home()
+			if progressive, ok := lib.src.(music.ProgressiveHome); ok {
+				home, homeErr = progressive.HomeProgress(func(ready *music.Browse) {
+					a.post(func() {
+						// 后台刷新保留旧内容，最终结果一次替换；首次进入才使用提前发布的内容。
+						if lib.homeGeneration == generation && lib.home == nil && ready != nil {
+							lib.home, lib.recent = ready, nil
+							recordPageLoad("home", lib.id, "", "ready", at)
+						}
+					})
+				})
+			} else {
+				home, homeErr = lib.src.Home()
+			}
 		}
 		if home == nil || len(home.Sections) == 0 {
 			home = nil
@@ -474,8 +532,12 @@ func (a *app) loadHome(lib *library) {
 			}
 		}
 		a.post(func() {
+			if lib.homeGeneration != generation {
+				return
+			}
 			lib.homeLoading = false
 			lib.homeAt = at
+			recordPageLoad("home", lib.id, "", "complete", at)
 			switch {
 			case homeErr != nil:
 				lib.homeErr = a.problem(lib, homeErr, T("Couldn't load this page"))
@@ -513,6 +575,13 @@ const listsFresh = 30 * time.Second
 // loadPlaylist 在加载完成后按 thenPlay 播放，旧缓存过期时先显示再刷新。
 func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 	if pl := lib.playlists[id]; pl != nil {
+		recordPageLoad("playlist", lib.id, id, "cache", time.Now())
+		if pl.PermissionsPending {
+			if thenPlay {
+				lib.playAfterLoad[id] = true
+			}
+			return
+		}
 		if thenPlay {
 			a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
 		}
@@ -522,21 +591,62 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 		return
 	}
 	if lib.loadingPl[id] {
+		if thenPlay {
+			lib.playAfterLoad[id] = true
+		}
 		return
 	}
 	lib.loadingPl[id] = true
 	delete(lib.plErr, id)
 	at := time.Now()
+	generation := lib.contentGeneration
+	queueGeneration, current := a.pl.QueueGeneration(), a.pl.Current()
+	recordPageLoad("playlist", lib.id, id, "start", at)
 	go func() {
-		pl, err := answered(lib.src.Playlist(id))
+		var preview *music.Playlist // 只在投递回主线程的回调中读写。
+		var pl *music.Playlist
+		var err error
+		if progressive, ok := lib.src.(music.ProgressivePlaylist); ok && !thenPlay {
+			pl, err = answered(progressive.PlaylistProgress(id, func(ready *music.Playlist) {
+				a.post(func() {
+					if lib.contentGeneration == generation && lib.playlists[id] == nil && ready != nil {
+						preview = ready
+						lib.playlists[id] = ready
+						recordPageLoad("playlist", lib.id, id, "details", at)
+					}
+				})
+			}))
+		} else {
+			pl, err = answered(lib.src.Playlist(id))
+		}
 		a.post(func() {
+			if lib.contentGeneration != generation {
+				return
+			}
 			delete(lib.loadingPl, id)
+			play := thenPlay || lib.playAfterLoad[id]
+			delete(lib.playAfterLoad, id)
+			// 提前展示后用户可能修改或删除列表，辅助结果不能覆盖这些操作。
+			if preview != nil && lib.playlists[id] != preview {
+				if edited := lib.playlists[id]; edited != nil && edited.PermissionsPending {
+					copy := *edited
+					copy.PermissionsPending = false
+					lib.playlists[id] = &copy
+				}
+				return
+			}
 			if err != nil {
+				if preview != nil {
+					copy := *preview
+					copy.PermissionsPending = false
+					lib.playlists[id] = &copy
+				}
 				lib.plErr[id] = a.problem(lib, err, T("Couldn't load this playlist"))
 				return
 			}
-			lib.playlists[id], lib.plAt[id] = pl, at
-			if thenPlay {
+			lib.playlists[id], lib.plAt[id] = pl, time.Now()
+			recordPageLoad("playlist", lib.id, id, "ready", at)
+			if play && a.pl.QueueGeneration() == queueGeneration && a.pl.Current() == current {
 				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
 			}
 		})

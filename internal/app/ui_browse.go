@@ -31,9 +31,14 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 		lib.browses[page] = d
 	}
 	if d.loading || d.page != nil && !again && time.Since(d.at) <= listsFresh {
+		if d.page != nil {
+			recordPageLoad("browse", lib.id, page, "cache", time.Now())
+		}
 		return
 	}
 	d.loading, d.err = true, ""
+	started := time.Now()
+	recordPageLoad("browse", lib.id, page, "start", started)
 	go func() {
 		b, err := answered(lib.src.Browse(page))
 		a.post(func() {
@@ -43,6 +48,7 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 				return
 			}
 			d.page, d.at = b, time.Now()
+			recordPageLoad("browse", lib.id, page, "ready", started)
 		})
 	}()
 }

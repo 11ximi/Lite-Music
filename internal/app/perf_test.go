@@ -12,6 +12,56 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
+// 完整歌单等待辅助权限时应保持空闲，不能用持续重绘的加载动画替代已经可见的歌曲。
+func TestProgressivePlaylistIdleFrameBudget(t *testing.T) {
+	a := newTestApp()
+	a.playlists["list"] = &music.Playlist{ID: "list", Tracks: []music.Track{song("1", "第一首")}, PermissionsPending: true}
+	a.loadingPl["list"] = true
+	a.liked = map[string]bool{"1": false}
+	a.route = route{page: pagePlaylist, src: a.id, id: "list"}
+	builds := 0
+	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 880, 580)
+	settled(tt)
+	tt.Advance(2 * time.Second)
+	before := builds
+	for range 120 {
+		tt.Advance(time.Second / 60)
+	}
+	if n := builds - before; n > 1 {
+		t.Fatalf("等待权限的静态歌单在两秒内重建 %d 次", n)
+	}
+}
+
+// 切页归还只在空闲堆足够多时发生，且两次之间有冷却：在页面间来回点击
+// 不应反复让运行时归还内存，但浏览后真正停下时必须归还。
+func TestTrimIdleCoolsDown(t *testing.T) {
+	a := newTestApp()
+	freed := make(chan struct{}, 1)
+	a.trimFree = func() { freed <- struct{}{} }
+	wait := func(want bool) {
+		t.Helper()
+		select {
+		case <-freed:
+			if !want {
+				t.Error("gave the heap back when it should have waited")
+			}
+		case <-time.After(100 * time.Millisecond):
+			if want {
+				t.Error("idle after browsing, but the heap was never given back")
+			}
+		}
+	}
+	a.trimNow(trimHeap - 1)
+	wait(false)
+	a.trimNow(trimHeap)
+	wait(true)
+	a.trimNow(trimHeap)
+	wait(false)
+	a.trimmed = time.Now().Add(-trimEvery)
+	a.trimNow(trimHeap)
+	wait(true)
+}
+
 // 暂停的播放队列和新增管理按钮不应持续请求帧，包括延迟任务带来的重建。
 func TestQueueIdleFrameBudget(t *testing.T) {
 	a := newTestApp()

@@ -169,8 +169,11 @@ type app struct {
 	settingsWin *mygo.Window
 	lyricsWin   *mygo.Window // 独立桌面歌词窗口，关闭时销毁
 	desktop     desktopLyricsState
-	material    string // 已应用的窗口材质
-	cacheUsed   int64  // 歌曲缓存占用字节数，测量前为 -1
+	material    string      // 已应用的窗口材质
+	cacheUsed   int64       // 歌曲缓存占用字节数，测量前为 -1
+	trim        *time.Timer // 切页后归还空闲堆，连续切页时推迟
+	trimmed     time.Time   // 上次归还空闲堆的时间
+	trimFree    func()      // 归还空闲堆，测试中替换以免真的回收
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
@@ -337,6 +340,7 @@ func Run() error {
 		a.makeSources()
 		// 先创建播放器再建窗口；Windows 创建窗口时就布局，视图会查询播放状态。
 		a.art = newArtCache(a.post)
+		a.art.store = newCoverDiskCache()
 		a.pl = player.New(a.post)
 		a.pl.Source = a.sourceByID
 		a.pl.Failed = a.sourceFailed
@@ -378,6 +382,7 @@ func Run() error {
 			a.showToast(T("Some global shortcuts could not be registered. Open Settings to check."), true)
 		}
 		a.boot()
+		a.recordPerformance()
 		a.loadWallpaper(a.settings.Wallpaper, false)
 		a.applyDesktopLyrics()
 		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。
