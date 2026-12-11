@@ -21,6 +21,17 @@ func (a *app) songMenu(c *ui.Context, tr *music.Track, size float32, color ui.Co
 func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		lib := a.trackLib(tr)
+		if a.pl.Radio() == "" && !tr.Unavailable && !sameTrack(a.pl.Current(), tr) {
+			// 菜单项在构建列表时执行，推迟到下一帧再加入队列。
+			t := *tr
+			if m.Item(T("Play Next")).Chosen() {
+				a.queueEdit(func() bool { return a.pl.Enqueue(t, true) })
+			}
+			if m.Item(T("Add to Queue")).Chosen() {
+				a.queueEdit(func() bool { return a.pl.Enqueue(t, false) })
+			}
+			m.Separator()
+		}
 		if m.Item(T("Copy Title")).Chosen() {
 			copyText(tr.Name)
 		}

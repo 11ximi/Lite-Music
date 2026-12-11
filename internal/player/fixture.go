@@ -21,6 +21,7 @@ func (p *Player) Cue(tracks []music.Track) {
 	}
 	p.at = 0
 	p.track = &p.queue[0]
+	p.queueGen++
 }
 
 // SetLyrics 把歌词设为当前曲目的歌词，并标记为已加载。
