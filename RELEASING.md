@@ -39,9 +39,10 @@
 
 ## 4. 发版准入门禁（Go / No-Go Checklist）
 
-打标签或将草稿转正前，逐项核实以下门禁，任一 P0 项未满足即 **NO-GO**：
+门禁分为两段：**构建前门禁**决定能否打标签并生成草稿；**公开前门禁**决定草稿能否转为公开 Release。任一 P0 项未满足即 **NO-GO**。
 
-### 代码与质量门禁
+### 4.1 构建前门禁（打标签 / 触发草稿）
+
 - [ ] `main` 工作区干净，所有待发布 PR 已合入并通过远端 CI。
 - [ ] 本地全量测试与静态检查通过：
   ```bash
@@ -50,17 +51,16 @@
   CGO_ENABLED=0 GOOS=windows go vet ./internal/...
   ```
 - [ ] 本次新增或修改的 UI 交互测试已通过 `-count=5` 无偶发失败。
-
-### 文档与元数据门禁
 - [ ] `CHANGELOG.md` 顶部条目已补齐自上个公开版本以来的全部用户可见变更（Added / Changed / Fixed / Removed / Notes），日期为实际发布日，底部链接指向 `https://github.com/11ximi/Lite-Music/...` 且无 404 死链。
 - [ ] `mygo.config.ts` 的 `version` 与 `CHANGELOG.md` 顶部版本一致。
 - [ ] 未实机验证的平台与已知限制已在 `CHANGELOG.md` 的 `Notes` 段和 `TODO.md` 中诚实标注。
+- [ ] `.github/workflows/release.yml` 的 Actions 版本、Go 工具链和 Secrets 配置与当前环境匹配；缺少可选 Apple 证书时允许 ad-hoc 回退。
 
-### CI 与产物门禁
+### 4.2 公开前门禁（草稿转正）
+
 - [ ] `.github/workflows/release.yml` 各平台 Job 全部完成，草稿 Release 中产物齐全（Windows 安装包/可执行文件、macOS 压缩包或磁盘镜像、Linux 归档/包）。
 - [ ] 已从草稿 Release 实际下载 Tier 1 平台安装包并在实机完成冒烟：安装 → 启动 → 本地/在线播放 → 桌面歌词 → 快捷键 → 退出/卸载。
-
----
+- [ ] 草稿 Release 说明与 `CHANGELOG.md` 顶部条目一致；预发布版本保留 `--prerelease` 标记。
 
 ## 5. 预发布（Pre-release）与正式版（Latest）区别
 
