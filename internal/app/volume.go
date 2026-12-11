@@ -4,7 +4,15 @@ import "log"
 
 // setVolume 统一更新播放器和持久化设置，避免音量只在正常退出时才保存。
 func (a *app) setVolume(v float64) {
-	a.volume = min(1, max(0, v))
+	v = min(1, max(0, v))
+	if a.volume > 0 {
+		a.mutedFrom = a.volume
+	}
+	a.volume = v
+	// 滑杆绑定会先更新 volume；同时记住新的正值，降到零时仍能恢复。
+	if a.volume > 0 {
+		a.mutedFrom = a.volume
+	}
 	a.pl.SetVolume(a.volume)
 	if a.settings.Volume != a.volume {
 		a.settings.Volume = a.volume

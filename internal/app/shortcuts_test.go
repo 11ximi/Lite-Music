@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
@@ -188,6 +189,10 @@ func TestGlobalShortcutRegistersAndFires(t *testing.T) {
 	defer out.Close()
 	a.settingsPage = "shortcuts"
 	tt := ui.NewTester(a.settingsView, 1000, 1200)
+	settled(tt)
+	if err := tt.Click("Global Shortcuts"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Change global shortcut for Play/Pause"); err != nil {
 		t.Fatal(err)
 	}
@@ -377,30 +382,39 @@ func TestShortcutRetryRecoversOccupiedGlobalHotkey(t *testing.T) {
 	}
 }
 
-// 设置 MM_FRAMES 后保存快捷键设置页的 4 组验收画面，用于人工与产品视觉复核。
+// 设置 MM_FRAMES 后保存快捷键页的应用内/全局标签、失败态与最小窗口画面，用于产品视觉复核。
 func TestShortcutFrames(t *testing.T) {
 	dir := framesDir(t)
 	fakeGlobalShortcuts(t)
 
-	// 1. 健康态首屏（780x640，深色主题，滚动顶部）
-	a := newTestApp()
-	a.settingsPage = "shortcuts"
-	tt := ui.NewTesterWith(a.settingsView, 780, 640, ui.TesterOptions{Dark: true})
-	settled(tt)
-	saveFrame(t, dir, "shortcuts-healthy-top.png", tt.Image())
+	for _, dark := range []bool{false, true} {
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		// 应用内与全局各一屏，两种主题都不需要滚动即可看到分组。
+		a := newTestApp()
+		a.settingsPage = "shortcuts"
+		tt := ui.NewTesterWith(a.settingsView, 780, 640, ui.TesterOptions{Dark: dark})
+		settled(tt)
+		saveFrame(t, dir, "shortcuts-app-"+theme+"-780x640.png", tt.Image())
+		if err := tt.Click("Global Shortcuts"); err != nil {
+			t.Fatal(err)
+		}
+		settled(tt)
+		saveFrame(t, dir, "shortcuts-global-"+theme+"-780x640.png", tt.Image())
+	}
 
-	// 2. 健康态全局区（780x640，滚动到底部）
-	tt.Scroll(500, 320, 0, 100000)
-	settled(tt)
-	saveFrame(t, dir, "shortcuts-healthy-bottom.png", tt.Image())
-
-	// 3. 底部录入报错态（780x640，滚动到底部录制全局下一首并按下非法单键）
+	// 全局录入报错：错误留在行内，不再叠加重复的视口 Toast。
 	a3 := newTestApp()
 	a3.settings.GlobalShortcuts = map[string]keyBinding{"play": {"P", ui.Ctrl | ui.Alt}}
 	a3.applyGlobalShortcuts()
 	a3.settingsPage = "shortcuts"
 	tt3 := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
-	tt3.Scroll(500, 320, 0, 100000)
+	settled(tt3)
+	if err := tt3.Click("Global Shortcuts"); err != nil {
+		t.Fatal(err)
+	}
 	settled(tt3)
 	if err := tt3.Click("Change global shortcut for Next"); err != nil {
 		t.Fatal(err)
@@ -408,9 +422,20 @@ func TestShortcutFrames(t *testing.T) {
 	tt3.Key(0, ui.KeyA)
 	tt3.Frame()
 	settled(tt3)
-	saveFrame(t, dir, "shortcuts-bottom-error.png", tt3.Image())
+	saveFrame(t, dir, "shortcuts-global-error-780x640.png", tt3.Image())
 
-	// 4. 系统热键被占用态（780x640 及 640x420 最小视口，滚到全局分组头完整可见的位置）
+	// 浅色错误态：行内 accent 文字在近白底上的对比。
+	tt3Light := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: false})
+	settled(tt3Light)
+	saveFrame(t, dir, "shortcuts-global-error-light-780x640.png", tt3Light.Image())
+
+	// 搜索态不显示标签，同时列出应用内与全局结果。
+	a3.settingsQuery = "play"
+	tt3Search := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
+	settled(tt3Search)
+	saveFrame(t, dir, "shortcuts-search-play-780x640.png", tt3Search.Image())
+
+	// 系统热键被占用：780x640 与 640x420 最小视口都在首屏看到全局分组和重试。
 	registerGlobalShortcut = func(string, func()) error { return errors.New("Hot key is already registered.") }
 	a4 := newTestApp()
 	a4.settings.GlobalShortcuts = map[string]keyBinding{"play": {"P", ui.Ctrl | ui.Alt}}
@@ -419,13 +444,11 @@ func TestShortcutFrames(t *testing.T) {
 	for _, sz := range []struct {
 		name string
 		w, h int
-		dy   float32
 	}{
-		{"shortcuts-occupied-780x640.png", 780, 640, 860},
-		{"shortcuts-occupied-640x420.png", 640, 420, 860},
+		{"shortcuts-global-occupied-780x640.png", 780, 640},
+		{"shortcuts-global-occupied-640x420.png", 640, 420},
 	} {
 		tt4 := ui.NewTesterWith(a4.settingsView, sz.w, sz.h, ui.TesterOptions{Dark: true})
-		tt4.Scroll(float32(sz.w-120), float32(sz.h/2), 0, sz.dy)
 		settled(tt4)
 		saveFrame(t, dir, sz.name, tt4.Image())
 	}
@@ -487,6 +510,9 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	if a.shortcutRecording() || len(registered) != 1 || a.settingsToast == "" {
 		t.Fatalf("blur did not cancel recording and restore hotkeys: editing=%q, reg=%d, toast=%q", a.shortcutEditing, len(registered), a.settingsToast)
 	}
+	// 提示会覆盖窗口底部几秒，等它消失再继续点击下方行。
+	tt.Advance(10 * time.Second)
+	tt.Frame()
 
 	// 2. 点到空白处让按钮失焦后，窗口级 Esc 仍可取消录入。
 	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
@@ -511,10 +537,10 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	}
 
 	// 4. 再次点击正在录入的按钮可直接退出录入。
-	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
+	if err := tt.Click("Change shortcut for Next"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
+	if err := tt.Click("Change shortcut for Next"); err != nil {
 		t.Fatal(err)
 	}
 	if a.shortcutRecording() {
@@ -539,5 +565,42 @@ func TestShortcutDoesNotInterruptPlaylistDialog(t *testing.T) {
 	tt.Frame()
 	if !a.pl.Playing() {
 		t.Fatal("Space paused playback while playlist dialog was open")
+	}
+}
+
+// 全局注册失败时进入快捷键页直接显示全局；没有失败时保留上次选择的分组。
+func TestShortcutTabDefaultsToFailuresAndRemembers(t *testing.T) {
+	realRegister := registerGlobalShortcut
+	registerGlobalShortcut = func(string, func()) error { return errors.New("Hot key is already registered.") }
+	t.Cleanup(func() { registerGlobalShortcut = realRegister })
+	a := newTestApp()
+	a.settings.GlobalShortcuts = map[string]keyBinding{"play": {"P", ui.Ctrl | ui.Alt}}
+	a.applyGlobalShortcuts()
+	a.settingsPage = "shortcuts"
+	tt := ui.NewTester(a.settingsView, 780, 640)
+	settled(tt)
+	if a.settingsShortcutTab != 1 {
+		t.Fatal("有全局失败时没有默认显示全局分组")
+	}
+	if err := tt.Click("App Shortcuts"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.settingsShortcutTab != 0 {
+		t.Fatal("点击应用内标签没有切换分组")
+	}
+
+	// 失败消除后离开再回来，仍停在用户最后选择的应用内分组。
+	a.globalShortcutFailed = nil
+	if err := tt.Click("General"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if err := tt.Click("Keyboard Shortcuts"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.settingsShortcutTab != 0 {
+		t.Fatal("没有失败时返回快捷键页没有保留上次选择")
 	}
 }

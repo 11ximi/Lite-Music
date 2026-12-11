@@ -7,6 +7,7 @@ import (
 	"image/draw"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -408,41 +409,61 @@ func TestPlayerBarWidths(t *testing.T) {
 	saveFrame(t, dir, "bar-widths.png", strip)
 }
 
-// 设置 MM_FRAMES 后，保存明暗主题下的音量弹窗。
+// 设置 MM_FRAMES 后，保存明暗主题、静音态和最小窗口下的音量弹层。
 func TestVolumePopoverFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
 		t.Skip()
 	}
 	for _, dark := range []bool{false, true} {
-		a := newTestApp()
-		a.pl.Cue([]music.Track{song("7", "迷星叫", "MyGO!!!!!")})
-		a.volume = 0.63
-		tt := ui.NewTester(a.view, 1000, 600)
-		tt.SetDark(dark)
-		tt.Frame()
-		r, ok := tt.Find("Volume")
-		if !ok {
-			t.Fatal("no volume button")
-		}
-		tt.Click("Volume")
-		tt.Advance(time.Second)
-		tt.Frame()
-		if !a.volumeOpen || !tt.HasText("63%") {
-			t.Fatalf("popover not open: %v %q", a.volumeOpen, tt.Texts())
-		}
-		img := tt.Image()
-		s := float32(img.Bounds().Dx()) / 1000
-		cx := int((r.X + r.W/2) * s)
-		crop := image.Rect(cx-int(70*s), int((r.Y-240)*s), cx+int(70*s), int((r.Y+r.H+6)*s))
-		out := image.NewRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
-		draw.Draw(out, out.Bounds(), img, crop.Min, draw.Src)
-		name := "volume-light.png"
+		theme := "light"
 		if dark {
-			name = "volume-dark.png"
+			theme = "dark"
 		}
-		saveFrame(t, dir, name, out)
+		for _, size := range [][2]int{{1000, 600}, {880, 580}} {
+			a := newTestApp()
+			a.pl.Cue([]music.Track{song("7", "迷星叫", "MyGO!!!!!")})
+			a.setVolume(0.63)
+			tt := ui.NewTester(a.view, size[0], size[1])
+			tt.SetDark(dark)
+			tt.Frame()
+			r, ok := tt.Find("Mute")
+			if !ok {
+				t.Fatal("no volume button")
+			}
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.Advance(time.Second)
+			tt.Frame()
+			if !a.volumeOpen || !tt.HasText("63%") {
+				t.Fatalf("popover not open: %v %q", a.volumeOpen, tt.Texts())
+			}
+			saveVolumeCrop(t, dir, "volume-"+theme+"-"+strconv.Itoa(size[0])+"x"+strconv.Itoa(size[1])+".png", tt, r, size[0])
+			if size[0] != 1000 {
+				continue
+			}
+			// 单击静音后弹层保持展开，百分比转为强调色，按钮变为取消静音。
+			if err := tt.Click("Mute"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if !a.volumeOpen || !tt.HasText("0%") {
+				t.Fatalf("muted popover: %v %q", a.volumeOpen, tt.Texts())
+			}
+			saveVolumeCrop(t, dir, "volume-muted-"+theme+".png", tt, r, size[0])
+		}
 	}
+}
+
+// saveVolumeCrop 裁出音量按钮及其上方弹层。
+func saveVolumeCrop(t *testing.T, dir, name string, tt *ui.Tester, r ui.Rect, width int) {
+	t.Helper()
+	img := tt.Image()
+	s := float32(img.Bounds().Dx()) / float32(width)
+	cx := int((r.X + r.W/2) * s)
+	crop := image.Rect(cx-int(70*s), int((r.Y-240)*s), cx+int(70*s), int((r.Y+r.H+6)*s))
+	out := image.NewRGBA(image.Rect(0, 0, crop.Dx(), crop.Dy()))
+	draw.Draw(out, out.Bounds(), img, crop.Min, draw.Src)
+	saveFrame(t, dir, name, out)
 }
 
 // 设置 MM_FRAMES 后，以双倍缩放保存明暗主题下的设置分段控件。

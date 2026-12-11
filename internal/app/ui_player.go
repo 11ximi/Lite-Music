@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
@@ -150,40 +151,97 @@ func drawSmoke(p *ui.Painter, x, y float32, now time.Time, loud float32, color u
 	}
 }
 
-// tickTimes 在播放进入下一秒时刷新时间显示。
+// tickTimes 在播放进入下一秒时刷新时间显示，并在诊断模式下记录输出停顿。
 func (a *app) tickTimes(c *ui.Context) {
-	if a.pl.Playing() && a.pl.Ready() {
-		pos := a.pl.Position()
-		c.After(time.Second - pos%time.Second + 10*time.Millisecond)
+	if !a.pl.Playing() || !a.pl.Ready() {
+		a.audioWall = time.Time{}
+		return
 	}
+	pos := a.pl.Position()
+	if audioLogging() {
+		now := time.Now()
+		// tickTimes 每帧都会运行，只在接近一秒时取样，否则每帧重置会永远测不到停顿。
+		if a.audioWall.IsZero() || now.Sub(a.audioWall) >= 900*time.Millisecond {
+			elapsed := now.Sub(a.audioWall)
+			if !a.audioWall.IsZero() && audioStalled(pos-a.audioAt, elapsed) {
+				fields := map[string]any{
+					"advancedMilliseconds": (pos - a.audioAt).Milliseconds(),
+					"elapsedMilliseconds":  elapsed.Milliseconds(),
+					"positionMilliseconds": pos.Milliseconds(),
+				}
+				if err := audio.Err(); err != nil {
+					fields["outputError"] = err.Error()
+				}
+				recordAudioEvent("output-stall", fields)
+			}
+			a.audioAt, a.audioWall = pos, now
+		}
+	}
+	c.After(time.Second - pos%time.Second + 10*time.Millisecond)
 }
 
-// volumeButton 点击展开竖直音量弹窗，悬停滚动可直接调音量。
+// audioStalled 判断两次每秒采样之间输出位置是否明显落后于经过的时间；
+// 跳转、循环和暂停造成的负值或大幅前进不算，只用于诊断。
+func audioStalled(advanced, elapsed time.Duration) bool {
+	if advanced < 0 || elapsed < 500*time.Millisecond {
+		return false
+	}
+	return elapsed-advanced >= 250*time.Millisecond
+}
+
+// volumeButton 悬停展开竖直音量弹层，单击静音；滚轮在按钮或弹层上调节音量。
 func (a *app) volumeButton(c *ui.Context, color ui.Color) {
-	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, T("Volume"))
+	label := T("Mute")
+	if a.volume == 0 {
+		label = T("Unmute")
+	}
+	// 绑定滑杆前保留当前正值，首次从已加载的低音量拖到零也能恢复。
+	if a.volume > 0 {
+		a.mutedFrom = a.volume
+	}
+	b := iconButton(c.Key("volume-button"), volumeIcon(a.volume), 16, color, label)
+	// Popover 在 Esc 或外部点击时先关闭 open；本轮不要被上一帧的悬停状态重新打开。
+	if !a.volumeOpen && a.volumeHot {
+		a.volumeDismissed = true
+		a.volumeHot = false
+	}
+	if !b.Hovered() {
+		a.volumeDismissed = false
+	}
+	a.volumeOpen = !a.volumeDismissed && (b.Hovered() || a.volumeOpen && a.volumeHot)
 	if b.Clicked() {
-		a.volumeOpen = !a.volumeOpen
+		a.toggleMute()
 	}
 	b.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
 	pop := popoverColors(a.pal.dark)
-	ui.PopoverBase(c.Key("volume-popover"), b, &a.volumeOpen, func(panel ui.Element) {
-		const arrow = 7
-		panel.AttachTo(b, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, arrow+3, 0).Width(52).Padding(11, 0, 12, 0).
-			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
+	sliderActive := false
+	panel := ui.PopoverBase(c.Key("volume-popover"), b, &a.volumeOpen, func(panel ui.Element) {
+		panel.AttachTo(b, ui.AnchorTop, ui.AnchorBottom).Width(52).Padding(11, 0, 12, 0).
+			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 10, 28, -6, ui.RGBA(0, 0, 0, 0.28)).
 			AlignItems(ui.Center).Gap(8).Label(T("Volume"))
-		panel.Draw(func(p *ui.Painter, r ui.Rect) {
-			// 箭头覆盖面板边框，两侧延续边框描边。
-			cx, foot := r.X+r.W/2, r.Y+r.H
-			tip := (&ui.Path{}).MoveTo(cx-arrow-1, foot-0.75).LineTo(cx-1.2, foot+arrow-1.2).
-				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot-0.75).Close()
-			p.FillPath(tip, pop.fill)
-			edge := (&ui.Path{}).MoveTo(cx-arrow-1, foot).LineTo(cx-1.2, foot+arrow-1.2).
-				QuadTo(cx, foot+arrow, cx+1.2, foot+arrow-1.2).LineTo(cx+arrow+1, foot)
-			p.StrokePath(edge, 0.5, pop.edge)
-		})
-		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(11).FontWeight(500).FontFeatures("tnum").TextColor(a.pal.muted)
-		a.nativeVolumeSlider(c, pop)
+		tone := a.pal.text
+		if a.volume == 0 {
+			tone = a.pal.accent
+		}
+		ui.Textf(c, "%d%%", int(a.volume*100+0.5)).FontSize(12).FontWeight(500).FontFeatures("tnum").
+			TextColor(tone).Width(36).TextAlign(ui.Center)
+		slider := a.nativeVolumeSlider(c, pop)
+		_, held := slider.PressedButton()
+		sliderActive = held
 	})
+	if panel != (ui.Element{}) {
+		// 滚轮落在百分比或留白上时也调整音量，不穿透去滚动后方内容。
+		panel.HandleInput(func(ev ui.InputEvent) bool { return a.scrollVolume(ev) })
+	}
+	a.volumeHot = b.Hovered() || sliderActive || panel.Hovered()
+	if panel.Dismissed() {
+		a.volumeDismissed = true
+		a.volumeHot = false
+	}
+	// 指针移出后只靠悬停变化可能不会再请求一帧；补一帧完成收起。
+	if a.volumeOpen && !a.volumeHot {
+		c.After(time.Millisecond)
+	}
 }
 
 type popover struct {
@@ -197,10 +255,10 @@ func popoverColors(dark bool) popover {
 	return popover{fill: ui.Hex("#f6f6f6"), edge: ui.RGBA(0, 0, 0, 0.12), track: ui.RGBA(0, 0, 0, 0.12), knob: ui.Hex("#ffffff")}
 }
 
-func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
+func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) ui.Element {
 	const knob, track = 20, 4
 	s := ui.SliderBase(c.Key("volume"), &a.volume, 0, 1).Vertical().Size(knob+8, 124).PaddingY(knob / 2).
-		Step(0.01).AutoFocus().FocusRing(false).Label(T("Volume"))
+		Step(0.01).FocusRing(false).Label(T("Volume"))
 	if s.Changed() {
 		a.setVolume(a.volume)
 	}
@@ -224,6 +282,7 @@ func (a *app) nativeVolumeSlider(c *ui.Context, pop popover) {
 		p.Fill(k, fill, knob/2)
 		p.Stroke(k, ui.RGBA(0, 0, 0, 0.08), knob/2, 0.5)
 	})
+	return s
 }
 
 const wheelVolumeStep = 0.03
@@ -233,8 +292,7 @@ func (a *app) scrollVolume(ev ui.InputEvent) bool {
 	if ev.Kind != ui.InputScroll {
 		return false
 	}
-	a.volume = min(1, max(0, a.volume-volumeScroll(ev)))
-	a.setVolume(a.volume)
+	a.setVolume(a.volume - volumeScroll(ev))
 	return true
 }
 

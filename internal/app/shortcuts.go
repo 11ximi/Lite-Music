@@ -469,6 +469,8 @@ func (a *app) saveGlobalShortcut(id string, b keyBinding) bool {
 	}
 	suspended := a.globalShortcutsSuspended
 	if msg := a.applyGlobalShortcuts(); msg != "" {
+		a.settingsShortcutTab = 1
+		a.settingsShortcutSeen = true
 		a.settings.GlobalShortcuts = before
 		a.settings.save()
 		if suspended {

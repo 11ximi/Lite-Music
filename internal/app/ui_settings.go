@@ -26,6 +26,7 @@ func (a *app) openSettings() {
 		a.measureCache()
 		if a.settingsPage == "shortcuts" && len(a.globalShortcutFailed) > 0 && !a.shortcutRecording() {
 			a.applyGlobalShortcuts()
+			a.settingsShortcutSeen = false
 		}
 		return
 	}
@@ -199,6 +200,19 @@ func (a *app) settingsView(c *ui.Context) {
 		}
 	}
 	query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
+	shortcutTabs := current.id == "shortcuts" && query == ""
+	if shortcutTabs && !a.settingsShortcutSeen {
+		a.settingsShortcutSeen = true
+		if a.globalShortcutProblem() {
+			a.settingsShortcutTab = 1
+		}
+	}
+	headerHeight := topBar(c)
+	scrollKey := current.id + "\x00" + query
+	if shortcutTabs {
+		headerHeight += 44
+		scrollKey += fmt.Sprint(a.settingsShortcutTab)
+	}
 
 	ui.Row(c).Fill().AlignItems(ui.Stretch).Children(func() {
 		// 为窗口按钮留出顶部区域，侧栏空白处可拖动窗口。
@@ -214,9 +228,9 @@ func (a *app) settingsView(c *ui.Context) {
 		})
 		ui.Box(c).Width(1).Shrink(0).Background(p.hairline)
 		// 标题置于窗口按钮预留的顶栏内，滚动内容延伸到其下方时显示边缘。
-		pad := max(24, topBar(c)+6)
+		pad := max(24, headerHeight+6)
 		ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-			ui.Scroll(c.Key(current.id+"\x00"+query)).Fill().Padding(pad, 28, 32, 28).Gap(8).Children(func() {
+			ui.Scroll(c.Key(scrollKey)).Fill().Padding(pad, 28, 32, 28).Gap(8).Children(func() {
 				mark := ui.Box(c.Key("start-mark")).Height(0).Bounds()
 				if mark.W > 0 {
 					a.settingsUnderTop = mark.Y < pad-0.5
@@ -236,7 +250,7 @@ func (a *app) settingsView(c *ui.Context) {
 					ui.Text(c, T("No settings found")).FontSize(13.5).TextColor(p.muted).Margin(8, 4, 0, 4)
 				}
 			})
-			edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(topBar(c)).DragWindow().
+			edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(headerHeight).DragWindow().
 				Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackground(c, p.bg)})
 			title := current.title
 			if query != "" {
@@ -248,6 +262,10 @@ func (a *app) settingsView(c *ui.Context) {
 			header.Children(func() {
 				ui.Text(c, title).FontSize(15).FontWeight(700).SingleLine().Shrink(1).MinWidth(0)
 			})
+			if shortcutTabs {
+				ui.Column(c.Key("shortcut-toolbar")).Absolute().Top(topBar(c)).Left(28).Right(28).Height(44).
+					Justify(ui.Center).Children(func() { a.shortcutTabBar(c, p, a.settingsShortcutTab) })
+			}
 			// 悬停时也显示边缘，保持系统行为。
 			edge.Opacity(edgeShown(edge, a.settingsUnderTop))
 		})
@@ -304,6 +322,7 @@ func (a *app) settingsNavItem(c *ui.Context, p palette, sec settingsSection, sel
 	})
 	if b.Clicked() {
 		a.settingsPage, a.settingsQuery = sec.id, ""
+		a.settingsShortcutSeen = false
 		a.endShortcutRecording(true)
 		if sec.id == "shortcuts" && len(a.globalShortcutFailed) > 0 {
 			a.applyGlobalShortcuts()
