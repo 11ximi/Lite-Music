@@ -65,7 +65,7 @@ func (a *app) view(c *ui.Context) {
 			side := ui.Column(c).Width(sidebarWidth)
 			switch {
 			case a.glass:
-				side.Material(sidebarGlass(p, wallpaper))
+				side.Material(sidebarGlass(p, wallpaper, a.settings))
 			case wallpaper:
 				side.Background(p.sidebar.Alpha(0.15))
 			default:
