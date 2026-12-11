@@ -1,6 +1,8 @@
 package app
 
 import (
+	"fmt"
+	"math"
 	"runtime"
 	"slices"
 	"strings"
@@ -381,7 +383,7 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 			}
 		})
 		// 材质依赖系统合成器，Linux 只保留不透明外观。
-		if runtime.GOOS != "linux" {
+		if windowMaterialAvailable {
 			row(T("Window Material"), materialDescription(), func() {
 				materials := []struct{ id, label string }{{"glass", "Glass"}, {"transparent", "Transparent"}, {"opaque", "Opaque"}}
 				at := 2
@@ -398,6 +400,22 @@ func (a *app) settingsSections(c *ui.Context, p palette) []settingsSection {
 					s.WindowMaterial = materials[i].id
 					a.changed()
 				}
+			})
+			row(T("Material Opacity"), T("Higher opacity keeps text easier to read."), func() {
+				pct := int(math.Round(s.materialOpacityValue() * 100))
+				tone := p.muted
+				if !s.materialAdjustable() {
+					tone = p.faint
+				}
+				ui.Row(c).Width(170).Gap(8).AlignItems(ui.Center).Children(func() {
+					if ui.Slider(c.Key("material-opacity"), &s.MaterialOpacity, materialMinOpacity, materialMaxOpacity).
+						Step(materialOpacityStep).Grow(1).MinWidth(0).
+						Label(T("Adjust Material Opacity")).Disabled(!s.materialAdjustable()).Changed() {
+						s.MaterialOpacity = s.materialOpacityValue()
+						a.changed()
+					}
+					ui.Text(c, fmt.Sprintf("%d%%", pct)).Width(34).FontSize(12).TextColor(tone).SingleLine()
+				})
 			})
 		}
 		row(T("Wallpaper"), T("Choose a local image for the main window. A copy is kept in the app."), func() {

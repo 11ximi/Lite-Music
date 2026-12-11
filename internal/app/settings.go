@@ -39,6 +39,8 @@ type settings struct {
 	Appearance string `json:"appearance"`
 	// WindowMaterial 是玻璃、透明或不透明；空为不透明。
 	WindowMaterial string `json:"windowMaterial,omitempty"`
+	// MaterialOpacity 控制透明玻璃与透明材质的背景不透明度（0.50 到 0.95）。
+	MaterialOpacity float64 `json:"materialOpacity,omitempty"`
 	// Wallpaper 是导入到用户数据目录中的壁纸文件。
 	Wallpaper string `json:"wallpaper,omitempty"`
 	// WallpaperOpacity 控制壁纸在主题背景上的可见度。
@@ -108,7 +110,7 @@ type settings struct {
 const settingsVersion = 1
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "opaque", MaterialOpacity: materialDefaultOpacity, WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
 }
 
 func settingsPath() (string, error) {
@@ -150,6 +152,7 @@ func (s *settings) upgrade() {
 	if s.Version < 1 {
 		s.Normalize = false
 	}
+	s.MaterialOpacity = s.materialOpacityValue()
 	s.Version = settingsVersion
 }
 
