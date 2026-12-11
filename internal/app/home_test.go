@@ -325,6 +325,67 @@ func TestLocalEmptyHomeAddsFolder(t *testing.T) {
 	}
 }
 
+type progressiveHomeSource struct {
+	music.Source
+	progress func(func(*music.Browse)) (*music.Browse, error)
+}
+
+func (s *progressiveHomeSource) HomeProgress(publish func(*music.Browse)) (*music.Browse, error) {
+	return s.progress(publish)
+}
+
+// 首次进入可显示提前返回的推荐；刷新保留旧内容，失效前的补图不能污染新账号。
+func TestProgressiveHomeKeepsCachedContentAndRejectsStaleResults(t *testing.T) {
+	for _, mode := range []string{"initial", "refresh", "invalidated"} {
+		t.Run(mode, func(t *testing.T) {
+			a := newTestApp()
+			ch := posts(a)
+			ready := &music.Browse{Sections: []music.Section{{Playlists: []music.Playlist{{ID: "ready"}}}}}
+			final := &music.Browse{Sections: []music.Section{{Playlists: []music.Playlist{{ID: "final"}}}}}
+			old := &music.Browse{Sections: []music.Section{{Playlists: []music.Playlist{{ID: "old"}}}}}
+			release := make(chan struct{})
+			defer func() {
+				select {
+				case <-release:
+				default:
+					close(release)
+				}
+			}()
+			a.src = &progressiveHomeSource{Source: a.src, progress: func(publish func(*music.Browse)) (*music.Browse, error) {
+				publish(ready)
+				<-release
+				return final, nil
+			}}
+			a.caps["home"] = true
+			a.home = nil
+			if mode == "refresh" {
+				a.home = old
+			}
+			a.loadHome(a.library)
+			runPost(t, ch)
+			if mode == "refresh" && a.home != old || mode != "refresh" && a.home != ready {
+				t.Fatal("首次内容未发布或后台刷新覆盖了已有内容")
+			}
+			if !a.homeLoading {
+				t.Fatal("补图仍在加载时失去在途标志")
+			}
+			if mode == "invalidated" {
+				a.library.forget()
+				a.home = old
+			}
+			close(release)
+			runPost(t, ch)
+			if mode == "invalidated" {
+				if a.home != old {
+					t.Fatal("失效前的结果覆盖了新的首页")
+				}
+			} else if a.home != final || a.homeLoading {
+				t.Fatal("完整首页没有替换提前发布结果")
+			}
+		})
+	}
+}
+
 // 首页显示较久后会刷新，新鲜缓存不重复请求。
 func TestHomeFreshens(t *testing.T) {
 	asked := make(chan struct{}, 4)

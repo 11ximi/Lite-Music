@@ -8,6 +8,15 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
+// newCoverDiskCache 保留压缩封面；目录不可用时不影响正常网络取图。
+func newCoverDiskCache() *coverStore {
+	dir, err := mygo.App.Path(mygo.PathCache)
+	if err != nil {
+		return nil
+	}
+	return newCoverStore(filepath.Join(dir, "covers"), 128<<20)
+}
+
 // newSongCache 在应用缓存目录创建歌曲缓存，无目录时返回 nil。
 func newSongCache(mb int) *player.Cache {
 	dir, err := mygo.App.Path(mygo.PathCache)

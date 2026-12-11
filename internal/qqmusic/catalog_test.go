@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
@@ -83,6 +84,86 @@ func TestCatalogFallbackAndBrowsePages(t *testing.T) {
 		t.Fatal("home mapping failed", e)
 	}
 }
+
+// 首页四组请求应同时开始，避免此前串行等待；榜单周期校正仍须完成。
+func TestHomeLoadsIndependentSectionsConcurrently(t *testing.T) {
+	arrived := make(chan string, 4)
+	release := make(chan struct{})
+	s := testSource(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "songlist") {
+			arrived <- "featured"
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+			reply(w, object{"data": object{"list": []any{object{"dissid": 123, "dissname": "List"}}}})
+			return
+		}
+		k, m := moduleRequest(t, r)
+		method := str(m["method"])
+		if method != "GetDetail" || str(obj(m["param"])["period"]) == "" {
+			arrived <- method
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			}
+		}
+		switch method {
+		case "GetDetail":
+			if str(obj(m["param"])["period"]) == "" {
+				moduleReply(w, k, object{"data": object{"period": "2026-01"}})
+			} else {
+				moduleReply(w, k, object{"data": object{"period": "2026-01", "totalNum": 100}, "songInfoList": []any{object{"mid": "songA"}}})
+			}
+		case "GetAll":
+			moduleReply(w, k, object{"group": []any{object{"toplist": []any{object{"topId": 26, "title": "Chart"}}}}})
+		case "get_new_album_info":
+			moduleReply(w, k, object{"albums": []any{object{"mid": "albumA", "name": "Album"}}})
+		default:
+			t.Errorf("unexpected method %s", method)
+			w.WriteHeader(500)
+		}
+	})
+	// 即使串行实现回归导致等待失败，也先解除服务端屏障，避免测试服务器挂起。
+	t.Cleanup(func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	})
+	type result struct {
+		page *music.Browse
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() { page, err := s.Home(); done <- result{page, err} }()
+	seen := map[string]bool{}
+	for len(seen) < 4 {
+		select {
+		case name := <-arrived:
+			seen[name] = true
+		case <-time.After(5 * time.Second):
+			t.Fatalf("首页请求仍互相等待，已开始：%v", seen)
+		}
+	}
+	close(release)
+	select {
+	case got := <-done:
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		sections := got.page.Sections
+		if len(sections) != 4 || len(sections[0].Tracks) != 1 || sections[0].MorePage != "top:26|2026-01|10" || len(sections[1].Albums) != 1 || len(sections[2].Links) != 1 || len(sections[3].Playlists) != 1 {
+			t.Fatalf("首页分区数据或周期续页丢失：%+v", sections)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("首页请求解除屏障后未完成")
+	}
+}
+
 func TestResponseLimitsAndRedirects(t *testing.T) {
 	// 拒绝无效 JSON、过大响应及重定向。
 	for _, mode := range []string{"redirect", "large", "extra", "bad"} {

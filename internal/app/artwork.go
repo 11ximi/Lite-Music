@@ -50,9 +50,11 @@ type artCache struct {
 	now     func() time.Time
 	size    int // art 中封面占用的字节数
 	limit   int
+	store   *coverStore // 压缩封面落盘，RAM 淘汰后仍可快速恢复。
 	// decoded 统计上次归还堆内存后解码的像素，空闲时由 tidy 触发归还。
 	decoded int
 	tidy    *time.Timer
+	free    func() // 归还堆内存，测试中替换以免真的回收
 }
 
 // artLimit 限制封面及其纹理的总字节数；不按时间过期，返回旧页面可直接复用。
@@ -60,7 +62,7 @@ type artCache struct {
 const artLimit = 16 << 20
 
 func newArtCache(post func(func())) *artCache {
-	return &artCache{art: map[string]*artwork{}, gone: map[string]weak.Pointer[artwork]{}, busy: map[string]bool{}, loads: map[string]*artLoad{}, sources: map[string]*artSource{}, sem: make(chan struct{}, 8), pixels: newPixelBudget(decodePixels), post: post, now: time.Now, limit: artLimit}
+	return &artCache{art: map[string]*artwork{}, gone: map[string]weak.Pointer[artwork]{}, busy: map[string]bool{}, loads: map[string]*artLoad{}, sources: map[string]*artSource{}, sem: make(chan struct{}, 8), pixels: newPixelBudget(decodePixels), post: post, now: time.Now, limit: artLimit, free: debug.FreeOSMemory}
 }
 
 // 超限时按最近使用顺序淘汰到上限的四分之三，减少排序频率，正在显示的封面因刚被访问而保留。
@@ -220,16 +222,36 @@ func (c *artCache) load(key string, l *artLoad) {
 		// 从下载到解码持续占用并发槽，防止下载快于解码而堆积数 MB 的原图。
 		c.sem <- struct{}{}
 		defer func() { <-c.sem }()
-		s.once.Do(func() { s.data, s.err = music.Fetch(s.url) })
+		s.once.Do(func() {
+			if c.store != nil {
+				s.data, s.err = c.store.fetch(s.url)
+			} else {
+				s.data, s.err = music.Fetch(s.url)
+			}
+		})
 		if l.err = s.err; l.err != nil {
 			return
 		}
-		l.pixels = coverPixels(s.data)
-		took := c.pixels.take(l.pixels)
-		l.bmp, l.img, l.size, l.err = artOf(s.data, px)
-		c.pixels.give(took)
+		decode := func(data []byte) {
+			n := coverPixels(data)
+			l.pixels += n
+			took := c.pixels.take(n)
+			l.bmp, l.img, l.size, l.err = artOf(data, px)
+			c.pixels.give(took)
+		}
+		decode(s.data)
+		if l.err != nil && c.store != nil && c.store.invalidate(s.url) {
+			// 文件头有效并不代表像素完整；坏磁盘条目只重取一次，不反复解码同一坏文件。
+			if data, err := c.store.fetch(s.url); err == nil {
+				decode(data)
+			} else {
+				l.err = err
+			}
+		}
 		if l.err == nil {
 			l.tint = dominantColor(l.img)
+		} else if c.store != nil {
+			c.store.invalidate(s.url)
 		}
 	})
 }
@@ -247,11 +269,11 @@ func coverPixels(data []byte) int {
 }
 
 // 大量解码结束并空闲 tidyAfter 后归还堆内存，tidyPixels 为触发阈值，避免 Go 长时间保留峰值占用。
-// 阈值按解码像素计，四字节一像素：4M 像素约等于 16 MB。此前取 32M 像素（约 128 MB），
+// 阈值按解码像素计，四字节一像素：1M 像素约等于 4 MB。此前取 32M 像素（约 128 MB），
 // 按缩略图尺寸浏览几乎到不了，归还只在启动时发生，页面越开越多后占用便一直留在进程里。
 const (
 	tidyAfter  = 3 * time.Second
-	tidyPixels = 4 << 20
+	tidyPixels = 1 << 20
 )
 
 // tidyUp 在大量解码结束且空闲一段时间后归还堆内存。
@@ -270,15 +292,21 @@ func (c *artCache) tidyUp() {
 				return
 			}
 			c.tidy = nil
-			// 仍有加载任务时，由它们完成后再清理。
-			if len(c.loads) > 0 {
-				return
-			}
-			c.decoded = 0
-			go debug.FreeOSMemory()
+			c.tidyNow()
 		})
 	})
 	c.tidy = t
+}
+
+// tidyNow 在计时器到期时归还；仍有加载就重新安排，不能就此放弃。
+func (c *artCache) tidyNow() {
+	// 连续翻页会让加载始终非空，旧实现直接 return，浏览后 Go 保留的峰值堆再也回不到系统。
+	if len(c.loads) > 0 {
+		c.tidyUp()
+		return
+	}
+	c.decoded = 0
+	go c.free()
 }
 
 // pixelBudget 按可用像素容量限制并发。

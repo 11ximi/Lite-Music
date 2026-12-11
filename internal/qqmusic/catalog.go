@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // searchID 生成 QQ 搜索请求 ID；接口用它区分每次搜索。
@@ -361,21 +362,23 @@ func (s *Source) Home() (*music.Browse, error) {
 	if e != nil {
 		return nil, e
 	}
-	hot, e := s.top(o, "26", "", 0, 10)
-	if e != nil {
-		return nil, e
-	}
-	fresh, e := s.newAlbums(o, 0, 10)
-	if e != nil {
-		return nil, e
-	}
-	tops, e := s.charts(o)
-	if e != nil {
-		return nil, e
-	}
-	feat, e := s.featured(o, "\u534e\u8bed", 0, 8)
-	if e != nil {
-		return nil, e
+	// \u56db\u4e2a\u5206\u533a\u4e92\u4e0d\u4f9d\u8d56\uff0c\u540c\u65f6\u8bf7\u6c42\uff0c\u907f\u514d\u9996\u6b21\u8fdb\u5165\u9996\u9875\u65f6\u9010\u7ec4\u7b49\u5f85\u7f51\u7edc\u3002
+	var hot music.Section
+	var fresh []music.Album
+	var tops []music.Link
+	var feat []music.Playlist
+	var errs [4]error
+	var wg sync.WaitGroup
+	wg.Add(4)
+	go func() { defer wg.Done(); hot, errs[0] = s.top(o, "26", "", 0, 10) }()
+	go func() { defer wg.Done(); fresh, errs[1] = s.newAlbums(o, 0, 10) }()
+	go func() { defer wg.Done(); tops, errs[2] = s.charts(o) }()
+	go func() { defer wg.Done(); feat, errs[3] = s.featured(o, "\u534e\u8bed", 0, 8) }()
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
 	}
 	hot.Title = i18n.T("Hot Songs")
 	return &music.Browse{Title: i18n.T("QQ Music"), Sections: []music.Section{hot, {Title: i18n.T("New Releases"), Albums: fresh, MorePage: "newalbums|10"}, {Title: i18n.T("Charts"), Links: tops}, {Title: i18n.T("Featured Playlists"), Playlists: feat}}}, s.current(o)

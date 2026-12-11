@@ -73,23 +73,26 @@ type library struct {
 	likedAt    time.Time // 喜欢歌曲首页的请求时间
 	likedFresh bool      // 正在重新请求
 
-	recent      []music.Track
-	home        *music.Browse // 音源自定义首页
-	homeErr     string
-	homeLoading bool
-	homeAt      time.Time // 首页内容上次请求时间
+	recent         []music.Track
+	home           *music.Browse // 音源自定义首页
+	homeErr        string
+	homeLoading    bool
+	homeGeneration uint64    // 丢弃账号或内容失效前发起的首页结果。
+	homeAt         time.Time // 首页内容上次请求时间
 
-	playlists map[string]*music.Playlist
-	loadingPl map[string]bool
-	plAt      map[string]time.Time // 各歌单上次加载时间
-	freshPl   map[string]bool      // 正在刷新的已加载歌单
-	plErr     map[string]string
-	artists   map[string]*artistData
-	albums    map[string]*albumData
-	shows     map[string]*showData
-	browses   map[string]*browseData
-	searches  map[route]*searchData
-	searched  route // 侧栏返回时显示的最近搜索
+	playlists         map[string]*music.Playlist
+	loadingPl         map[string]bool
+	playAfterLoad     map[string]bool      // 首次详情已显示、权限补充期间请求的整表播放。
+	contentGeneration uint64               // 账号或内容清理后拒绝旧详情与辅助结果。
+	plAt              map[string]time.Time // 各歌单上次加载时间
+	freshPl           map[string]bool      // 正在刷新的已加载歌单
+	plErr             map[string]string
+	artists           map[string]*artistData
+	albums            map[string]*albumData
+	shows             map[string]*showData
+	browses           map[string]*browseData
+	searches          map[route]*searchData
+	searched          route // 侧栏返回时显示的最近搜索
 
 	subscribed     []music.Show
 	subscribedOnce bool // 已请求订阅列表
@@ -118,8 +121,12 @@ func newLibrary(src music.Source) *library {
 
 // forget 清空可能已失效的音源缓存。
 func (l *library) forget() {
+	l.homeGeneration++
+	l.contentGeneration++
+	l.homeLoading = false
 	l.playlists = map[string]*music.Playlist{}
 	l.loadingPl = map[string]bool{}
+	l.playAfterLoad = map[string]bool{}
 	l.plAt = map[string]time.Time{}
 	l.freshPl = map[string]bool{}
 	l.plErr = map[string]string{}

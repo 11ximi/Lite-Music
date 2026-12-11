@@ -72,6 +72,15 @@ type Playlist struct {
 	Saved       bool    `json:"saved,omitempty"` // 收藏自他人
 	Fixed       bool    `json:"fixed,omitempty"` // 听众自己的，但由音源维护，例如“喜欢的歌曲”
 	Tracks      []Track `json:"tracks,omitempty"`
+	// PermissionsPending 仅用于提前发布的完整快照，表示辅助播放权限仍在查询。
+	// 此时未标记不可播放的歌曲仍需由 Stream 复核真实权限。
+	PermissionsPending bool `json:"permissionsPending,omitempty"`
+}
+
+// ProgressivePlaylist 可在辅助权限查询完成前发布完整、有序的歌单快照。
+// publish 同步调用且可为 nil；发布后的对象必须保持不变，最终结果通过返回值交付。
+type ProgressivePlaylist interface {
+	PlaylistProgress(id string, publish func(*Playlist)) (*Playlist, error)
 }
 
 // ArtistPage 是艺人页面展示的内容。
@@ -173,6 +182,12 @@ type CommentPage struct {
 	Comments []Comment `json:"comments,omitempty"`
 	Total    int       `json:"total,omitempty"` // 所有页的评论总数（若音源提供）
 	More     bool      `json:"more,omitempty"`
+}
+
+// ProgressiveHome 可在辅助资源完成前发布已可用的首页。publish 同步调用，
+// 发布后的对象必须保持不变；最终结果仍通过返回值交付。
+type ProgressiveHome interface {
+	HomeProgress(publish func(*Browse)) (*Browse, error)
 }
 
 // Browse 是音源自行组织的页面，由它选择的分区组成：包括首页，

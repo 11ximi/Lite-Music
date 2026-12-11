@@ -276,7 +276,11 @@ func (a *app) playlistHeader(c *ui.Context, pl *music.Playlist) {
 				ui.Text(c, strings.ReplaceAll(d, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
 			}
 			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				a.playButtons(c, pl.Tracks)
+				buttons := ui.Row(c).Gap(10).Disabled(pl.PermissionsPending)
+				if pl.PermissionsPending {
+					buttons.Tooltip(T("Loading…"))
+				}
+				buttons.Children(func() { a.playButtons(c, pl.Tracks) })
 				if mine := a.editable(pl.ID); mine != nil && (a.can("renamePlaylist") || a.can("deletePlaylist")) {
 					more := iconButton(c.Key("more"), iconMore, 18, p.muted, T("More"))
 					more.Menu(func(m *ui.Menu) { a.playlistMenu(m, mine) })
