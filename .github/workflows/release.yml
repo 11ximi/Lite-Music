@@ -55,8 +55,12 @@ jobs:
             else
               notes=(--generate-notes)
             fi
+            extra=()
+            if [[ "$TAG" == *-* ]]; then
+              extra+=(--prerelease)
+            fi
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --draft --verify-tag --title "$TAG" "${notes[@]}"
+              --draft --verify-tag --title "$TAG" "${extra[@]}" "${notes[@]}"
           fi
 
   build:
@@ -113,6 +117,10 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
+          if [ -z "$MACOS_CERTIFICATE" ]; then
+            echo "MACOS_CERTIFICATE is not configured; skipping Developer ID import and using mygo.config.ts signingIdentity."
+            exit 0
+          fi
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(openssl rand -base64 24)"
           security create-keychain -p "$password" "$keychain"
@@ -125,8 +133,12 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
           security list-keychains -d user -s "$keychain" login.keychain
           security default-keychain -d user -s "$keychain"
-          xcrun notarytool store-credentials notary --keychain "$keychain" \
-            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          if [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            xcrun notarytool store-credentials notary --keychain "$keychain" \
+              --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          else
+            echo "Apple notarization secrets are not configured; skipping notary credential setup."
+          fi
       - name: Build and upload
         env:
           GH_TOKEN: ${{ github.token }}
