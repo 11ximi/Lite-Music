@@ -22,7 +22,7 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !tt.HasText("Up Next") {
+	if !tt.HasText("Queue") {
 		t.Fatal("now playing did not open")
 	}
 	// 关闭动画中仍覆盖内容页和侧栏。
@@ -41,7 +41,7 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	}
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.HasText("Up Next") {
+	if a.npT > 0 || a.nowPlaying {
 		t.Error("now playing still shows after closing")
 	}
 }
@@ -171,7 +171,7 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 	if !ok {
 		t.Fatal("no Lyrics tab")
 	}
-	for _, tab := range []string{"Stage", "Up Next", "Wall", "Lyrics"} {
+	for _, tab := range []string{"Stage", "Queue", "Wall", "Lyrics"} {
 		tt.Click(tab)
 		settle()
 		if a.npPane == paneLyrics && tab != "Lyrics" {
@@ -219,8 +219,8 @@ func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*a
 
 // 大幅下拉后松手关闭正在播放页。
 func TestPullNowPlayingDownCloses(t *testing.T) {
-	a, tt := pullNowPlaying(t, 320, 12, 300*time.Millisecond)
-	if a.nowPlaying || tt.HasText("Up Next") {
+	a, _ := pullNowPlaying(t, 320, 12, 300*time.Millisecond)
+	if a.nowPlaying || a.npT > 0 {
 		t.Error("still open after a long pull")
 	}
 }
@@ -228,7 +228,7 @@ func TestPullNowPlayingDownCloses(t *testing.T) {
 // 短距离慢速下拉会回弹，页面保持打开并静止。
 func TestShortPullSpringsBack(t *testing.T) {
 	a, tt := pullNowPlaying(t, 60, 6, 300*time.Millisecond)
-	if !a.nowPlaying || !tt.HasText("Up Next") {
+	if !a.nowPlaying || !tt.HasText("Queue") {
 		t.Fatal("closed after a short pull")
 	}
 	if a.npShift != 0 || a.npPull != 0 {
@@ -301,10 +301,10 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		tt.Advance(60 * time.Millisecond)
 		tt.Frame()
 		during = at()
-		mid, _ := tt.Find("Up Next")
+		mid, _ := tt.Find("Queue")
 		tt.Advance(time.Second)
 		tt.Frame()
-		rest, ok := tt.Find("Up Next")
+		rest, ok := tt.Find("Queue")
 		if !ok {
 			t.Fatal("now playing did not open")
 		}
