@@ -267,7 +267,7 @@ func (a *app) actionFailed(lib *library, err error, msg string) {
 		lib.needsSetup, lib.setupReason = true, music.Reason(err)
 		a.openSourceSettings()
 	default:
-		a.toast = msg
+		a.showToast(msg, true)
 	}
 }
 

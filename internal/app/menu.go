@@ -14,7 +14,14 @@ func (a *app) setMenu() {
 			a.redraw()
 		}
 	}
-	accel := func(id string) string { return a.settings.shortcut(id).accelerator() }
+	// Windows/Linux 的应用内快捷键由主窗口 ui.Context 分发，避免菜单先截获
+	// 输入框中的 Ctrl+方向键或设置窗口中的录入按键；macOS 录入期间同样暂停菜单加速键。
+	accel := func(id string) string {
+		if a.shortcutRecording() || runtime.GOOS != "darwin" {
+			return ""
+		}
+		return a.settings.shortcut(id).accelerator()
+	}
 	name := mygo.App.Name()
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: Tf("About %s", name)},

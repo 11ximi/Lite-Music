@@ -88,6 +88,7 @@ type app struct {
 	naming     nameDialog   // 正在询问的歌单名称
 	deleting   deleteDialog // 是否显示删除歌单确认
 	toast      string       // 只显示一次的消息
+	toastErr   bool         // 当前主窗口提示是否为错误样式
 	homeToast  bool         // 下次首页加载完成后提示已刷新
 	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
@@ -108,14 +109,19 @@ type app struct {
 	shortcutEditing string // 当前正在录入快捷键的操作。
 	shortcutError   string // 录入或保存失败的提示。
 
-	globalShortcutEditing     string   // 当前正在录入的全局快捷键操作。
-	globalShortcutError       string   // 全局快捷键录入、保存或注册失败的提示。
-	registeredGlobalShortcuts []string // 已经注册到系统的全局快捷键。
+	globalShortcutEditing     string            // 当前正在录入的全局快捷键操作。
+	globalShortcutError       string            // 全局快捷键录入、保存或注册失败的提示。
+	globalShortcutFailed      map[string]string // 启动或重试时注册失败的全局快捷键及原因。
+	registeredGlobalShortcuts []string          // 已经注册到系统的全局快捷键。
+	globalShortcutsSuspended  bool              // 录入快捷键期间临时暂停全局热键，避免按键被系统截走。
+	desktopUnlockSuspended    bool              // 录入期间临时暂停桌面歌词解锁热键。
 
 	settingsPage      string // 当前显示的设置页
 	settingsQuery     string // 设置中的搜索关键词
 	settingsSearchBox ui.Handle
-	settingsUnderTop  bool // 设置页已滚动到顶部边缘下方
+	settingsUnderTop  bool   // 设置页已滚动到顶部边缘下方
+	settingsToast     string // 设置窗口视口内的一次性提示
+	settingsToastErr  bool   // 当前设置窗口提示是否为错误样式
 
 	suggestions suggestState // 搜索框查询对应的建议
 
@@ -369,7 +375,7 @@ func Run() error {
 		a.setMenu()
 		if msg := a.applyGlobalShortcuts(); msg != "" {
 			log.Print(msg)
-			a.globalShortcutError = msg
+			a.showToast(T("Some global shortcuts could not be registered. Open Settings to check."), true)
 		}
 		a.boot()
 		a.loadWallpaper(a.settings.Wallpaper, false)
@@ -410,6 +416,7 @@ func Run() error {
 	// Windows 退出后托盘图标可能残留，直到指针经过；主动移除。
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		a.stopGlobalShortcuts()
+		a.releaseDesktopLyricsUnlock()
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
