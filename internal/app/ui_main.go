@@ -43,7 +43,7 @@ func (a *app) view(c *ui.Context) {
 		c.Root().Background(ui.Transparent)
 	}
 	root := ui.Box(c).Fill()
-	if b := a.settings.shortcut("play"); b.Key != "" && !c.Focused(a.searchBox) {
+	if b := a.settings.shortcut("play"); b.Key != "" && !c.Focused(a.searchBox) && !a.naming.open {
 		// 容器上的绑定优先于按钮的 Space 点击；文本编辑器仍优先处理输入。
 		if key, ok := shortcutKeys[b.Key]; ok {
 			root.OnShortcut(b.Mods, key, a.pl.TogglePlay)
@@ -94,9 +94,18 @@ func (a *app) view(c *ui.Context) {
 	a.deletePlaylistDialog(c)
 	a.closeMainDialog(c, p)
 	if a.toast != "" {
-		c.Toast(a.toast)
-		a.toast = ""
+		kind := toastTypeInfo
+		if a.toastErr {
+			kind = toastTypeError
+		}
+		c.AddToast(ui.Toast{ID: a.toast, Title: a.toast, Type: kind})
+		a.toast, a.toastErr = "", false
 	}
+	toastLeft, toastBottom := float32(sidebarWidth), float32(playerBarHeight+14)
+	if npOpen {
+		toastLeft, toastBottom = 0, 28
+	}
+	appToastViewport(c, p, toastLeft, toastBottom, 420)
 	a.askLikes()
 	a.syncWindows()
 }

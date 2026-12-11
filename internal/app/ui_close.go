@@ -55,7 +55,7 @@ func (a *app) performMainClose(action string) {
 		return
 	}
 	if action == "tray" && !hideMainToTray(a) {
-		a.toast = T("The tray is unavailable. The window will stay open.")
+		a.showToast(T("The tray is unavailable. The window will stay open."), true)
 		a.redraw()
 		return
 	}

@@ -94,7 +94,7 @@ func (a *app) promptSettingsSignIn(lib *library) {
 
 func (a *app) promptSignInAt(lib *library, inSettings bool) {
 	if !lib.can("signIn") {
-		a.toast = Tf("%s isn't available right now", lib.name())
+		a.showToast(Tf("%s isn't available right now", lib.name()), true)
 		return
 	}
 	if !inSettings {
