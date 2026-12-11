@@ -92,7 +92,7 @@ func (a *app) playStation(lib *library, st *music.Station) {
 		}
 		a.radioStarting = ""
 		if len(tracks) == 0 {
-			a.toast = T("This station can't play right now. Try again later.")
+			a.showToast(T("This station can't play right now. Try again later."), true)
 			return
 		}
 		a.pl.PlayRadio(name, tracks, feed)
