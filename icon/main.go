@@ -4,7 +4,8 @@
 //
 //	go run ./icon
 //
-// 背景、玻璃与深色模式配色在 icon.json 或 Icon Composer 中编辑。
+// 底板与竖线的配色在 icons 中编辑。设计规则与站点的工作页图标一致：
+// 1024 画布、线条 76 宽、圆头，只有颜色随版本变化。
 package main
 
 import (
@@ -23,30 +24,30 @@ import (
 
 const ictool = "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool"
 
-// 图标文档、PNG 输出及唱臂渐变和轴帽配色。
+// 图标文档、PNG 输出，以及底板与竖线的配色。
 var icons = []struct {
-	document, output   string
-	top, bottom, pivot string
+	document, output string
+	plate, bars      string
 }{
-	// 红色唱片，白色唱臂。
-	{"icon/AppIcon.icon", "resources/icon.png", "#FFFFFF", "#E6E3E5", "#D9D5D8"},
-	// 奶油色唱片，红色唱臂。
-	{"icon/AppIcon-dev.icon", "resources/icon-dev.png", "#FF5B5B", "#E3122C", "#FFE1DE"},
+	{"icon/AppIcon.icon", "resources/icon.png", "#211E1C", "#E0563A"},
+	{"icon/AppIcon-dev.icon", "resources/icon-dev.png", "#F4ECE0", "#C2371F"},
 }
 
-// 在 1024 点画布上绘制超出左下边缘的唱片，以及落在唱槽上的唱臂。
-var (
-	rec   = struct{ cx, cy, r float64 }{330, 712, 560}
-	pivot = image.Pt(820, 214)
-	head  = image.Pt(585, 520)
+// 画布 1024 上的固定几何：底板铺满画布，由系统裁圆角；三条竖线底边对齐。
+const (
+	canvasSize = 1024
+	squircleN  = 4.2
+	barWidth   = 76
+	barBottom  = 700
 )
+
+var bars = []struct{ x, top float64 }{{352, 470}, {512, 330}, {672, 410}}
 
 func main() {
 	for _, ic := range icons {
 		layers := map[string]string{
-			"arm.svg":    armSVG(ic.top, ic.bottom, ic.pivot),
-			"record.svg": recordSVG(),
-			"label.svg":  labelSVG(),
+			"plate.svg": plateSVG(ic.plate),
+			"bars.svg":  barsSVG(ic.bars),
 		}
 		for name, s := range layers {
 			if err := os.WriteFile(filepath.Join(ic.document, "Assets", name), []byte(s), 0o644); err != nil {
@@ -59,79 +60,55 @@ func main() {
 	}
 }
 
+// plateSVG 是一块铺满画布的超椭圆底板，顶部压一道极淡的光。
+func plateSVG(fill string) string {
+	d := squirclePath(canvasSize, 0)
+	return svg(fmt.Sprintf(`<defs>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.07"/>
+<stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
+</linearGradient>
+</defs>
+<path d="%s" fill="%s"/>
+<path d="%s" fill="url(#sheen)"/>`, d, fill, d))
+}
+
+// barsSVG 是三条圆头竖线，中间最高，两侧按 1 : 1.4 递减。
+func barsSVG(fill string) string {
+	var b strings.Builder
+	for _, s := range bars {
+		fmt.Fprintf(&b, `<path d="M%s,%sV%s"/>`+"\n", n(s.x), n(barBottom), n(s.top))
+	}
+	return svg(fmt.Sprintf(`<g fill="none" stroke="%s" stroke-width="%d" stroke-linecap="round" stroke-linejoin="round">
+%s</g>`, fill, barWidth, strings.TrimSuffix(b.String(), "\n")))
+}
+
+// squirclePath 画超椭圆；指数 4.2 比普通圆角方更柔和，缩到 16px 也不发尖。
+func squirclePath(size, margin float64) string {
+	a := (size - 2*margin) / 2
+	c := size / 2
+	var b strings.Builder
+	const steps = 240
+	for i := range steps {
+		t := 2 * math.Pi * float64(i) / steps
+		x := c + a*math.Copysign(math.Pow(math.Abs(math.Cos(t)), 2/squircleN), math.Cos(t))
+		y := c + a*math.Copysign(math.Pow(math.Abs(math.Sin(t)), 2/squircleN), math.Sin(t))
+		if i == 0 {
+			fmt.Fprintf(&b, "M%s,%s", n(x), n(y))
+			continue
+		}
+		fmt.Fprintf(&b, "L%s,%s", n(x), n(y))
+	}
+	b.WriteString("Z")
+	return b.String()
+}
+
 func svg(body string) string {
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">` + "\n" + body + "\n</svg>\n"
 }
 
 func n(v float64) string {
 	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", v), "0"), ".")
-}
-
-func armSVG(top, bottom, cap string) string {
-	p := pivot
-	length := math.Hypot(float64(head.X-p.X), float64(head.Y-p.Y))
-	angle := math.Atan2(float64(head.Y-p.Y), float64(head.X-p.X)) * 180 / math.Pi
-	end := float64(p.X) + length - 30
-	return svg(fmt.Sprintf(`<defs>
-<linearGradient id="m" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="%[11]s"/><stop offset="1" stop-color="%[12]s"/></linearGradient>
-</defs>
-<g transform="rotate(%[3]s %[1]d %[2]d)">
-<rect x="%[4]d" y="%[5]d" width="64" height="52" rx="15" fill="url(#m)"/>
-<rect x="%[1]d" y="%[6]d" width="%[7]s" height="34" rx="17" fill="url(#m)"/>
-<rect x="%[8]s" y="%[9]d" width="92" height="56" rx="14" fill="url(#m)" transform="rotate(28 %[10]s %[2]d)"/>
-</g>
-<circle cx="%[1]d" cy="%[2]d" r="72" fill="url(#m)"/>
-<circle cx="%[1]d" cy="%[2]d" r="27" fill="%[13]s"/>`,
-		p.X, p.Y, n(angle), p.X-104, p.Y-26, p.Y-17, n(length-30), n(end-22), p.Y-28, n(end), top, bottom, cap))
-}
-
-func recordSVG() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, `<defs>
-<radialGradient id="d" cx="%[1]s" cy="%[2]s" r="%[3]s" gradientUnits="userSpaceOnUse">
-<stop offset="0.35" stop-color="#2A2A30"/><stop offset="0.95" stop-color="#17171B"/><stop offset="1" stop-color="#0E0E11"/></radialGradient>
-</defs>
-<circle cx="%[1]s" cy="%[2]s" r="%[3]s" fill="url(#d)"/>
-<circle cx="%[1]s" cy="%[2]s" r="%[4]s" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
-`, n(rec.cx), n(rec.cy), n(rec.r), n(rec.r-8))
-	// 唱槽明暗交替，模拟音轨纹理。
-	for i, r := 0, rec.r*0.42; r < rec.r-12; i, r = i+1, r+7 {
-		fmt.Fprintf(&b, `<circle cx="%s" cy="%s" r="%s" fill="none" stroke="#FFFFFF" stroke-opacity="%s" stroke-width="1.4"/>`+"\n",
-			n(rec.cx), n(rec.cy), n(r), n([]float64{0.05, 0.08, 0.04, 0.07}[i%4]))
-	}
-	b.WriteString(sheen(-62, 54, 0.2, rec.r*0.39, rec.r-10))
-	b.WriteString(sheen(118, 54, 0.14, rec.r*0.39, rec.r-10))
-	return svg(strings.TrimSuffix(b.String(), "\n"))
-}
-
-// sheen 以 mid 角度为中心绘制柔和反光；SVG 不支持锥形渐变，改用透明度渐变扇区。
-func sheen(mid, width, peak, r0, r1 float64) string {
-	const slices = 48
-	pt := func(a, r float64) string {
-		a *= math.Pi / 180
-		return n(rec.cx+math.Cos(a)*r) + " " + n(rec.cy+math.Sin(a)*r)
-	}
-	var b strings.Builder
-	for i := range slices {
-		a0 := mid - width/2 + width*float64(i)/slices
-		a1 := a0 + width/slices + 0.15 // overlap, so no seams show
-		t := (float64(i)+0.5)/slices*2 - 1
-		o := math.Round(peak*math.Exp(-t*t*3.2)*1000) / 1000
-		fmt.Fprintf(&b, `<path d="M%sL%sA%s %s 0 0 1 %sL%sA%s %s 0 0 0 %sZ" fill="#FFFFFF" fill-opacity="%s"/>`+"\n",
-			pt(a0, r0), pt(a0, r1), n(r1), n(r1), pt(a1, r1), pt(a1, r0), n(r0), n(r0), pt(a0, r0), n(o))
-	}
-	return b.String()
-}
-
-func labelSVG() string {
-	return svg(fmt.Sprintf(`<defs>
-<linearGradient id="l" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="#FF5B5B"/><stop offset="1" stop-color="#E3122C"/></linearGradient>
-</defs>
-<circle cx="%[1]s" cy="%[2]s" r="%[3]s" fill="url(#l)"/>
-<circle cx="%[1]s" cy="%[2]s" r="%[4]s" fill="none" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="3"/>
-<circle cx="%[1]s" cy="%[2]s" r="%[5]s" fill="#FFF6F2"/>`, n(rec.cx), n(rec.cy), n(rec.r*0.358), n(rec.r*0.247), n(rec.r*0.052)))
 }
 
 // render 通过 ictool 渲染，在 1024 像素画布中居中放置 824 像素主体及柔和阴影。
