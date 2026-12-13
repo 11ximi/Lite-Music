@@ -30,6 +30,12 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 - 已用 Windows 11（单屏 96 DPI）本地构建验证播放、音量、快捷键和语音转写并发场景；GitHub 草稿安装包仍需下载完成安装、启动与核心路径冒烟后才公开。
 - Windows 10、Windows arm64、macOS 与 Linux 由 CI 产出，尚未完成全量实机验收；macOS 当前为 ad-hoc 未公证构建。
 
+## [0.3.1] - 2026-12-13
+
+### Changed
+
+- 托盘图标换成新的 Lite 系列图标（此前仍是旧的红黑唱片）。三条竖线加粗到 120，16 像素通知区域也能分出三条；应用图标同步加粗。
+
 ## [0.3.0] - 2026-12-13
 
 0.3.0 功能里程碑清单；首个公开候选为 0.3.0-rc.1，验收后发布正式版。
@@ -111,3 +117,4 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 
 [0.3.0-rc.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.0-rc.1
 [0.3.0]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.0
+[0.3.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.1
