@@ -37,11 +37,11 @@ var icons = []struct {
 const (
 	canvasSize = 1024
 	squircleN  = 4.2
-	barWidth   = 76
+	barWidth   = 120
 	barBottom  = 700
 )
 
-var bars = []struct{ x, top float64 }{{352, 470}, {512, 330}, {672, 410}}
+var bars = []struct{ x, top float64 }{{300, 470}, {512, 330}, {724, 410}}
 
 func main() {
 	for _, ic := range icons {

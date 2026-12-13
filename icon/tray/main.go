@@ -27,7 +27,7 @@ func length(a pt) float64 { return math.Hypot(a.x, a.y) }
 
 // 三条圆头竖线，中间最高；与桌面图标同一套比例，去掉底板只留符号。
 var (
-	barWidth = 2.2
+	barWidth = 2.6
 	bars     = []struct{ a, b pt }{
 		{pt{5.2, 14.4}, pt{5.2, 7.4}},
 		{pt{9.0, 14.4}, pt{9.0, 4.0}},
