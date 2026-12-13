@@ -3,9 +3,9 @@
     {
       "layers": [
         {
-          "image-name": "arm.svg",
-          "name": "arm",
-          "glass": true
+          "image-name": "plate.svg",
+          "name": "plate",
+          "glass": false
         }
       ],
       "shadow": {
@@ -20,14 +20,9 @@
     {
       "layers": [
         {
-          "image-name": "label.svg",
-          "name": "label",
-          "glass": true
-        },
-        {
-          "image-name": "record.svg",
-          "name": "record",
-          "glass": true
+          "image-name": "bars.svg",
+          "name": "bars",
+          "glass": false
         }
       ],
       "shadow": {
@@ -50,8 +45,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:1.00000,0.32157,0.30196,1.00000",
-          "srgb:0.84706,0.04314,0.15294,1.00000"
+          "srgb:0.12941,0.11765,0.10980,1.00000",
+          "srgb:0.07843,0.07059,0.06275,1.00000"
         ],
         "orientation": {
           "start": {
@@ -69,8 +64,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.24000,0.22000,0.24000,1.00000",
-          "srgb:0.09000,0.08000,0.09000,1.00000"
+          "srgb:0.16471,0.14902,0.13333,1.00000",
+          "srgb:0.06275,0.05490,0.04706,1.00000"
         ],
         "orientation": {
           "start": {
