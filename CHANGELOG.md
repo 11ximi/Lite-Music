@@ -2,6 +2,12 @@
 
 Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semver.org)。
 
+## [0.3.1] - 2026-12-13
+
+### Changed
+
+- 托盘图标换成新的 Lite 系列图标（此前仍是旧的红黑唱片）。三条竖线加粗到 120，16 像素通知区域也能分出三条；应用图标同步加粗。
+
 ## [0.3.0-rc.1] - 2026-12-12
 
 首个 GitHub 公开发布候选版。
@@ -111,3 +117,4 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 
 [0.3.0-rc.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.0-rc.1
 [0.3.0]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.0
+[0.3.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.1
