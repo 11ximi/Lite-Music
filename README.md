@@ -18,8 +18,9 @@ Lite 是一个原生桌面音乐播放器，使用 Go 与 [MyGo](https://github.
 
 ## 平台支持与发布
 
-- **已实机验证**：Windows 11（单屏 96 DPI）。
-- **CI 构建・实验性**：Windows 10、macOS（当前未公证，首次打开需手动放行）与 Linux 尚未完成全量实机验收。
+- **已实机验证**：Windows 11（单屏 96 DPI）本地构建的播放、音量、快捷键与语音转写并发场景。
+- **首次发布候选**：`0.3.0-rc.1`。GitHub 草稿安装包需下载并完成安装冒烟后才公开；本地构建验证不等同于 GitHub 产物验收。
+- **CI 构建・实验性**：Windows 10、Windows arm64、macOS（当前未公证，首次打开需手动放行）与 Linux 尚未完成全量实机验收。
 - 版本规则、准入门禁与发版流程见 [RELEASING.md](RELEASING.md)。
 
 ## 构建
