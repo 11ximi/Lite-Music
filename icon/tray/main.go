@@ -1,4 +1,4 @@
-// Command tray 生成 macOS 菜单栏模板图标：透明底黑色唱片与唱臂，供系统着色。
+// Command tray 生成 macOS 菜单栏模板图标：透明底黑色竖线，供系统着色。
 // 使用有向距离与超采样，输出 18 点菜单栏尺寸的两倍像素。
 //
 // 从仓库根目录执行：
@@ -21,58 +21,37 @@ import (
 
 type pt struct{ x, y float64 }
 
-func sub(a, b pt) pt              { return pt{a.x - b.x, a.y - b.y} }
-func dot(a, b pt) float64         { return a.x*b.x + a.y*b.y }
-func length(a pt) float64         { return math.Hypot(a.x, a.y) }
-func along(a, u pt, d float64) pt { return pt{a.x + u.x*d, a.y + u.y*d} }
+func sub(a, b pt) pt      { return pt{a.x - b.x, a.y - b.y} }
+func dot(a, b pt) float64 { return a.x*b.x + a.y*b.y }
+func length(a pt) float64 { return math.Hypot(a.x, a.y) }
 
-// 缩放至正方形前的图形，单位为点。
+// 三条圆头竖线，中间最高；与桌面图标同一套比例，去掉底板只留符号。
 var (
-	// 唱片、标签圆环与中心孔。
-	center    = pt{7.6, 10.6}
-	radius    = 7.0
-	labelEdge = 2.35
-	labelCut  = 0.8
-	spindle   = 0.85
-
-	// 唱针位于 tip，唱臂延伸到唱片外的转轴。
-	tip       = along(center, pt{math.Cos(0.5), -math.Sin(0.5)}, 4.15)
-	toPivot   = pt{math.Cos(1.15), -math.Sin(1.15)}
-	pivot     = along(tip, toPivot, 7.2)
-	pivotR    = 1.45
-	armWidth  = 1.05
-	headLen   = 2.0
-	headWidth = 1.9
-	headR     = 0.45
-	// 挖空唱臂周围的唱片区域。
-	gap = 0.75
+	barWidth = 2.2
+	bars     = []struct{ a, b pt }{
+		{pt{5.2, 14.4}, pt{5.2, 7.4}},
+		{pt{9.0, 14.4}, pt{9.0, 4.0}},
+		{pt{12.8, 14.4}, pt{12.8, 6.4}},
+	}
 
 	// 按较长边缩放，居中放入 18 点正方形。
 	fit = 15.6
 )
 
-// segDist 返回点 p 到线段 ab 的距离。
+// segDist 返回点 p 到线段 ab 的距离，线段两端因此自然成了圆头。
 func segDist(p, a, b pt) float64 {
 	pa, ba := sub(p, a), sub(b, a)
 	h := math.Max(0, math.Min(1, dot(pa, ba)/dot(ba, ba)))
 	return length(sub(pa, pt{ba.x * h, ba.y * h}))
 }
 
-// headDist 返回点 p 到唱头圆角矩形的有向距离。
-func headDist(p pt) float64 {
-	v := pt{-toPivot.y, toPivot.x}
-	d := sub(p, tip)
-	q := pt{math.Abs(dot(d, toPivot)-headLen/2) - (headLen/2 - headR), math.Abs(dot(d, v)) - (headWidth/2 - headR)}
-	return length(pt{math.Max(q.x, 0), math.Max(q.y, 0)}) + math.Min(math.Max(q.x, q.y), 0) - headR
-}
-
 func inside(p pt) bool {
-	d := length(sub(p, center))
-	record := d < radius && math.Abs(d-labelEdge) > labelCut/2 && d > spindle
-	head := along(tip, toPivot, headLen/2)
-	arm, shell, hub := segDist(p, pivot, head), headDist(p), length(sub(p, pivot))
-	knocked := arm < armWidth/2+gap || shell < gap || hub < pivotR+gap
-	return record && !knocked || arm < armWidth/2 || shell < 0 || hub < pivotR
+	for _, b := range bars {
+		if segDist(p, b.a, b.b) < barWidth/2 {
+			return true
+		}
+	}
+	return false
 }
 
 // frame 保存将图形边界适配到正方形的缩放与偏移。
