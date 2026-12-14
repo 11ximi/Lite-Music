@@ -617,7 +617,7 @@ func (a *app) settingsView() {
 				pad := max(22, headerHeight+2)
 				ui.ScrollView().Key(scrollKey).Style(
 					style.Width(style.Fill), style.Height(style.Fill),
-					style.Padding(pad, 26, 28, 26), style.Gap(10),
+					style.Padding(pad, 26, settingsBottomPad, 26), style.Gap(10),
 				).TrackScroll(settingsScroll).Children(func() {
 					if k.query == "" {
 						a.settingsGroup(p, current, "", "")
@@ -719,6 +719,8 @@ func (a *app) settingsView() {
 const (
 	settingsSidebarWidth        = 220
 	settingsCompactSidebarWidth = 196
+	// settingsBottomPad 给视口内的提示留出位置，滚到底时最后一张卡片不会被它盖住。
+	settingsBottomPad = 60
 )
 
 // settingsAmbientBackdrop 在设置窗内容区顶部铺设与主窗同源的双极氛围微光，静止零耗帧。
@@ -1411,6 +1413,75 @@ func (a *app) workspaceToggleChip(p palette, key, label, text string, active boo
 	})
 }
 
+// updateRow 显示版本状态与唯一的后续动作；进度条恒占位，状态切换时卡片高度不变。
+func (a *app) updateRow(p palette) {
+	a.ensureSignals()
+	ui.Row().Style(style.Padding(9, 16), style.Gap(14), style.Align(style.Center), style.MinHeight(42)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Text(func() string {
+				a.sigUI.updateRev.Get()
+				text, _, _, _ := a.updateStatus()
+				return text
+			}).Style(style.FontSize(12.5), style.LineHeight(1.35), style.TextColor(func() style.Color {
+				a.sigUI.updateRev.Get()
+				if _, bad, _, _ := a.updateStatus(); bad {
+					return p.accent
+				}
+				return p.muted
+			}))
+			// 轨道与填充始终存在：非下载时都透明，高度不受状态影响。
+			ui.Box().Style(
+				style.Height(3), style.Radius(2), style.Width(style.Fill), style.Overflow(style.Clip),
+				style.Background(func() style.Color {
+					a.sigUI.updateRev.Get()
+					if _, _, busy, _ := a.updateStatus(); busy {
+						return p.hairline
+					}
+					return style.Transparent
+				}),
+			).Children(func() {
+				ui.Box().Style(
+					style.Height(3), style.Radius(2), style.Background(p.accent),
+					style.Width(func() style.Length {
+						a.sigUI.updateRev.Get()
+						_, _, busy, progress := a.updateStatus()
+						if !busy || progress <= 0 {
+							return style.Px(0)
+						}
+						return style.Percent(float32(progress * 100))
+					}),
+				)
+			})
+		})
+		// 右侧动作槽固定宽高：重启按钮、重试与百分比换着出现时行高和文字宽度都不变。
+		ui.Row().Style(style.Width(92), style.Height(30), style.Gap(8), style.Align(style.Center), style.Justify(style.End), style.NoShrink(true)).Children(func() {
+			ui.Show(func() bool {
+				a.sigUI.updateRev.Get()
+				return a.upd.ready
+			}, func() {
+				pillButton(nil, T("Restart"), p.accent, p.onAccent).Key("restart-update").
+					Style(style.Height(30), style.Padding(0, 16)).OnClick(a.restartForUpdate)
+			})
+			ui.Show(func() bool {
+				a.sigUI.updateRev.Get()
+				return !a.upd.ready && a.upd.err != "" && !a.upd.checking && !a.upd.downloading
+			}, func() {
+				ui.Button(T("Retry")).Key("retry-update").Style(style.Height(30), style.FontSize(12), style.Padding(0, 12)).
+					OnClick(func() { a.checkUpdates(true) })
+			})
+			ui.Show(func() bool {
+				a.sigUI.updateRev.Get()
+				return a.upd.downloading
+			}, func() {
+				ui.Text(func() string {
+					a.sigUI.updateRev.Get()
+					return a.updateProgressLabel()
+				}).Style(style.FontSize(11.5), style.Font(monoFont), style.FontFeatures("tnum"), style.TextColor(p.faint))
+			})
+		})
+	})
+}
+
 // settingsSections 只包含当前平台适用的页面。
 func (a *app) settingsSections(p palette) []settingsSection {
 	s := &a.settings
@@ -1623,6 +1694,24 @@ func (a *app) settingsSections(p palette) []settingsSection {
 				})
 			})
 		}
+
+		// 更新在后台静默完成；这里只有开关和一行状态，健康时不占额外空间。
+		// 开发版与包管理器安装的版本不能自更新，整张卡片都不出现。
+		if a.upd.unsupported {
+			return
+		}
+		b.group(T("Updates"))
+		b.row(T("Automatic Updates"), T("Downloads and installs updates in the background. Playback isn't interrupted."), func() {
+			a.settingSwitch("auto-update", T("Automatic Updates"), func() bool { return !s.NoAutoUpdate },
+				func() bool { return a.upd.unsupported }, func(on bool) {
+					s.NoAutoUpdate = !on
+					a.changed()
+					if on {
+						a.checkUpdates(false)
+					}
+				})
+		})
+		b.block(T("Updates"), func() { a.updateRow(p) })
 	})
 
 	// 独立桌面歌词只在 Windows 提供，其他平台核实窗口能力后再开放。
