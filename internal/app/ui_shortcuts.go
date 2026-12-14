@@ -3,12 +3,13 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // shortcutSettings 用页内标签在应用内与全局快捷键之间切换，避免全局分组被
 // 十几行应用内快捷键推到最小窗口的首屏之外。搜索时仍同时列出两组结果。
-func (a *app) shortcutSettings(c *ui.Context, p palette, block settingsBlock, query string) {
+func (a *app) shortcutSettings(p palette, block settingsBlock, query string) {
 	if query == "" {
 		tab := a.settingsShortcutTab
 		title := T("App Shortcuts")
@@ -29,7 +30,7 @@ func (a *app) shortcutSettings(c *ui.Context, p palette, block settingsBlock, qu
 			}
 		}
 		block(strings.Join(texts, " "), func() {
-			a.shortcutCard(c, p, items, tab == 1)
+			a.shortcutCard(p, items, tab == 1)
 		})
 		return
 	}
@@ -51,15 +52,16 @@ func (a *app) shortcutSettings(c *ui.Context, p palette, block settingsBlock, qu
 	}
 	if len(appItems) > 0 {
 		block(strings.Join(appTexts, " "), func() {
-			ui.Column(c.Key("app-shortcuts-group")).Gap(6).Children(func() {
-				ui.Row(c).Padding(0, 4).Gap(8).AlignItems(ui.Center).MinHeight(24).Children(func() {
-					ui.Text(c, appTitle).FontSize(12).FontWeight(600).TextColor(p.muted).Grow(1).MinWidth(0)
-					if ui.Button(c.Key("restore-shortcuts"), T("Restore Defaults")).
-						Label(T("Restore default shortcuts")).FontSize(12).Clicked() {
+			ui.Column().Key("app-shortcuts-group").Style(s.Gap(6)).Children(func() {
+				ui.Row().Style(s.Padding(0, 4), s.Gap(8), s.Align(s.Center), s.MinHeight(24)).Children(func() {
+					ui.Text(appTitle).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0))
+					ui.Button(T("Restore Defaults")).Key("restore-shortcuts").
+						Label(T("Restore default shortcuts")).Style(s.FontSize(12)).OnClick(func() {
 						a.restoreDefaultShortcuts()
-					}
+						a.bumpSettings()
+					})
 				})
-				a.shortcutCard(c, p, appItems, false)
+				a.shortcutCard(p, appItems, false)
 			})
 		})
 	}
@@ -77,55 +79,92 @@ func (a *app) shortcutSettings(c *ui.Context, p palette, block settingsBlock, qu
 	}
 	if len(globalItems) > 0 {
 		block(strings.Join(globalTexts, " "), func() {
-			ui.Column(c.Key("global-shortcuts-group")).Margin(8, 0, 0, 0).Gap(6).Children(func() {
-				ui.Row(c).Padding(0, 4).Gap(8).AlignItems(ui.Center).MinHeight(24).Children(func() {
-					ui.Text(c, globalTitle).FontSize(12).FontWeight(600).TextColor(p.muted).Grow(1).MinWidth(0)
-					a.globalShortcutActions(c)
+			ui.Column().Key("global-shortcuts-group").Style(s.Margin(8, 0, 0, 0), s.Gap(6)).Children(func() {
+				ui.Row().Style(s.Padding(0, 4), s.Gap(8), s.Align(s.Center), s.MinHeight(24)).Children(func() {
+					ui.Text(globalTitle).Style(s.FontSize(12), s.FontWeight(600), s.TextColor(p.muted), s.Grow(1), s.MinWidth(0))
+					a.globalShortcutActions()
 				})
-				a.shortcutCard(c, p, globalItems, true)
+				a.shortcutCard(p, globalItems, true)
 			})
 		})
 	}
 }
 
 // shortcutTabBar 在一行内放置应用内/全局标签和当前分组的操作。
-func (a *app) shortcutTabBar(c *ui.Context, p palette, tab int) {
-	ui.Row(c).Key("shortcut-tabs-row").Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Key("shortcut-tabs").Height(28).Padding(2).Gap(2).Radius(8).
-			Background(p.hover).Border(1, p.hairline).Children(func() {
+func (a *app) shortcutTabBar(p palette, _ int) {
+	pillBg := s.RGBA(28, 27, 25, 0.055)
+	activeBg := s.RGBA(255, 255, 255, 0.94)
+	activeShadow := s.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: s.RGBA(0, 0, 0, 0.08)}
+	if p.dark {
+		pillBg = s.RGBA(255, 255, 255, 0.05)
+		activeBg = s.RGBA(255, 255, 255, 0.12)
+		activeShadow = s.BoxShadow{X: 0, Y: 1, Blur: 4, Spread: 0, Color: s.RGBA(0, 0, 0, 0.25)}
+	}
+	ui.Row().Key("shortcut-tabs-row").Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Row().Key("shortcut-tabs").Style(
+			s.Height(30), s.Padding(3), s.Gap(2), s.Radius(10),
+			s.Background(pillBg), s.BorderWidth(1), s.BorderColor(p.hairline),
+		).Children(func() {
 			for i, text := range []string{T("App"), T("Global")} {
+				i, text := i, text
 				label := T("App Shortcuts")
 				if i == 1 {
 					label = T("Global Shortcuts")
 				}
-				b := ui.ButtonBase(c.Key(i)).Height(24).PaddingX(10).Radius(6).
-					Gap(6).AlignItems(ui.Center).Label(label)
-				color := p.muted
-				if i == tab {
-					b.Background(p.press)
-					color = p.accent
-				}
+				b := ui.ButtonBase().Key(i).Style(
+					s.Height(24), s.Padding(0, 12, 0, 12), s.Radius(7), s.Gap(6), s.Align(s.Center),
+					s.Dynamic(func() s.Attr {
+						a.sigUI.settingsRev.Get()
+						a.sigUI.rev.Get()
+						if i == a.settingsShortcutTab {
+							return s.Of(s.Background(activeBg), s.Shadow(activeShadow))
+						}
+						return s.Background(s.Transparent)
+					}),
+				).Label(label)
 				b.Children(func() {
-					ui.Text(c, text).FontSize(13).FontWeight(500).TextColor(color).SingleLine()
-					if i == 1 && a.globalShortcutProblem() {
-						ui.Box(c).Size(6, 6).Radius(3).Background(p.accent)
+					ui.Text(text).Style(
+						s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true),
+						s.TextColor(func() s.Color {
+							a.sigUI.settingsRev.Get()
+							a.sigUI.rev.Get()
+							if i == a.settingsShortcutTab {
+								return p.text
+							}
+							return p.muted
+						}),
+					)
+					ui.Show(func() bool {
+						a.sigUI.settingsRev.Get()
+						a.sigUI.rev.Get()
+						return i == 1 && a.globalShortcutProblem()
+					}, func() {
+						ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(p.accent))
+					})
+				})
+				b.OnClick(func() {
+					if i != a.settingsShortcutTab {
+						a.endShortcutRecording(true)
+						a.settingsShortcutTab = i
+						a.bumpSettings()
 					}
 				})
-				if b.Clicked() && i != tab {
-					a.endShortcutRecording(true)
-					a.settingsShortcutTab = i
-				}
 			}
 		})
-		ui.Box(c).Grow(1)
-		if tab == 0 {
-			if ui.Button(c.Key("restore-shortcuts"), T("Restore Defaults")).
-				Label(T("Restore default shortcuts")).FontSize(12).Clicked() {
+		ui.Box().Style(s.Grow(1))
+		ui.Show(func() bool {
+			a.sigUI.settingsRev.Get()
+			a.sigUI.rev.Get()
+			return a.settingsShortcutTab == 0
+		}, func() {
+			ui.Button(T("Restore Defaults")).Key("restore-shortcuts").
+				Label(T("Restore default shortcuts")).Style(s.FontSize(12)).OnClick(func() {
 				a.restoreDefaultShortcuts()
-			}
-			return
-		}
-		a.globalShortcutActions(c)
+				a.bumpSettings()
+			})
+		}, func() {
+			a.globalShortcutActions()
+		})
 	})
 }
 
@@ -135,97 +174,208 @@ func (a *app) globalShortcutProblem() bool {
 }
 
 // globalShortcutActions 只在需要时提供重试与清除，健康态保持安静。
-func (a *app) globalShortcutActions(c *ui.Context) {
-	if len(a.globalShortcutFailed) > 0 {
-		if ui.Button(c.Key("retry-global-shortcuts"), T("Retry")).
-			Label(T("Retry global shortcuts")).FontSize(12).Clicked() {
+func (a *app) globalShortcutActions() {
+	ui.Show(func() bool {
+		a.sigUI.settingsRev.Get()
+		a.sigUI.rev.Get()
+		return len(a.globalShortcutFailed) > 0
+	}, func() {
+		ui.Button(T("Retry")).Key("retry-global-shortcuts").
+			Label(T("Retry global shortcuts")).Style(s.FontSize(12)).OnClick(func() {
 			a.retryGlobalShortcuts()
-		}
-	}
-	if len(a.settings.GlobalShortcuts) > 0 {
-		if ui.Button(c.Key("clear-global-shortcuts"), T("Clear All")).
-			Label(T("Remove all global shortcuts")).FontSize(12).Clicked() {
+			a.bumpSettings()
+		})
+	})
+	ui.Show(func() bool {
+		a.sigUI.settingsRev.Get()
+		a.sigUI.rev.Get()
+		return len(a.settings.GlobalShortcuts) > 0
+	}, func() {
+		ui.Button(T("Clear All")).Key("clear-global-shortcuts").
+			Label(T("Remove all global shortcuts")).Style(s.FontSize(12)).OnClick(func() {
 			a.clearGlobalShortcuts()
-		}
-	}
+			a.bumpSettings()
+		})
+	})
 }
 
-// shortcutCard 绘制一组快捷键行。
-func (a *app) shortcutCard(c *ui.Context, p palette, items []shortcutAction, global bool) {
+// shortcutCard 绘制一组快捷键行，使用方案 C 抬升玻璃卡片与物理键帽样式。
+func (a *app) shortcutCard(p palette, items []shortcutAction, global bool) {
 	key := "app-shortcuts-card"
 	if global {
 		key = "global-shortcuts-card"
 	}
-	ui.Column(c.Key(key)).Radius(12).Background(p.bg).Border(1, p.hairline).Dividers(1, p.hairline).Children(func() {
+	surf := settingsCardSurface(p)
+	capBg := s.RGBA(255, 255, 255, 0.92)
+	capHover := s.RGBA(255, 255, 255, 1)
+	capBorder := s.RGBA(28, 27, 25, 0.14)
+	capShadow := s.BoxShadow{X: 0, Y: 1.5, Blur: 0, Spread: 0, Color: s.RGBA(28, 27, 25, 0.10)}
+	if p.dark {
+		capBg = s.RGBA(255, 255, 255, 0.06)
+		capHover = s.RGBA(255, 255, 255, 0.10)
+		capBorder = s.RGBA(255, 255, 255, 0.13)
+		capShadow = s.BoxShadow{X: 0, Y: 1.5, Blur: 0, Spread: 0, Color: s.RGBA(0, 0, 0, 0.36)}
+	}
+	ui.Column().Key(key).Style(
+		s.Radius(14), s.Background(surf.bg),
+		s.BorderWidth(1), s.BorderColor(surf.border),
+		s.Shadow(surf.shadow),
+	).Dividers(s.Rule{Width: 1, Color: surf.divider}).Children(func() {
 		for _, action := range items {
-			editing := a.shortcutEditing == action.id
-			hint, errMsg := "", ""
-			if global {
-				editing = a.globalShortcutEditing == action.id
-			}
-			if editing {
-				if global && a.globalShortcutError != "" {
-					errMsg = a.globalShortcutError
-				} else if !global && a.shortcutError != "" {
-					errMsg = a.shortcutError
-				} else {
-					hint = T("Press Escape to cancel, Backspace to clear")
-				}
-			} else if global {
-				errMsg = a.globalShortcutFailed[action.id]
-			}
-			shortcutRowView(c, p, T(action.label), hint, errMsg, func() {
-				record := a.settings.shortcut
-				keyName := action.id
+			action := action
+			isEditing := func() bool {
+				a.sigUI.settingsRev.Get()
+				a.sigUI.rev.Get()
 				if global {
-					record = a.settings.globalShortcut
-					keyName = "global:" + action.id
+					return a.globalShortcutEditing == action.id
 				}
-				b := record(action.id)
-				label := b.accelerator()
-				if label == "" {
-					label = T("Not assigned")
+				return a.shortcutEditing == action.id
+			}
+			shortcutRowView(p, T(action.label), func() (string, string) {
+				a.sigUI.settingsRev.Get()
+				a.sigUI.rev.Get()
+				editing := a.shortcutEditing == action.id
+				if global {
+					editing = a.globalShortcutEditing == action.id
 				}
 				if editing {
-					label = T("Press keys…")
+					if global && a.globalShortcutError != "" {
+						return "", a.globalShortcutError
+					}
+					if !global && a.shortcutError != "" {
+						return "", a.shortcutError
+					}
+					return T("Press Escape to cancel, Backspace to clear"), ""
 				}
+				if global {
+					return "", a.globalShortcutFailed[action.id]
+				}
+				return "", ""
+			}, func() {
+				keyName := action.id
 				change := Tf("Change shortcut for %s", T(action.label))
 				if global {
+					keyName = "global:" + action.id
 					change = Tf("Change global shortcut for %s", T(action.label))
 				}
-				button := ui.Button(c.Key(keyName), label).Label(change).MinWidth(120).MaxWidth(170).Shrink(1)
-				if editing {
-					button.Border(1, p.accent).TextColor(p.accent).Focus(ui.FocusOptions{PreventScroll: true}).HandleInput(func(ev ui.InputEvent) bool {
-						return a.handleShortcutKey(ev, action.id, global)
-					})
+				bindingAcc := func() string {
+					a.sigUI.settingsRev.Get()
+					a.sigUI.rev.Get()
+					b := a.settings.shortcut(action.id)
+					if global {
+						b = a.settings.globalShortcut(action.id)
+					}
+					return b.accelerator()
 				}
-				if button.Clicked() {
-					if editing {
+				button := ui.Button(func() string {
+					if isEditing() {
+						return T("Press keys…")
+					}
+					if acc := bindingAcc(); acc != "" {
+						return acc
+					}
+					return T("Not assigned")
+				}).Key(keyName).Label(change).Style(
+					s.Height(28), s.Padding(0, 10), s.MinWidth(96), s.MaxWidth(164), s.Shrink(1), s.Radius(8),
+					s.Font(monoFont), s.FontSize(12), s.FontWeight(600),
+					s.Dynamic(func() s.Attr {
+						if isEditing() {
+							return s.Of(
+								s.Background(p.accent.Alpha(0.14)),
+								s.BorderWidth(1.5), s.BorderColor(p.accent),
+								s.TextColor(p.accent),
+								s.Shadow(s.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 3, Color: p.accent.Alpha(0.22)}),
+							)
+						}
+						if bindingAcc() == "" {
+							return s.Of(
+								s.Background(s.Transparent),
+								s.Hover(s.Background(p.hover)),
+								s.BorderWidth(1), s.BorderColor(p.hairline),
+								s.TextColor(p.faint),
+							)
+						}
+						return s.Of(
+							s.Background(capBg),
+							s.Hover(s.Background(capHover)),
+							s.BorderWidth(1), s.BorderColor(capBorder),
+							s.TextColor(p.text),
+							s.Shadow(capShadow),
+						)
+					}),
+				)
+				button.OnKey(func(ev ui.KeyEvent) bool {
+					if !isEditing() {
+						return false
+					}
+					return a.handleShortcutKey(ui.InputEvent{
+						Kind:     ui.InputKeyDown,
+						Key:      ev.Key,
+						Code:     ev.Code,
+						Physical: ev.Physical,
+						Mods:     ev.Mods,
+						Repeat:   ev.Repeat,
+					}, action.id, global)
+				})
+				button.OnKeyUp(func(ev ui.KeyEvent) bool {
+					if !isEditing() {
+						return false
+					}
+					return a.handleShortcutKey(ui.InputEvent{
+						Kind:     ui.InputKeyUp,
+						Key:      ev.Key,
+						Code:     ev.Code,
+						Physical: ev.Physical,
+						Mods:     ev.Mods,
+					}, action.id, global)
+				})
+				button.ObserveInput(func(ev ui.InputEvent) {
+					if !isEditing() {
+						return
+					}
+					if ev.Kind == ui.InputCompose {
+						a.handleShortcutKey(ev, action.id, global)
+					}
+				})
+				button.OnClick(func() {
+					if isEditing() {
 						a.endShortcutRecording(true)
+						a.bumpSettings()
 					} else {
 						a.beginShortcutRecording(action.id, global)
+						button.Focus(ui.FocusOptions{PreventScroll: true})
+						a.bumpSettings()
 					}
-				}
+				})
+				ui.Effect(func() {
+					if isEditing() {
+						button.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+				})
 			})
 		}
 	})
 }
 
 // shortcutRowView 在当前行就地展示录入提示或高对比错误，不产生顶部插框跳动。
-func shortcutRowView(c *ui.Context, p palette, label, hint, errMsg string, control func()) {
-	ui.Row(c).Padding(12, 16).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Text(c, label).FontSize(13.5).FontWeight(500)
-			if hint != "" || errMsg != "" {
+func shortcutRowView(p palette, label string, status func() (hint, errMsg string), control func()) {
+	ui.Row().Style(s.Padding(11, 16), s.Gap(14), s.Align(s.Center), s.MinHeight(46)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(500))
+			ui.Dynamic(func() {
+				hint, errMsg := status()
+				if hint == "" && errMsg == "" {
+					return
+				}
 				// 开始录入时预留三行反馈槽，校验失败时不再挤动后续控件。
-				ui.Box(c).MinHeight(51).Children(func() {
+				ui.Box().Style(s.MinHeight(51)).Children(func() {
 					if errMsg != "" {
-						notice(c, p, errMsg)
+						notice(p, errMsg)
 					} else {
-						ui.Text(c, hint).FontSize(12).TextColor(p.muted).LineHeight(1.4)
+						ui.Text(hint).Style(s.FontSize(12), s.TextColor(p.muted), s.LineHeight(1.4))
 					}
 				})
-			}
+			})
 		})
 		control()
 	})
@@ -240,6 +390,7 @@ func (a *app) handleShortcutKey(ev ui.InputEvent, id string, global bool) bool {
 		} else {
 			a.shortcutError = msg
 		}
+		a.bumpSettings()
 	}
 	save := func(b keyBinding) {
 		if global {
@@ -247,6 +398,7 @@ func (a *app) handleShortcutKey(ev ui.InputEvent, id string, global bool) bool {
 		} else {
 			a.saveShortcut(id, b)
 		}
+		a.bumpSettings()
 	}
 	if ev.Kind == ui.InputCompose {
 		setErr(T("Switch to English input to record a shortcut"))
@@ -263,8 +415,8 @@ func (a *app) handleShortcutKey(ev ui.InputEvent, id string, global bool) bool {
 	}
 	key := ev.Key
 	if key == ui.KeyUnknown {
-		if ev.PhysicalKey != ui.KeyUnknown && ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 {
-			key = ev.PhysicalKey
+		if ev.Physical != ui.KeyUnknown && ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 {
+			key = ev.Physical
 		} else if isModifierCode(ev.Code) {
 			return true
 		} else if ev.Code == ui.CodeUnknown {
@@ -279,6 +431,7 @@ func (a *app) handleShortcutKey(ev ui.InputEvent, id string, global bool) bool {
 		switch key {
 		case ui.KeyEscape:
 			a.endShortcutRecording(true)
+			a.bumpSettings()
 			return true
 		case ui.KeyBackspace, ui.KeyDelete:
 			save(keyBinding{})

@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,26 +72,70 @@ func (a *app) performMainClose(action string) {
 }
 
 // closeMainDialog 让用户选择退出或保留后台播放，取消时不改变设置。
-func (a *app) closeMainDialog(c *ui.Context, p palette) {
+func (a *app) closeMainDialog(p palette) {
+	a.ensureSignals()
 	d := &a.closing
-	ui.DialogBase(c.Key("close-main"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(420).Padding(24).Radius(18).Gap(14).
-			Background(p.bg).Border(1, p.hairline).
-			Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4))
-		ui.Text(c, T("Close the Main Window?")).FontSize(17).FontWeight(700)
-		ui.Text(c, T("Quit the app, or keep playing in the tray.")).FontSize(13).TextColor(p.muted)
-		ui.Checkbox(c.Key("remember-close"), &d.remember, T("Remember My Choice"))
-		ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-			if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
+	openSig := ui.NewSignal(d.open)
+	remSig := ui.NewSignal(d.remember)
+	ui.Watch(func() uint64 {
+		return a.sigUI.dialogRev.Get() + a.sigUI.rev.Get()
+	}, func(_, _ uint64) {
+		if openSig.Peek() != d.open {
+			openSig.Set(d.open)
+		}
+		if remSig.Peek() != d.remember {
+			remSig.Set(d.remember)
+		}
+	})
+	ui.Watch(openSig.Get, func(open, prev bool) {
+		if !open && prev {
+			a.closing = closeDialog{}
+			if remSig.Peek() {
+				remSig.Set(false)
+			}
+		}
+	})
+	ui.Watch(remSig.Get, func(rem, _ bool) {
+		d.remember = rem
+	})
+	ui.DialogBase(openSig, func(backdrop, panel ui.Element) {
+		cur := a.pal
+		if cur.bg == s.Transparent {
+			cur = p
+		}
+		dl := dialogColors(cur)
+		backdrop.Style(
+			s.Background(dl.scrim),
+			s.Enter(s.Opacity(0)),
+			s.Exit(s.Opacity(0)),
+			ui.Animate(&ui.Transition{Animation: ui.Snappy, Opacity: true}),
+		)
+		panel.Key("close-main").Style(
+			s.Width(420), s.Padding(24), s.Radius(18), s.Gap(14),
+			s.Background(dl.bg), s.BorderWidth(1), s.BorderColor(dl.border),
+			s.Shadow(dl.shadow),
+			s.Enter(s.Opacity(0), s.Scale(0.95)),
+			s.Exit(s.Opacity(0), s.Scale(0.97)),
+			ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}),
+		)
+		ui.Text(T("Close the Main Window?")).Style(s.FontSize(17), s.FontWeight(700))
+		ui.Text(T("Quit the app, or keep playing in the tray.")).Style(s.FontSize(13), s.TextColor(cur.muted))
+		ui.Checkbox(remSig, T("Remember My Choice")).Key("remember-close")
+		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
+			pillButton(nil, T("Cancel"), dl.cancelBg, cur.text).Key("cancel-close").OnClick(func() {
 				a.closing = closeDialog{}
-			}
-			if pillButton(c.Key("tray"), nil, T("Minimize to Tray"), p.hover.Over(p.bg), p.text).Clicked() {
+				openSig.Set(false)
+				remSig.Set(false)
+				a.bumpDialog()
+			})
+			pillButton(nil, T("Minimize to Tray"), dl.cancelBg, cur.text).Key("tray-close").OnClick(func() {
+				d.remember = remSig.Peek()
 				a.performMainClose("tray")
-			}
-			if pillButton(c.Key("quit"), nil, T("Quit"), p.accent, p.onAccent).Clicked() {
+			})
+			pillButton(nil, T("Quit"), cur.accent, cur.onAccent).Key("quit-close").OnClick(func() {
+				d.remember = remSig.Peek()
 				a.performMainClose("quit")
-			}
+			})
 		})
 	})
 }

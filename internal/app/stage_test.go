@@ -15,9 +15,10 @@ import (
 func TestStageStyleMenu(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
+	a.syncSignals()
 	a.pl.Seek(2 * time.Second)
-	tt.Move(600, 400)       // 指针在窗口内时显示菜单所在的顶栏
-	tt.Advance(time.Second) // 播放页滑入到位
+	tt.MoveTo(ui.Point{X: 600, Y: 400}) // 指针在窗口内时显示菜单所在的顶栏
+	tt.Advance(time.Second)             // 播放页滑入到位
 	for _, c := range []struct{ item, want string }{{"Steps", "partita"}, {"Tilt", "tilt"}, {"Flow", ""}} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -36,9 +37,10 @@ func TestStageStyleMenu(t *testing.T) {
 func TestStageSparksMenu(t *testing.T) {
 	a, tt, _ := playingApp()
 	a.nowPlaying, a.npPane = true, paneStage
+	a.syncSignals()
 	a.settings.StageStyle = "tilt"
-	tt.Move(600, 400)       // 指针在窗口内时显示菜单所在的顶栏
-	tt.Advance(time.Second) // 播放页滑入到位
+	tt.MoveTo(ui.Point{X: 600, Y: 400}) // 指针在窗口内时显示菜单所在的顶栏
+	tt.Advance(time.Second)             // 播放页滑入到位
 	for _, want := range []bool{true, false} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -75,6 +77,7 @@ func TestTimedLyricsReachTheStage(t *testing.T) {
 
 	a.pl.Hold(2500 * time.Millisecond)
 	a.nowPlaying, a.npPane = true, paneStage
+	a.syncSignals()
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)

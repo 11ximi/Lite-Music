@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -49,7 +50,7 @@ func TestSourceCardsFrames(t *testing.T) {
 			a.settings.DisabledSources = []string{other.info.ID}
 			a.libs = a.libs[:len(a.libs)-1]
 			a.settingsPage = "sources"
-			tt := ui.NewTester(a.settingsView, size[0], size[1])
+			tt := ui.NewTester(a.settingsView, float32(size[0]), float32(size[1]))
 			tt.SetDark(dark)
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("sources-dark-%t-%dx%d.png", dark, size[0], size[1]), tt.Image())
@@ -59,10 +60,10 @@ func TestSourceCardsFrames(t *testing.T) {
 
 // framesTracks 提供虚构乐队的带封面歌曲。
 func framesTracks(a *app) []music.Track {
-	covers := []struct{ from, to ui.Color }{
-		{ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)},
-		{ui.RGB(230, 150, 70), ui.RGB(120, 40, 90)},
-		{ui.RGB(30, 130, 110), ui.RGB(210, 220, 140)},
+	covers := []struct{ from, to s.Color }{
+		{s.RGB(40, 90, 170), s.RGB(220, 120, 160)},
+		{s.RGB(230, 150, 70), s.RGB(120, 40, 90)},
+		{s.RGB(30, 130, 110), s.RGB(210, 220, 140)},
 	}
 	band := music.Artist{ID: "1", Name: "The Polar Lights"}
 	var tracks []music.Track
@@ -165,15 +166,15 @@ func TestNowPlayingMotionFrames(t *testing.T) {
 	// 下拉到一半后松手，使其收回播放器。
 	a.nowPlaying = true
 	settled(tt)
-	tt.Press(450, 300)
+	tt.Press(ui.Point{X: 450, Y: 300}, 0)
 	tt.Frame()
 	for i := 1; i <= 10; i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Move(450, 300+float32(i)*24)
+		tt.MoveTo(ui.Point{X: 450, Y: 300 + float32(i)*24})
 		tt.Frame()
 	}
 	saveFrame(t, dir, "np-pulled.png", tt.Image())
-	tt.Release(450, 540)
+	tt.Release(ui.Point{X: 450, Y: 540})
 	tt.Frame()
 	sheet("np-let-go.png")
 }
@@ -207,10 +208,10 @@ func TestNowPlayingRadioFrames(t *testing.T) {
 				a.pl.AttachRadio(radioName("fake", &music.Station{ID: "station", Name: "Evening Radio"}), func(func([]music.Track)) {})
 			}
 			a.nowPlaying, a.npPane = true, paneQueue
-			tt := ui.NewTester(a.view, size[0], size[1])
+			tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 			tt.SetDark(true)
 			settled(tt)
-			tt.Move(float32(size[0])/2, 70)
+			tt.MoveTo(ui.Point{X: float32(size[0]) / 2, Y: 70})
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("np-radio-%t-%dx%d.png", radio, size[0], size[1]), tt.Image())
 		}

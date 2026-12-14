@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -53,115 +54,173 @@ func (a *app) dismissSuggestions() {
 }
 
 // searchField 输入时显示建议，空输入时显示历史。
-func (a *app) searchField(c *ui.Context) {
+func (a *app) searchField() {
+	a.ensureSignals()
 	p := a.pal
-	// 输入框延伸到图标下方，点击任意位置都能聚焦。
-	field := ui.Row(c).Height(32).Radius(9).AlignItems(ui.Stretch).Margin(0, 0, 14, 0)
-	if c.Focused(a.searchBox) {
-		field.Background(p.bg).Shadow(0, 0, 0, 3, p.accent.Alpha(0.25)).Border(1, p.accent.Alpha(0.6))
-	} else {
-		field.Background(p.hover).Border(1, p.hairline)
+	fieldBg := style.RGBA(255, 255, 255, 0.055)
+	if !p.dark {
+		fieldBg = style.RGBA(255, 255, 255, 0.6)
 	}
+
+	// 输入框延伸到图标下方，点击任意位置都能聚焦。
+	field := ui.Row().Style(
+		style.Height(30), style.Radius(10), style.Align(style.Stretch), style.Margin(0, 0, 14, 0),
+		style.Background(fieldBg), style.BorderWidth(1), style.BorderColor(p.hairline),
+		style.FocusWithin(
+			style.Background(p.bg),
+			style.BorderWidth(1), style.BorderColor(p.accent.Alpha(0.6)),
+			style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 3, Color: p.accent.Alpha(0.25)}),
+		),
+	)
 	field.Children(func() {
 		// 非空时提供清除按钮，同时清除关键词与侧栏结果入口。
-		clearable := a.query != "" || a.searched.query != "" && a.searched.src == a.id
-		end := float32(10)
-		if clearable {
-			end = 28
+		clearable := func() bool {
+			a.sigUI.rev.Get()
+			q := a.sigUI.querySig.Get()
+			return q != "" || a.searched.query != "" && a.searched.src == a.id
 		}
-		cb := ui.ComboboxBase(c.Key("search"), &a.query)
-		in := cb.Input.Bind(&a.searchBox).Grow(1).MinWidth(0).PaddingStart(31).PaddingEnd(end).
-			Placeholder(T("Search")).FontSize(13).Label(T("Search"))
-		ui.Icon(c, iconSearch).Size(14, 14).TextColor(p.muted).Absolute().Left(10).Top(8).IgnoreInput(true)
-		if clearable {
-			x := ui.ButtonBase(c.Key("clear-search")).Size(22, 22).Center().Absolute().Right(4).Top(4).
-				KeepFocus().FocusRing(false).Label(T("Clear Search"))
-			fill := p.faint
-			if x.Hovered() {
-				fill = p.muted
-			}
-			x.Children(func() {
-				ui.Box(c).Size(14, 14).Radius(7).Center().Background(fill).Children(func() {
-					ui.Icon(c, iconX).Size(8, 8).TextColor(p.bg)
-				})
-			})
-			if x.Clicked() {
+		cb := ui.ComboboxBase(a.sigUI.querySig)
+		in := cb.Input
+		in.Placeholder(T("Search")).OnSubmit(func() {
+			raw := a.sigUI.querySig.Peek()
+			a.query = raw
+			if q := strings.TrimSpace(raw); q != "" {
 				cb.SetOpen(false)
-				a.clearSearch()
-			}
-		}
-		q := strings.TrimSpace(a.query)
-		s := &a.suggestions
-		switch {
-		case in.Focused() && cb.Open() && q != "":
-			a.suggest(q)
-		case s.query != "":
-			a.dismissSuggestions()
-		}
-		// 空输入时列出已有历史。
-		if q == "" && len(a.settings.SearchHistory) == 0 {
-			cb.SetOpen(false)
-		}
-		// 弹窗与侧栏菜单配色一致，依次显示标题、选项和清除历史。
-		pop := popoverColors(p.dark)
-		cb.Popup(func(panel ui.Element) {
-			panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).
-				Margin(6, 0, 0, 0).Padding(5).Gap(1).MaxWidth(sidebarWidth+60).
-				Radius(12).Background(pop.fill).Border(0.5, pop.edge).
-				Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2))
-			if w := field.Bounds().W; w > 0 {
-				panel.MinWidth(w)
-			}
-			header := func(label string) {
-				ui.Text(c, label).FontSize(11).FontWeight(600).TextColor(p.faint).SingleLine().Padding(4, 8, 2, 8)
-			}
-			option := func(key, label string, weight int) {
-				row := cb.Item(key).Height(26).PaddingX(8).Radius(6).AlignItems(ui.Center).Label(label)
-				if row.Highlighted() {
-					row.Background(p.press)
-				}
-				row.Children(func() {
-					ui.Text(c, label).FontSize(13).FontWeight(weight).TextColor(p.text).SingleLine().Shrink(1).MinWidth(0)
-				})
-			}
-			if q == "" {
-				panel.Label(T("Recent Searches"))
-				header(T("Recent Searches"))
-				for _, h := range a.settings.SearchHistory {
-					option("history:"+h, h, 400)
-				}
-				ui.Box(c).Height(0.5).Margin(4, 8).Background(pop.edge)
-				option("clear", T("Clear Recent Searches"), 400)
-				return
-			}
-			panel.Label(T("Suggestions"))
-			// 原查询排在首位，Enter 按原文搜索。
-			option("query", Tf("Search for “%s”", q), 500)
-			if s.query == q && len(s.items) > 0 {
-				ui.Box(c).Height(0.5).Margin(4, 8).Background(pop.edge)
-				for _, item := range s.items {
-					option("suggest:"+item, item, 400)
-				}
+				a.search(q)
 			}
 		})
-		if key, ok := cb.Chosen(); ok {
-			cb.SetOpen(false)
-			a.choose(key, q)
-		} else if in.Submitted() && q != "" {
-			cb.SetOpen(false)
-			a.search(q)
-		}
+		in.Key("search").Ref(&a.searchBox).Label(T("Search")).Style(
+			style.Grow(1), style.MinWidth(0),
+			style.PaddingStart(31),
+			style.PaddingEnd(func() float32 {
+				if clearable() {
+					return 28
+				}
+				return 10
+			}),
+			style.FontSize(13),
+		)
+		ui.Icon(iconSearch).Style(style.Width(14), style.Height(14), style.TextColor(p.muted), style.Position(style.Absolute), style.Left(10), style.Top(7)).IgnoreInput(true)
+		ui.Show(clearable, func() {
+			x := ui.ButtonBase().Group().Key("clear-search").Style(
+				style.Width(22), style.Height(22),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Position(style.Absolute), style.Right(4), style.Top(3),
+			).KeepFocus().FocusRing(false).Label(T("Clear Search"))
+			x.Children(func() {
+				ui.Box().Style(
+					style.Width(14), style.Height(14), style.Radius(7),
+					style.Align(style.Center), style.Justify(style.Center),
+					style.Background(p.faint),
+					style.GroupHover(style.Background(p.muted)),
+				).Children(func() {
+					ui.Icon(iconX).Style(style.Width(8), style.Height(8), style.TextColor(p.bg))
+				})
+			})
+			x.OnClick(func() {
+				cb.SetOpen(false)
+				a.clearSearch()
+				a.syncSignals()
+			})
+		}, func() {
+			ui.Box().Style(
+				style.Position(style.Absolute), style.Right(6), style.Top(5),
+				style.Height(18), style.Padding(0, 5), style.Radius(5),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Background(p.press), style.BorderWidth(1), style.BorderColor(p.hairline),
+			).IgnoreInput(true).Children(func() {
+				ui.Text(ui.ShortcutText(ui.Cmd, ui.KeyK)).Style(
+					style.FontSize(10), style.Font(monoFont), style.FontWeight(600), style.TextColor(p.muted),
+				)
+			})
+		})
+		ui.Effect(func() {
+			raw := a.sigUI.querySig.Get()
+			a.query = raw
+			a.sigUI.settingsRev.Get()
+			focused := in.Focused()
+			open := cb.Open()
+			q := strings.TrimSpace(raw)
+			// 空输入时列出已有历史。
+			if q == "" && len(a.settings.SearchHistory) == 0 {
+				if open {
+					cb.SetOpen(false)
+				}
+			}
+			s := &a.suggestions
+			switch {
+			case focused && open && q != "":
+				a.suggest(q)
+			case s.query != "":
+				a.dismissSuggestions()
+			}
+		})
+		// 弹窗与侧栏菜单配色一致，依次显示标题、选项和清除历史。
+		cb.Popup(func(panel ui.Element) {
+			curPal := a.pal
+			pop := popoverColors(curPal.dark)
+			panel.Style(
+				style.Padding(5), style.Gap(1), style.MaxWidth(sidebarWidth+60),
+				style.Radius(12), style.Background(pop.fill),
+				style.BorderWidth(0.5), style.BorderColor(pop.edge),
+				style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: style.RGBA(0, 0, 0, 0.2)}),
+			)
+			header := func(label string) {
+				ui.Text(label).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(curPal.faint), style.SingleLine(true), style.Padding(4, 8, 2, 8))
+			}
+			option := func(value, key, label, q string, weight int) {
+				row := cb.Item(value).Style(
+					style.Height(26), style.Padding(0, 8), style.Radius(6), style.Align(style.Center),
+					style.Checked(style.Background(curPal.press)),
+				).Label(label).OnClick(func() {
+					cb.SetOpen(false)
+					a.choose(key, q)
+				})
+				row.Children(func() {
+					ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Weight(weight)), style.TextColor(curPal.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				})
+			}
+			ui.Dynamic(func() {
+				a.sigUI.rev.Get()
+				a.sigUI.settingsRev.Get()
+				q := strings.TrimSpace(a.sigUI.querySig.Get())
+				s := &a.suggestions
+				if q == "" {
+					panel.Label(T("Recent Searches"))
+					header(T("Recent Searches"))
+					for _, h := range a.settings.SearchHistory {
+						option(h, "history:"+h, h, q, 400)
+					}
+					ui.Box().Style(style.Height(0.5), style.Margin(4, 8), style.Background(pop.edge))
+					option("", "clear", T("Clear Recent Searches"), q, 400)
+					return
+				}
+				panel.Label(T("Suggestions"))
+				// 原查询排在首位，Enter 按原文搜索。
+				option(q, "query", Tf("Search for “%s”", q), q, 500)
+				if s.query == q && len(s.items) > 0 {
+					ui.Box().Style(style.Height(0.5), style.Margin(4, 8), style.Background(pop.edge))
+					for _, item := range s.items {
+						option(item, "suggest:"+item, item, q, 400)
+					}
+				}
+			})
+		}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 6, MatchWidth: true})
 	})
 }
 
 // choose 执行搜索弹窗中所选项目的操作。
 func (a *app) choose(key, q string) {
+	a.ensureSignals()
 	if key == "clear" {
+		a.query = ""
+		a.sigUI.querySig.Set("")
 		a.clearSearchHistory()
 		return
 	}
 	if h, ok := strings.CutPrefix(key, "history:"); ok {
 		a.query = h
+		a.sigUI.querySig.Set(h)
 		a.search(h)
 		return
 	}
@@ -171,6 +230,7 @@ func (a *app) choose(key, q string) {
 	}
 	if item, ok := strings.CutPrefix(key, "suggest:"); ok {
 		a.query = item
+		a.sigUI.querySig.Set(item)
 		a.search(item)
 	}
 }

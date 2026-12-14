@@ -33,7 +33,7 @@ func TestDesktopLyricsFrames(t *testing.T) {
 		a.pl.SetLyrics(nil)
 		settled(tt)
 		saveFrame(t, dir, name+"-no-lyrics.png", tt.Image())
-		tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
+		tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 		tt.Frame()
 		saveFrame(t, dir, name+"-toolbar.png", tt.Image())
 		if err := tt.Click("Lyrics Scroll Mode"); err != nil {

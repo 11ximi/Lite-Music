@@ -30,20 +30,24 @@ func commentsApp() (*app, *ui.Tester, chan func()) {
 func TestCommentCountHoldsWhileLoading(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.comments = commentState{track: "\x002", lib: a.library, id: "2", loaded: true, total: 128}
+	a.syncSignals()
 	tt.Frame()
 	a.pl.Next()
 	a.comments = commentState{track: "\x003", lib: a.library, id: "3", loading: true}
+	a.syncSignals()
 	tt.Frame()
 	if a.tabCount.n != 128 {
 		t.Fatalf("the count went to %d as the next song's loads", a.tabCount.n)
 	}
 	a.comments.loading, a.comments.loaded, a.comments.total = false, true, 96
+	a.syncSignals()
 	tt.Frame()
 	if a.tabCount.n != 96 {
 		t.Errorf("the count is %d once loaded", a.tabCount.n)
 	}
 	a.pl.Next()
 	a.comments = commentState{track: "\x001", lib: a.library, id: "1", loaded: true}
+	a.syncSignals()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if a.tabCount.n != 0 {
