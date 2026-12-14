@@ -37,6 +37,16 @@ type settings struct {
 	KeepQueue bool `json:"keepQueue"`
 	// Appearance 是 light、dark 或 system。
 	Appearance string `json:"appearance"`
+	// Accent 是方案 C 强调色预设：空/coral、indigo、amber、jade、violet。
+	Accent string `json:"accent,omitempty"`
+	// AmbientGlowOff 关闭方案 C 主画布与设置窗顶部的封面氛围微光；默认开启。
+	AmbientGlowOff bool `json:"ambientGlowOff,omitempty"`
+	// AmbientGlowLevel 控制氛围微光强度：subtle、balanced（空值默认）或 vivid。
+	AmbientGlowLevel string `json:"ambientGlowLevel,omitempty"`
+	// SidebarExpanded 持久化主窗左侧 216px 展开侧栏偏好；默认收起为 56px 悬浮玻璃轨。
+	SidebarExpanded bool `json:"sidebarExpanded,omitempty"`
+	// CompanionHidden 持久化宽屏右侧实时歌词伴侣栏隐藏偏好；默认开启。
+	CompanionHidden bool `json:"companionHidden,omitempty"`
 	// WindowMaterial 是玻璃、透明或不透明；空为不透明。
 	WindowMaterial string `json:"windowMaterial,omitempty"`
 	// MaterialOpacity 控制透明玻璃与透明材质的背景不透明度（0.50 到 0.95）。
@@ -231,4 +241,53 @@ var cacheLimits = []struct {
 	{2048, N("2 GB")},
 	{5120, N("5 GB")},
 	{10240, N("10 GB")},
+}
+
+var ambientGlowLevels = []struct {
+	id    string
+	label string
+}{
+	{"off", N("Off")},
+	{"subtle", N("Subtle")},
+	{"balanced", N("Balanced")},
+	{"vivid", N("Vivid")},
+}
+
+func (s settings) glowLevel() string {
+	if s.AmbientGlowOff {
+		return "off"
+	}
+	switch s.AmbientGlowLevel {
+	case "subtle", "vivid":
+		return s.AmbientGlowLevel
+	default:
+		return "balanced"
+	}
+}
+
+func (s *settings) setGlowLevel(level string) {
+	switch level {
+	case "off":
+		s.AmbientGlowOff = true
+		s.AmbientGlowLevel = ""
+	case "subtle", "vivid":
+		s.AmbientGlowOff = false
+		s.AmbientGlowLevel = level
+	default:
+		s.AmbientGlowOff = false
+		s.AmbientGlowLevel = ""
+	}
+}
+
+func (s settings) glowScale() float32 {
+	switch s.glowLevel() {
+	case "off":
+		return 0
+	case "subtle":
+		return 0.55
+	case "vivid":
+		return 1.55
+	default:
+		return 1.0
+	}
 }

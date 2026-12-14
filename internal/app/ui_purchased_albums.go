@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -23,9 +24,11 @@ func (a *app) loadPurchasedAlbums(lib *library) {
 	}
 	if lib.signedOut() {
 		lib.purchasedAlbumsPaged.err = a.problem(lib, music.ErrSignIn, T("Couldn't load your purchased albums"))
+		a.bumpLib()
 		return
 	}
 	lib.purchasedAlbumsPaged.loading, lib.purchasedAlbumsPaged.err = true, ""
+	a.bumpLib()
 	offset, generation := lib.purchasedOffset, lib.purchasedGeneration
 	go func() {
 		page, err := answered(lib.src.PurchasedAlbums(offset))
@@ -59,29 +62,45 @@ func (a *app) loadPurchasedAlbums(lib *library) {
 	}()
 }
 
-func (a *app) purchasedAlbumsPage(c *ui.Context) {
+func (a *app) purchasedAlbumsPage() {
+	a.ensureSignals()
 	lib := a.library
+	surf := settingsCardSurface(a.pal)
 	if !lib.can("purchasedAlbums") {
-		a.centered(c, T("This source doesn't support purchased albums"), nil)
+		a.centered(T("This source doesn't support purchased albums"), nil)
 		return
 	}
-	if lib.needsSignIn && lib.signedOut() {
-		a.centered(c, Tf("Sign in to %s to see this", lib.name()), nil)
-		return
-	}
-	a.scrollPage(c, func() {
-		ui.Row(c).PaddingX(12).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Grow(1).Children(func() { a.heading(c, a.builtinTitle("purchasedAlbums"), "") })
-			if iconButton(c.Key("refresh-purchased"), iconRefresh, 16, a.pal.muted, T("Refresh Purchased Albums")).
-				Disabled(lib.purchasedAlbumsPaged.loading).Clicked() {
-				lib.forgetPurchasedAlbums()
-				a.loadPurchasedAlbums(lib)
-			}
+	ui.Show(func() bool {
+		a.sigUI.libRev.Get()
+		return lib.needsSignIn && lib.signedOut()
+	}, func() {
+		a.centered(Tf("Sign in to %s to see this", lib.name()), nil)
+	}, func() {
+		a.scrollPage(func() {
+			ui.Row().Style(s.Padding(0, 12, 0, 12), s.Gap(12), s.Align(s.Start)).Children(func() {
+				ui.Box().Style(s.Grow(1)).Children(func() { a.heading(a.builtinTitle("purchasedAlbums"), "") })
+				iconButton(iconRefresh, 16, a.pal.muted, T("Refresh Purchased Albums")).
+					Key("refresh-purchased").
+					Style(s.Width(32), s.Height(32), s.Radius(999), s.Background(surf.bg), s.BorderWidth(1), s.BorderColor(surf.border), s.Shadow(surf.shadow), s.Hover(s.Background(a.pal.hover), s.BorderColor(a.pal.accent.Alpha(0.28)))).
+					Disabled(func() bool {
+						a.sigUI.libRev.Get()
+						return lib.purchasedAlbumsPaged.loading
+					}).OnClick(func() {
+					lib.forgetPurchasedAlbums()
+					a.loadPurchasedAlbums(lib)
+				})
+			})
+			ui.Dynamic(func() {
+				a.sigUI.libRev.Get()
+				ui.Box().Style(s.Padding(0, 12, 0, 12)).Children(func() { a.albumGrid(lib.purchasedAlbums) })
+			})
+			a.pageFoot(&lib.purchasedAlbumsPaged, func() { a.loadPurchasedAlbums(lib) })
+			ui.Show(func() bool {
+				a.sigUI.libRev.Get()
+				return lib.purchasedAlbumsPaged.loaded && len(lib.purchasedAlbums) == 0
+			}, func() {
+				a.empty(T("Albums you purchase on NetEase will show here"))
+			})
 		})
-		ui.Box(c).PaddingX(12).Children(func() { a.albumGrid(c, lib.purchasedAlbums) })
-		a.pageFoot(c, &lib.purchasedAlbumsPaged, func() { a.loadPurchasedAlbums(lib) })
-		if lib.purchasedAlbumsPaged.loaded && len(lib.purchasedAlbums) == 0 {
-			a.empty(c, T("Albums you purchase on NetEase will show here"))
-		}
 	})
 }

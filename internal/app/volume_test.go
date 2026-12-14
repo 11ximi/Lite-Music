@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -15,8 +16,8 @@ import (
 func TestVolumeHoverShowsAndClickMutes(t *testing.T) {
 	a := newTestApp()
 	a.setVolume(0.63)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() { a.volumeButton(c, white) })
+	tt := ui.NewTester(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { a.volumeButton(white) })
 	}, 300, 500)
 	settled(tt)
 	if a.volumeOpen || tt.HasText("63%") {
@@ -26,14 +27,14 @@ func TestVolumeHoverShowsAndClickMutes(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到音量按钮")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	if !a.volumeOpen || !tt.HasText("63%") {
 		t.Fatalf("悬停未展开：open=%v texts=%q", a.volumeOpen, tt.Texts())
 	}
 
 	// 按钮上滚轮一格改变 3%，百分比同帧更新。
-	tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 99)
+	tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 99, false, 0)
 	tt.Frame()
 	if !tt.HasText("60%") {
 		t.Fatalf("滚轮后没有显示 60%%：%q", tt.Texts())
@@ -44,7 +45,7 @@ func TestVolumeHoverShowsAndClickMutes(t *testing.T) {
 	if !ok {
 		t.Fatal("找不到音量弹层")
 	}
-	tt.Wheel(panel.X+panel.W/2, panel.Y+8, 0, 99)
+	tt.Wheel(ui.Point{X: panel.X + panel.W/2, Y: panel.Y + 8}, 0, 99, false, 0)
 	tt.Frame()
 	if !tt.HasText("57%") {
 		t.Fatalf("弹层上的滚轮没有调节音量：%q", tt.Texts())
@@ -70,7 +71,7 @@ func TestVolumeHoverShowsAndClickMutes(t *testing.T) {
 	}
 
 	// 指针移开后收起；暂停时没有 tickTimes 补帧，靠弹层自己请求下一帧。
-	tt.Move(5, 5)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Advance(2 * time.Millisecond)
 	tt.Frame()
 	if a.volumeOpen {
@@ -85,12 +86,12 @@ func TestVolumeInputPersists(t *testing.T) {
 			a := newTestApp()
 			a.setVolume(0.5)
 			a.settings.path = filepath.Join(t.TempDir(), "settings.json")
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Center().Children(func() {
+			tt := ui.NewTester(func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					if control == "wheel" {
-						a.volumeButton(c, white)
+						a.volumeButton(white)
 					} else {
-						a.nativeVolumeSlider(c, popoverColors(false))
+						a.nativeVolumeSlider(popoverColors(false), nil, nil)
 					}
 				})
 			}, 300, 300)
@@ -103,9 +104,9 @@ func TestVolumeInputPersists(t *testing.T) {
 			}
 			before := a.volume
 			if control == "wheel" {
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Frame()
-				tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, -99)
+				tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, -99, false, 0)
 			} else {
 				if err := tt.Click("Volume"); err != nil {
 					t.Fatal(err)

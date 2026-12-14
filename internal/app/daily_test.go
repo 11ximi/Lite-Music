@@ -71,16 +71,17 @@ func TestFeatureCardPlays(t *testing.T) {
 	}
 }
 
-// 宽页面中点击推荐歌曲从该曲开始播放。
+// 宽页面中右侧配对 Bento 卡片支持一键进入电台推荐。
 func TestFeatureCardPicks(t *testing.T) {
 	a := featureApp("")
 	tt := ui.NewTester(a.view, 1500, 800)
-	tt.Frame()
-	if err := tt.Click("二"); err != nil {
+	settled(tt)
+	if err := tt.Click("Stations"); err != nil {
 		t.Fatal(err)
 	}
-	if cur := a.pl.Current(); cur == nil || cur.ID != "2" || len(a.pl.Queue()) != 3 {
-		t.Fatalf("playing %+v of %d", cur, len(a.pl.Queue()))
+	settled(tt)
+	if a.route.page != pageStations {
+		t.Fatalf("clicked right bento card: route=%+v, want pageStations", a.route)
 	}
 }
 

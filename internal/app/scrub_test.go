@@ -31,11 +31,11 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	y := bar.Y + bar.H/2
 	at := func(f float32) float32 { return bar.X + bar.W*f }
 
-	tt.Press(at(0.25), y)
+	tt.Press(ui.Point{X: at(0.25), Y: y}, 0)
 	tt.Frame()
-	tt.Move(at(0.6), y-40) // 轨道外，上方
+	tt.MoveTo(ui.Point{X: at(0.6), Y: y - 40}) // 轨道外，上方
 	tt.Frame()
-	tt.Move(at(1)+30, y+30) // 越过末端，下方
+	tt.MoveTo(ui.Point{X: at(1) + 30, Y: y + 30}) // 越过末端，下方
 	tt.Frame()
 	if pos := a.pl.Position(); pos > 10*time.Second {
 		t.Fatalf("seeked to %v while dragging", pos)
@@ -43,9 +43,9 @@ func TestScrubSeeksOnRelease(t *testing.T) {
 	if a.pl.Current().ID != "7" {
 		t.Fatal("went to the next song while dragging")
 	}
-	tt.Move(at(0.6), y-40)
+	tt.MoveTo(ui.Point{X: at(0.6), Y: y - 40})
 	tt.Frame()
-	tt.Release(at(0.6), y-40)
+	tt.Release(ui.Point{X: at(0.6), Y: y - 40})
 	tt.Frame()
 	tt.Frame()
 	if pos := a.pl.Position(); pos < 110*time.Second || pos > 130*time.Second {

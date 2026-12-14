@@ -262,6 +262,7 @@ func (p *Player) AttachRadio(name string, feed func(got func([]music.Track))) {
 	p.endRadio()
 	p.radio, p.feed = name, feed
 	p.refill()
+	p.sync()
 }
 
 // EndRadio 停止电台：当前歌曲继续播放，但电台在其后排入的歌曲会被移除，
@@ -671,6 +672,7 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	p.recorded = ""
 	p.announce(&t, nil)
 	p.refill()
+	p.sync()
 
 	p.loadCover(gen, &t)
 	p.loadLyrics(gen, src, t)

@@ -69,7 +69,7 @@ func BenchmarkListScroll(b *testing.B) {
 				if i%2 == 1 {
 					dy = -120
 				}
-				tt.Scroll(700, 430, 0, dy)
+				tt.Scroll(ui.Point{X: 700, Y: 430}, 0, dy)
 				tt.Frame()
 			}
 		})
