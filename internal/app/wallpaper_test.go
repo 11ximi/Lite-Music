@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,7 +32,7 @@ func wallpaperFile(t *testing.T, width, height int) string {
 func TestWallpaperFrames(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
-	a.wallpaper.bmp = ui.NewBitmap(coverImage(ui.RGB(15, 90, 160), ui.RGB(230, 130, 70)))
+	a.wallpaper.bmp = ui.NewBitmap(coverImage(s.RGB(15, 90, 160), s.RGB(230, 130, 70)))
 	a.settings.Wallpaper = "preview.jpg"
 	tt := ui.NewTester(a.view, 880, 580)
 	settled(tt)

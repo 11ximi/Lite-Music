@@ -9,6 +9,9 @@ func (a *app) setVolume(v float64) {
 		a.mutedFrom = a.volume
 	}
 	a.volume = v
+	if a.sigUI.ready {
+		a.sigUI.volumeSig.Set(a.volume)
+	}
 	// 滑杆绑定会先更新 volume；同时记住新的正值，降到零时仍能恢复。
 	if a.volume > 0 {
 		a.mutedFrom = a.volume

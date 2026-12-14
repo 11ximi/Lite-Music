@@ -682,7 +682,7 @@ func TestSignInFailingAtOnceStaysPut(t *testing.T) {
 		}
 		return nil, errors.New(msg)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.signInDialog(c, a.pal) }, 800, 600)
+	tt := ui.NewTester(func() { a.signInDialog(a.pal) }, 800, 600)
 	a.promptSignIn(a.library)
 	settled(tt)
 	if err := tt.Click(T("Sign In")); err != nil {
@@ -1013,6 +1013,7 @@ func TestSettingsSearch(t *testing.T) {
 	}
 
 	a.settingsQuery = "zzzz"
+	a.syncSignals()
 	settled(tt)
 	if _, ok := tt.Find("No settings found"); !ok {
 		t.Errorf("says nothing of finding nothing: %q", tt.Texts())
@@ -1020,6 +1021,7 @@ func TestSettingsSearch(t *testing.T) {
 
 	// 按页面名称搜索会匹配整个页面。
 	a.settingsQuery = "playback"
+	a.syncSignals()
 	settled(tt)
 	if _, ok := tt.Find("Even Out Loudness"); !ok {
 		t.Errorf("the page's rows aren't there: %q", tt.Texts())
@@ -1047,7 +1049,7 @@ func TestSettingsFoundControlWorks(t *testing.T) {
 	if !ok1 || !ok2 {
 		t.Fatalf("not found: %q", tt.Texts())
 	}
-	tt.ClickAt(780-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
+	tt.ClickAt(ui.Point{X: 780 - 28 - 16 - 12, Y: (top.Y + bottom.Y + bottom.H) / 2})
 	tt.Frame()
 	if a.settings.Normalize == was {
 		t.Error("the switch did nothing")

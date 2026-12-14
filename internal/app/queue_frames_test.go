@@ -23,7 +23,7 @@ func queueFrame(t *testing.T, dir, name string, w, h int, dark bool, edit func(*
 		edit(a)
 	}
 	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTesterWith(a.view, w, h, ui.TesterOptions{Dark: dark})
+	tt := ui.NewTesterWith(a.view, float32(w), float32(h), ui.TesterOptions{Dark: dark})
 	settled(tt)
 	saveFrame(t, dir, name, tt.Image())
 }
@@ -61,8 +61,8 @@ func TestQueueFrames(t *testing.T) {
 	a.nowPlaying, a.npPane = true, paneQueue
 	tt := ui.NewTester(a.view, 1180, 780)
 	settled(tt)
-	tt.Scroll(900, 400, 0, 10000)
-	tt.Move(50, 50)
+	tt.Scroll(ui.Point{X: 900, Y: 400}, 0, 10000)
+	tt.MoveTo(ui.Point{X: 50, Y: 50})
 	settled(tt)
 	saveFrame(t, dir, "queue-scrolled-1180x780.png", tt.Image())
 
@@ -123,7 +123,7 @@ func TestQueueFrames(t *testing.T) {
 	a.pl.Hold(10 * time.Second)
 	a.nowPlaying, a.npPane = true, paneQueue
 	tt = ui.NewTester(a.view, 880, 580)
-	tt.Move(50, 50)
+	tt.MoveTo(ui.Point{X: 50, Y: 50})
 	settled(tt)
 	saveFrame(t, dir, "queue-mixed-zh-880x580.png", tt.Image())
 	// 悬停行上的长歌名，提示应在窗口内完整换行。
@@ -131,7 +131,7 @@ func TestQueueFrames(t *testing.T) {
 	if !ok {
 		t.Fatal("current row not found")
 	}
-	tt.Move(r.X-300, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X - 300, Y: r.Y + r.H/2})
 	settled(tt)
 	saveFrame(t, dir, "queue-long-tooltip-zh-880x580.png", tt.Image())
 	// 来源标签也有完整提示。
@@ -139,7 +139,7 @@ func TestQueueFrames(t *testing.T) {
 	if !ok {
 		t.Fatal("source label not found")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	settled(tt)
 	saveFrame(t, dir, "queue-source-tooltip-zh-880x580.png", tt.Image())
 }

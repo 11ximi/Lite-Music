@@ -40,7 +40,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	if !ok {
 		t.Fatal("no artist in the row")
 	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.route != (route{page: pageArtist, src: "fake", id: "13"}) {
 		t.Fatalf("a row's artist opened %+v", a.route)
