@@ -140,10 +140,20 @@ jobs:
             echo "Apple notarization secrets are not configured; skipping notary credential setup."
           fi
       - name: Build
-        run: go tool mygo build -platform "${{ matrix.platform }}"
+        env:
+          # 签名更新包；未配置时只构建，不产出 manifest，已安装应用不会自动更新。
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          args=(-platform "${{ matrix.platform }}")
+          if [ -n "$MYGO_UPDATER_PRIVATE_KEY" ]; then
+            args+=(-upload)
+          fi
+          go tool mygo build "${args[@]}"
       # MyGo's -upload needs updates.github or updates.s3 in mygo.config.ts,
-      # which this app does not configure. Build without it and attach the
-      # installers to the draft release made by the first job instead.
+      # which this app configures with updates.github; it uploads the signed
+      # archives, deltas and manifests to the draft release made by the first
+      # job. This step only makes sure the installers are attached too, since a
+      # build without the key skips -upload and writes none of the other files.
       - name: Upload the draft release assets
         env:
           GH_TOKEN: ${{ github.token }}

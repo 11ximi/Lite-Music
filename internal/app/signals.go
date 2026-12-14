@@ -29,6 +29,7 @@ type appSignals struct {
 	themeRev    *ui.Signal[uint64]
 	desktopRev  *ui.Signal[uint64]
 	dialogRev   *ui.Signal[uint64]
+	updateRev   *ui.Signal[uint64]
 
 	routeSig         *ui.Signal[route]
 	nowPlayingSig    *ui.Signal[bool]
@@ -81,6 +82,7 @@ func (a *app) ensureSignals() {
 	a.sigUI.themeRev = ui.NewSignal[uint64](1)
 	a.sigUI.desktopRev = ui.NewSignal[uint64](1)
 	a.sigUI.dialogRev = ui.NewSignal[uint64](1)
+	a.sigUI.updateRev = ui.NewSignal[uint64](1)
 
 	a.sigUI.routeSig = ui.NewSignal(a.route)
 	a.sigUI.nowPlayingSig = ui.NewSignal(a.nowPlaying)
@@ -189,6 +191,14 @@ func (a *app) bumpSettings() {
 	bumpSig(a.sigUI.settingsRev)
 	bumpSig(a.sigUI.desktopRev)
 	bumpSig(a.sigUI.rev)
+}
+
+// bumpUpdate 唤醒自动更新卡片，不触发整页重建。
+func (a *app) bumpUpdate() {
+	if !a.sigUI.ready {
+		return
+	}
+	bumpSig(a.sigUI.updateRev)
 }
 
 func (a *app) bumpDialog() {
