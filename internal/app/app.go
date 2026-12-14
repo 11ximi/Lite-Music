@@ -182,6 +182,8 @@ type app struct {
 	trimmed            time.Time   // 上次归还空闲堆的时间
 	trimFree           func()      // 归还空闲堆，测试中替换以免真的回收
 
+	upd updateState // 自动更新状态
+
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
 	sessionDue   bool   // 是否该保存会话
@@ -385,6 +387,8 @@ func Run() error {
 		}
 		a.boot()
 		a.recordPerformance()
+		a.startUpdates()
+		a.syncAppIcon()
 		a.loadWallpaper(a.settings.Wallpaper, false)
 		a.applyDesktopLyrics()
 		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。

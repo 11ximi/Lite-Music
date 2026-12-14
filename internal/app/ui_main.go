@@ -851,6 +851,7 @@ func (a *app) commandPalette() {
 		a.sigUI.libRev.Get()
 		a.sigUI.playRev.Get()
 		a.sigUI.settingsRev.Get()
+		a.sigUI.updateRev.Get()
 		var list []command.Item
 		playTitle := T("Play")
 		if a.pl.Playing() {
@@ -866,6 +867,17 @@ func (a *app) commandPalette() {
 			command.Item{ID: "cmd:open-wall", Title: T("Open Album Cover Wall"), Keywords: T("album cover wall"), Disabled: a.pl.Current() == nil},
 			command.Item{ID: "cmd:settings", Title: T("Settings"), Keywords: T("preferences settings"), Shortcut: command.Shortcut{Mods: ui.Cmd, Key: ui.KeyComma}},
 		)
+		// 搜索是菜单之外的兼底入口；此构建不能自更新时同样不出现。
+		if !a.upd.unsupported {
+			switch {
+			case a.upd.ready:
+				list = append(list, command.Item{ID: "cmd:restart-update", Title: T("Restart"), Keywords: "update upgrade restart"})
+			case a.upd.downloading:
+				list = append(list, command.Item{ID: "cmd:check-updates", Title: Tf("Downloading update… %s", a.updateProgressLabel()), Keywords: "update upgrade", Disabled: true})
+			case !a.upd.checking:
+				list = append(list, command.Item{ID: "cmd:check-updates", Title: T("Check for Updates…"), Keywords: "update version upgrade"})
+			}
+		}
 		if desktopLyricsAvailable() {
 			list = append(list, command.Item{ID: "cmd:desktop-lyrics", Title: T("Toggle Desktop Lyrics"), Keywords: T("desktop lyrics")})
 		}
@@ -914,6 +926,10 @@ func (a *app) commandPalette() {
 				a.nowPlaying, a.npPane = true, paneWall
 				a.syncSignals()
 			}
+		case id == "cmd:restart-update":
+			a.restartForUpdate()
+		case id == "cmd:check-updates":
+			a.checkUpdates(true)
 		case id == "cmd:settings":
 			a.openSettings()
 		case id == "cmd:desktop-lyrics":
