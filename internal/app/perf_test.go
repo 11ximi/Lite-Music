@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -20,7 +21,7 @@ func TestProgressivePlaylistIdleFrameBudget(t *testing.T) {
 	a.liked = map[string]bool{"1": false}
 	a.route = route{page: pagePlaylist, src: a.id, id: "list"}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 880, 580)
+	tt := ui.NewTester(func() { builds++; a.view() }, 880, 580)
 	settled(tt)
 	tt.Advance(2 * time.Second)
 	before := builds
@@ -69,7 +70,7 @@ func TestQueueIdleFrameBudget(t *testing.T) {
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneQueue
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1180, 780)
+	tt := ui.NewTester(func() { builds++; a.view() }, 1180, 780)
 	settled(tt)
 	tt.Advance(2 * time.Second)
 	before := builds
@@ -86,7 +87,7 @@ func TestWallpaperIdleFrameBudget(t *testing.T) {
 	a := newTestApp()
 	a.wallpaper.bmp = ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 64, 32)))
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1180, 780)
+	tt := ui.NewTester(func() { builds++; a.view() }, 1180, 780)
 	settled(tt)
 	tt.Advance(2 * time.Second)
 	before := builds
@@ -105,7 +106,7 @@ func TestLocateIdleFrameBudget(t *testing.T) {
 	a.pl.Jump(60)
 	a.pl.Seek(12 * time.Second)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1180, 780)
+	tt := ui.NewTester(func() { builds++; a.view() }, 1180, 780)
 	settled(tt)
 	tt.Advance(2 * time.Second)
 	before := builds
@@ -133,7 +134,7 @@ func TestDesktopLyricsIdleFrameBudget(t *testing.T) {
 				a.pl.Seek(2 * time.Second)
 			}
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; a.desktopLyricsView(c) }, desktopLyricsWidth, desktopLyricsHeight)
+			tt := ui.NewTester(func() { builds++; a.desktopLyricsView() }, desktopLyricsWidth, desktopLyricsHeight)
 			settled(tt)
 			tt.Advance(2 * time.Second)
 			before := builds
@@ -166,7 +167,7 @@ func playingApp() (*app, *ui.Tester, *int) {
 	a.pl.SetLyrics(lines)
 	a.pl.Hold(0)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; a.view(c) }, 1200, 800)
+	tt := ui.NewTester(func() { builds++; a.view() }, 1200, 800)
 	return a, tt, &builds
 }
 
@@ -179,7 +180,7 @@ func framesAt(a *app, tt *ui.Tester, pos time.Duration) int {
 	asked := 0
 	for range 60 {
 		tt.Advance(time.Second / 60)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			asked++
 			tt.Frame()
 		}
@@ -241,7 +242,7 @@ func TestHomeFrameBudget(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Error("Home asks for frames while idle")
 	}
 }
@@ -249,8 +250,8 @@ func TestHomeFrameBudget(t *testing.T) {
 // 下一首的封面淡入完成后，上一首的封面被释放，背景不再请求帧。
 func TestBackdropFadeEnds(t *testing.T) {
 	a, tt, _ := coverApp(t)
-	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: ui.RGB(200, 40, 40)}
-	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: ui.RGB(40, 40, 200)}
+	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(200, 40, 40)}
+	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(40, 40, 200)}
 	q := a.pl.Queue()
 	q[1].Album.ImageURL, q[2].Album.ImageURL = "a", "b"
 	tt.Frame()
@@ -279,7 +280,7 @@ func TestRetroPlayerPausedFrameBudget(t *testing.T) {
 		tt.Advance(2 * time.Second)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Errorf("%s paused: asks for frames", style.id)
 		}
 	}

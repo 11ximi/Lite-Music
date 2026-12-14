@@ -26,7 +26,7 @@ func TestProgressivePlaylistFrames(t *testing.T) {
 				}
 				a.playlists["list"] = &music.Playlist{ID: "list", Name: "华语流行榜", Tracks: tracks, ImageURL: tracks[0].Album.ImageURL, PermissionsPending: state == "pending"}
 				a.route = route{page: pagePlaylist, src: a.id, id: "list"}
-				tt := ui.NewTester(a.view, size[0], size[1])
+				tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 				tt.SetDark(dark)
 				settled(tt)
 				saveFrame(t, dir, fmt.Sprintf("playlist-%s-%dx%d-dark-%t.png", state, size[0], size[1], dark), tt.Image())
@@ -56,12 +56,12 @@ func TestProgressiveHomeFrames(t *testing.T) {
 				}
 				a.home = &music.Browse{Title: T("Discover Music"), Subtitle: T("NetEase Cloud Music"), Sections: []music.Section{{Title: T("Discover"), Links: links}, {Title: T("Recommended Playlists"), Playlists: playlists}}}
 				a.homeLoading = state == "ready" || state == "refresh"
-				tt := ui.NewTester(a.view, size[0], size[1])
+				tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
 				tt.SetDark(dark)
 				settled(tt)
 				saveFrame(t, dir, fmt.Sprintf("home-%s-%dx%d-dark-%t.png", state, size[0], size[1], dark), tt.Image())
 				if state == "ready" || state == "complete" {
-					tt.Scroll(float32(size[0]-100), 300, 0, 400)
+					tt.Scroll(ui.Point{X: float32(size[0] - 100), Y: 300}, 0, 400)
 					settled(tt)
 					saveFrame(t, dir, fmt.Sprintf("home-%s-scrolled-%dx%d-dark-%t.png", state, size[0], size[1], dark), tt.Image())
 				}

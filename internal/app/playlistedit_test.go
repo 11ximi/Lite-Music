@@ -420,6 +420,7 @@ func TestFixedPlaylist(t *testing.T) {
 	}
 	tt.Frame()
 	a.route = route{page: pagePlaylist, src: "fake", id: "5"}
+	a.syncSignals()
 	tt.Frame()
 	if err := tt.RightClick("晴天"); err != nil {
 		t.Fatal(err)

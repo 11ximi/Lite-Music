@@ -108,6 +108,7 @@ func TestSearchPlaylists(t *testing.T) {
 		page: paged{loaded: true},
 	}
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "迷途人偶"} // 使该页不加载内容
+	a.bumpLib()
 	tt.Frame()
 	if err := tt.Click("迷途人偶"); err != nil {
 		t.Fatal(err)
@@ -216,7 +217,7 @@ func TestSearchFieldClickFocuses(t *testing.T) {
 		if !ok {
 			t.Fatal("no search field")
 		}
-		tt.ClickAt(sidebarWidth/2+at.dx, r.Y+r.H/2+at.dy)
+		tt.ClickAt(ui.Point{X: sidebarWidth/2 + at.dx, Y: r.Y + r.H/2 + at.dy})
 		tt.Frame()
 		tt.Type("迷星叫")
 		tt.Frame()
@@ -396,7 +397,7 @@ func TestEpisodeOpensShow(t *testing.T) {
 	if !ok {
 		t.Fatal("no host")
 	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.nowPlaying || a.route != (route{page: pageShow, src: "fake", id: "5"}) {
 		t.Fatalf("Now Playing open %v over %+v", a.nowPlaying, a.route)
@@ -432,15 +433,15 @@ func TestShowCard(t *testing.T) {
 	}
 	// 悬停时播放按钮显示在方形封面的角落。
 	x, y := r.X+r.W-29, r.Y+r.W-29
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(time.Second)
 	tt.Frame()
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if cur := a.pl.Current(); cur == nil || cur.ID != "40" || a.route.page != pageShows {
 		t.Fatalf("playing %+v on %+v", cur, a.route)
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.W/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.W/2})
 	tt.Frame()
 	if a.route != (route{page: pageShow, src: "fake", id: "5"}) {
 		t.Fatalf("opened %+v", a.route)
@@ -517,7 +518,7 @@ func TestAlbumLinkInRow(t *testing.T) {
 	if !ok {
 		t.Fatal("no album")
 	}
-	tt.ClickAt(r.X+8, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.route != (route{page: pageAlbum, src: "fake", id: "8"}) || a.pl.Current() != nil {
 		t.Fatalf("opened %+v, playing %+v", a.route, a.pl.Current())
@@ -637,7 +638,7 @@ func TestCatalogFrameBudget(t *testing.T) {
 		tt.Advance(time.Second)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Errorf("%s asks for frames while idle", s.name)
 		}
 	}

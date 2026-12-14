@@ -4,6 +4,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -27,6 +28,10 @@ type quietState struct {
 	lines  int // 在多少行歌词中找到热评
 	quiets []lyrics.Quiet
 	cm     *music.Comment
+	dim    float32
+	dimAt  time.Time
+	seen   string
+	cardAt time.Time
 }
 
 // quietComment 返回 pos 对应的热评及下次变化前的时长；无热评为 nil，无后续变化时长为 0。
@@ -79,21 +84,46 @@ func (a *app) quietComment(tr *music.Track, lines []lyrics.Line, loaded bool, po
 }
 
 // quietShown 返回热评淡入进度及是否仍显示，淡出期间保留原内容。
-func (a *app) quietShown(c *ui.Context, el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
+func (a *app) quietShown(el ui.Element, tr *music.Track, lines []lyrics.Line, loaded bool) (float32, bool) {
+	c := ui.Current()
 	pl := a.pl
 	cm, next := a.quietComment(tr, lines, loaded, pl.Position())
 	if pl.Playing() && next > 0 {
-		c.After(next + 20*time.Millisecond)
+		c.After(next+20*time.Millisecond, func() {
+			a.bumpPlayback()
+		})
 	}
 	to := float32(0)
 	if cm != nil {
 		to = 1
 	}
-	dim := el.AnimateTo("quiet", to, ui.Animation{Duration: 600 * time.Millisecond})
+	now := c.Now()
+	if c.Preferences().ReduceMotion {
+		a.quiet.dim = to
+		a.quiet.dimAt = now
+	} else {
+		if a.quiet.dimAt.IsZero() {
+			a.quiet.dim = to
+			a.quiet.dimAt = now
+		} else if dt := float32(now.Sub(a.quiet.dimAt).Seconds()); dt > 0 {
+			step := dt / 0.6
+			if a.quiet.dim < to {
+				a.quiet.dim = min(to, a.quiet.dim+step)
+			} else if a.quiet.dim > to {
+				a.quiet.dim = max(to, a.quiet.dim-step)
+			}
+			a.quiet.dimAt = now
+		}
+		if a.quiet.dim != to {
+			c.After(16*time.Millisecond, func() {
+				a.bumpPlayback()
+			})
+		}
+	}
 	if cm != nil {
 		a.quiet.cm = cm
 	}
-	return dim, cm != nil
+	return a.quiet.dim, cm != nil
 }
 
 // quietFaded 返回热评下方歌词的可见比例。
@@ -102,66 +132,83 @@ const quietFaded = 0.06
 // quietUnder 随热评淡入降低歌词透明度，完全进入后隐藏歌词。
 func quietUnder(e ui.Element, dim float32) ui.Element {
 	if dim > 0.98 {
-		e.Invisible()
+		e.Style(s.Invisible(true))
 	} else if dim > 0.01 {
-		e.Opacity(1 - (1-quietFaded)*dim)
+		e.Style(ui.LiveOpacity(1 - (1-quietFaded)*dim))
 	}
 	return e
 }
 
 // quietCard 在歌词面板中上部显示保留的热评。
-func (a *app) quietCard(c *ui.Context, dim, top float32) {
-	a.hotCard(c, dim, 22, func(card ui.Element) { card.Absolute().Top(top).Left(0).Right(24) })
+func (a *app) quietCard(dim, top float32) {
+	a.hotCard(dim, 22, func(card ui.Element) {
+		card.Style(s.Position(s.Absolute), s.Top(top), s.Left(0), s.Right(24))
+	})
 }
 
 // stageQuiet 在舞台中央显示保留的热评。
-func (a *app) stageQuiet(c *ui.Context, dim, f, w float32) {
+func (a *app) stageQuiet(dim, f, w float32) {
 	if dim <= 0.01 || a.quiet.cm == nil {
 		return
 	}
-	ui.Column(c.Key("quiet-stage")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().PassThrough().Children(func() {
-		a.hotCard(c, dim, min(34, max(24, f*0.55)), func(card ui.Element) { card.Width(min(760, w*0.6)) })
+	ui.Column().Key("quiet-stage").Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Center), s.Justify(s.Center)).PassThrough(true).Children(func() {
+		a.hotCard(dim, min(34, max(24, f*0.55)), func(card ui.Element) {
+			card.Style(s.Width(min(760, w*0.6)))
+		})
 	})
 }
 
 // hotCard 按指定字号和淡入进度绘制热评，由 place 决定位置。
-func (a *app) hotCard(c *ui.Context, dim, size float32, place func(ui.Element)) {
+func (a *app) hotCard(dim, size float32, place func(ui.Element)) {
 	cm := a.quiet.cm
 	if dim <= 0.01 || cm == nil {
 		return
 	}
-	card := ui.ButtonBase(c.Key("quiet")).Column().AlignItems(ui.Start).
-		Padding(16, 12).Gap(14).Radius(14).FocusRing(false).Label(T("View Comments"))
-	place(card)
+	c := ui.Current()
+	now := c.Now()
 	// 每条热评替换上一条时单独上移淡入。
-	seen := ui.Local(card, "seen", func() string { return "" })
-	if *seen != cm.ID {
-		*seen = cm.ID
-		card.Jump("in", 0)
+	if a.quiet.seen != cm.ID {
+		a.quiet.seen = cm.ID
+		a.quiet.cardAt = now
 	}
-	in := card.AnimateTo("in", 1, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}})
-	card.Opacity(min(dim, max(0, in))).Translate(0, (1-in)*16)
-	if card.Hovered() {
-		card.Background(white.Alpha(0.06))
+	in := float32(1)
+	if !ui.Untrack(func() bool { return c.Preferences().ReduceMotion }) {
+		dt := float32(now.Sub(a.quiet.cardAt).Seconds())
+		if dt < 0.7 {
+			in = springStep(dt / 0.7 * 0.55)
+			c.After(16*time.Millisecond, func() {
+				a.bumpPlayback()
+			})
+		}
 	}
+	card := ui.ButtonBase().Key("quiet").Style(
+		s.Direction(s.Vertical), s.Align(s.Start), s.Padding(16, 12), s.Gap(14), s.Radius(14),
+		s.Background(s.Transparent),
+		s.Hover(s.Background(white.Alpha(0.06))),
+		ui.LiveOpacity(min(dim, max(0, in))),
+		s.Translate(0, (1-in)*16),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
+	).FocusRing(false).Label(T("View Comments"))
+	place(card)
 	card.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).TextColor(white.Alpha(0.5)).Children(func() {
-			ui.Icon(c, iconComment).Size(14, 14)
-			ui.Text(c, T("Top Comment")).FontSize(12.5).FontWeight(700).LetterSpacing(0.6)
+		ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(white.Alpha(0.5))).Children(func() {
+			ui.Icon(iconComment).Style(s.Width(14), s.Height(14))
+			ui.Text(T("Top Comment")).Style(s.FontSize(12.5), s.FontWeight(700), s.LetterSpacing(0.6))
 		})
-		ui.Text(c, cm.Text).FontSize(size).FontWeight(600).LineHeight(1.5).TextColor(white.Alpha(0.92)).MaxLines(6)
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			a.avatar(c, cm.AvatarURL, 22, white.Alpha(0.1))
-			ui.Text(c, cm.Author).FontSize(13).TextColor(white.Alpha(0.6)).SingleLine().Shrink(1).MinWidth(0)
+		ui.Text(cm.Text).Style(s.FontSize(size), s.FontWeight(600), s.LineHeight(1.5), s.TextColor(white.Alpha(0.92)), s.MaxLines(6))
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			a.avatar(cm.AvatarURL, 22, white.Alpha(0.1))
+			ui.Text(cm.Author).Style(s.FontSize(13), s.TextColor(white.Alpha(0.6)), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 			if cm.Likes > 0 {
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Margin(0, 0, 0, 6).TextColor(white.Alpha(0.45)).Children(func() {
-					ui.Icon(c, iconThumb).Size(13, 13)
-					ui.Text(c, count(cm.Likes)).FontSize(12).FontFeatures("tnum")
+				ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Margin(0, 0, 0, 6), s.TextColor(white.Alpha(0.45))).Children(func() {
+					ui.Icon(iconThumb).Style(s.Width(13), s.Height(13))
+					ui.Text(count(cm.Likes)).Style(s.FontSize(12), s.FontFeatures("tnum"))
 				})
 			}
 		})
 	})
-	if card.Clicked() {
+	card.OnClick(func() {
 		a.npPane = paneComments
-	}
+		a.syncSignals()
+	})
 }
