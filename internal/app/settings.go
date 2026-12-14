@@ -110,6 +110,8 @@ type settings struct {
 	SearchHistory []string `json:"searchHistory,omitempty"`
 	// Shortcuts 保存用户修改的应用内快捷键，未设置的操作使用默认绑定。
 	Shortcuts map[string]keyBinding `json:"shortcuts,omitempty"`
+	// NoAutoUpdate 关闭后台检查并下载更新；默认开启。
+	NoAutoUpdate bool `json:"noAutoUpdate,omitempty"`
 	// GlobalShortcuts 保存应用在后台也生效的快捷键；没有默认绑定。
 	GlobalShortcuts map[string]keyBinding `json:"globalShortcuts,omitempty"`
 
