@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -320,29 +319,17 @@ func addFake(a *app, src music.Source) *library {
 	lib.started, lib.accountAsked = true, true
 	a.libs = append(a.libs, lib)
 	a.allLibs = append(a.allLibs, lib)
-	if a.sigUI.ready {
-		a.bumpLib()
-	}
 	return lib
 }
 
 // newTestApp 创建仅含 fake 模拟音源的应用。
 func newTestApp() *app {
-	a := &app{
-		signInOver:           new(atomic.Pointer[mygo.Window]),
-		settings:             defaultSettings(),
-		lyricAt:              -1,
-		queueAt:              -1,
-		volume:               0.5,
-		startSidebarOpen:     true,
-		startCompanionClosed: true,
-	}
+	a := &app{signInOver: new(atomic.Pointer[mygo.Window]), settings: defaultSettings(), lyricAt: -1, queueAt: -1}
 	a.library = addFake(a, newFakeSource("fake"))
 	a.route = route{page: pageHome, src: "fake"}
 	a.art = newArtCache(func(func()) {})
 	a.pl = player.New(func(func()) {})
 	a.pl.Source = a.sourceByID
-	a.pl.Changed = a.bumpPlayback
 	a.pl.SetVolume(0.5)
 	return a
 }
@@ -350,7 +337,7 @@ func newTestApp() *app {
 // sourcesView 构建内置音源设置页，用于交互测试。
 func sourcesView(a *app, h int) *ui.Tester {
 	a.settingsPage = "sources"
-	return ui.NewTester(a.settingsView, 1200, float32(h))
+	return ui.NewTester(a.settingsView, 1200, h)
 }
 
 func fake(a *app) *fakeSource { return a.libs[0].src.(*fakeSource) }
@@ -358,12 +345,7 @@ func fake(a *app) *fakeSource { return a.libs[0].src.(*fakeSource) }
 // posts 收集主线程任务，测试确认后台任务已开始后可用 runPost 执行。
 func posts(a *app) chan func() {
 	ch := make(chan func(), 64)
-	a.postFn = func(fn func()) {
-		ch <- func() {
-			fn()
-			a.redraw()
-		}
-	}
+	a.postFn = func(fn func()) { ch <- fn }
 	return ch
 }
 
@@ -405,9 +387,6 @@ func without(a *app, names ...string) {
 		delete(f.caps, name)
 	}
 	a.libs[0].caps = probeCaps(f)
-	if a.sigUI.ready {
-		a.bumpLib()
-	}
 }
 
 // song 创建带音源归属的曲目。
@@ -440,7 +419,7 @@ func settled(tt *ui.Tester) {
 }
 
 // coverImage 创建竖直双色渐变封面。
-func coverImage(from, to style.Color) *image.RGBA {
+func coverImage(from, to ui.Color) *image.RGBA {
 	const size = 96
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 	for y := range size {

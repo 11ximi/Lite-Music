@@ -2,10 +2,8 @@ package app
 
 import (
 	"math"
-	"strings"
 	"time"
 
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -45,47 +43,12 @@ func easeOutCubic(t float32) float32 {
 	return 1 - (1-t)*(1-t)*(1-t)
 }
 
-type stageShapeKey struct {
-	at    time.Duration
-	text  string
-	words int
-	f2    int
-}
-
-type stageWidthKey struct {
-	text   string
-	f2     int
-	weight style.Weight
-}
-
-var (
-	stageShapeCache = map[stageShapeKey][]wordShape{}
-	stageWidthCache = map[stageWidthKey]float32{}
-)
-
-func stageWordWidth(text string, f float32, weight style.Weight) float32 {
-	k := stageWidthKey{text: text, f2: int(math.Round(float64(f) * 2)), weight: weight}
-	if w, ok := stageWidthCache[k]; ok {
-		return w
-	}
-	if len(stageWidthCache) >= 512 {
-		clear(stageWidthCache)
-	}
-	w := ui.ShapeText(text, style.Of(style.FontSize(f), style.FontWeight(weight)), 0).Width
-	stageWidthCache[k] = w
-	return w
-}
-
-func stageShapes(l *lyrics.Line, f float32) []wordShape {
-	key := stageShapeKey{at: l.At, text: l.Text, words: len(l.Words), f2: int(math.Round(float64(f) * 2))}
-	if cached, ok := stageShapeCache[key]; ok {
-		return cached
-	}
+func stageShapes(c *ui.Context, l *lyrics.Line, f float32) []wordShape {
 	seed := float64(l.At / time.Millisecond)
 	shapes := make([]wordShape, len(l.Words))
 	widths := make([]float32, len(l.Words))
 	for i, w := range l.Words {
-		widths[i] = stageWordWidth(w.Text, f, 800)
+		widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Size: f, Weight: 800})
 	}
 	for i := range l.Words {
 		ws := seed + float64(i)
@@ -101,10 +64,6 @@ func stageShapes(l *lyrics.Line, f float32) []wordShape {
 	if len(shapes) > 0 {
 		shapes[len(shapes)-1].last = true
 	}
-	if len(stageShapeCache) >= 64 {
-		clear(stageShapeCache)
-	}
-	stageShapeCache[key] = shapes
 	return shapes
 }
 
@@ -121,125 +80,82 @@ func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 	}
 }
 
-func (a *app) stage(tr *music.Track, accent style.Color) {
-	a.ensureSignals()
-	c := ui.Current()
+func (a *app) stage(c *ui.Context, tr *music.Track, accent ui.Color) {
 	pl := a.pl
-	tick := ui.NewSignal[uint64](0)
-	var frameLoop *ui.FrameLoop
-	var cancelAfter func()
-	stopSched := func() {
-		if frameLoop != nil {
-			frameLoop.Stop()
-		}
-		if cancelAfter != nil {
-			cancelAfter()
-			cancelAfter = nil
-		}
-	}
-	ui.OnCleanup(stopSched)
-
-	box := ui.Box().Key("stage").Style(style.Grow(1))
+	lines, loaded := pl.Lyrics()
+	w, h := c.Size()
+	f := min(64, max(36, w*0.045))
+	box := ui.Box(c.Key("stage")).Grow(1)
 	a.npRise(box, 1)
+	// 静默区间用热评占据中央，歌词接近隐藏，见 ui_quiet.go。
+	dim, quiet := a.quietShown(c, box, tr, lines, loaded)
+	if len(lines) == 0 {
+		box.Children(func() {
+			quietUnder(ui.Column(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center(), dim).Children(func() {
+				if !loaded {
+					stageSkeleton(c, npShimmer(c), f, w)
+					return
+				}
+				ui.Text(c, T("No lyrics. Enjoy the music.")).FontSize(28).FontWeight(800).TextColor(white.Alpha(0.4))
+			})
+			a.stageQuiet(c, dim, f, w)
+		})
+		return
+	}
+	pos := pl.Position()
+	cur := lyrics.Index(lines, pos)
+	// 热评下没有运动内容，只需调度静默结束的那一帧。
+	if pl.Playing() && !(quiet && dim > 0.98) {
+		// 倾斜样式在演唱前稍提前显示片段。
+		lead := 80 * time.Millisecond
+		if a.settings.StageStyle == "tilt" {
+			lead = tiltLead
+		}
+		stageNextFrame(c, lines, cur, pos, lead)
+	}
+
+	// 日文歌词统一使用日文字体，翻译使用界面语言字体。
+	lang := lyrics.Lang(lines)
 	box.Children(func() {
-		ui.Dynamic(func() {
-			tick.Get()
-			a.sigUI.playRev.Get()
-			a.sigUI.posSig.Get()
-			a.sigUI.settingsRev.Get()
-			a.sigUI.rev.Get()
-			sz := c.Size().Get()
-			w, h := sz.Width, sz.Height
-			f := min(64, max(36, w*0.045))
-			curTrack := pl.Current()
-			if curTrack == nil {
-				curTrack = tr
-			}
-			lines, loaded := pl.Lyrics()
-			// 静默区间用热评占据中央，歌词接近隐藏，见 ui_quiet.go。
-			dim, quiet := a.quietShown(box, curTrack, lines, loaded)
-			if len(lines) == 0 {
-				stopSched()
-				quietUnder(ui.Column().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center)), dim).Children(func() {
-					if !loaded {
-						stageSkeleton(npShimmer(), f, w)
-						return
-					}
-					ui.Text(T("No lyrics. Enjoy the music.")).Style(style.FontSize(28), style.FontWeight(800), style.TextColor(white.Alpha(0.4)))
-				})
-				a.stageQuiet(dim, f, w)
-				return
-			}
-			pos := pl.Position()
-			cur := lyrics.Index(lines, pos)
-			// 热评下没有运动内容，只需调度静默结束的那一帧。
-			stopSched()
-			if pl.Playing() && !(quiet && dim > 0.98) {
-				// 倾斜样式在演唱前稍提前显示片段。
-				lead := 80 * time.Millisecond
-				if a.settings.StageStyle == "tilt" {
-					lead = tiltLead
+		defer a.stageQuiet(c, dim, f, w)
+		quietUnder(ui.Box(c.Key("sung")).Lang(lang).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough(), dim).Children(func() {
+			// 新行进入时旧行退出。
+			if cur > 0 {
+				gone := float32((pos - lines[cur].At).Seconds()) / 0.4
+				if gone < 1 {
+					a.stageLine(c, &lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
 				}
-				immediate, wait := stageNextFrame(lines, cur, pos, lead)
-				if immediate {
-					if frameLoop == nil {
-						frameLoop = ui.OnFrame(func(ui.Frame) bool {
-							tick.Set(tick.Peek() + 1)
-							return false
-						})
-					} else {
-						frameLoop.Start()
-					}
-				} else if wait > 0 {
-					cancelAfter = c.After(wait, func() {
-						cancelAfter = nil
-						tick.Set(tick.Peek() + 1)
-					})
-				}
+			}
+			switch {
+			case cur < 0:
+				a.interlude(c, pos, 0, lines[0].At)
+			case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
+				// 距离下一行较久，显示间奏。
+				a.interlude(c, pos, lines[cur].End, lines[cur+1].At)
+			default:
+				a.stageLine(c, &lines[cur], pos, f, w, h, 1, accent)
 			}
 
-			// 日文歌词统一使用日文字体，翻译使用界面语言字体。
-			lang := lyrics.Lang(lines)
-			defer a.stageQuiet(dim, f, w)
-			quietUnder(ui.Box().Key("sung").Lang(lang).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true), dim).Children(func() {
-				// 新行进入时旧行退出。
-				if cur > 0 {
-					gone := float32((pos - lines[cur].At).Seconds()) / 0.4
-					if gone < 1 {
-						a.stageLine(&lines[cur-1], pos, f, w, h, 1-easeOutCubic(gone), accent)
-					}
+			// 翻译和下一行放在底部。
+			ui.Column(c).Absolute().Left(0).Right(0).Bottom(24).AlignItems(ui.Center).Gap(8).PassThrough().Children(func() {
+				if cur >= 0 && lines[cur].Translation != "" {
+					ui.Text(c.Key("translation"), lines[cur].Translation).Lang(c.Locale()).FontSize(18).FontWeight(600).TextColor(white.Alpha(0.72)).TextAlign(ui.Center)
 				}
-				switch {
-				case cur < 0:
-					a.interlude(pos, 0, lines[0].At)
-				case cur+1 < len(lines) && pos > lines[cur].End+time.Second && lines[cur+1].At-lines[cur].End > 4*time.Second:
-					// 距离下一行较久，显示间奏。
-					a.interlude(pos, lines[cur].End, lines[cur+1].At)
-				default:
-					a.stageLine(&lines[cur], pos, f, w, h, 1, accent)
+				if cur+1 < len(lines) {
+					ui.Text(c.Key("next"), lines[cur+1].Text).FontSize(14).TextColor(white.Alpha(0.32)).TextAlign(ui.Center).SingleLine()
 				}
-
-				// 翻译和下一行放在底部。
-				ui.Column().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(24), style.Align(style.Center), style.Gap(8)).PassThrough(true).Children(func() {
-					if cur >= 0 && lines[cur].Translation != "" {
-						ui.Text(lines[cur].Translation).Key("translation").Lang(c.Locale()).Style(style.FontSize(18), style.FontWeight(600), style.TextColor(white.Alpha(0.72)), style.TextAlign(style.Center))
-					}
-					if cur+1 < len(lines) {
-						ui.Text(lines[cur+1].Text).Key("next").Style(style.FontSize(14), style.TextColor(white.Alpha(0.32)), style.TextAlign(style.Center), style.SingleLine(true))
-					}
-				})
 			})
 		})
 	})
 }
 
 // stageNextFrame 按变化调度：弹入和高光变化时立即刷新，仅漂移时每秒少量帧，否则等下个词提前 lead 时刷新。
-func stageNextFrame(lines []lyrics.Line, cur int, pos, lead time.Duration) (immediate bool, wait time.Duration) {
+func stageNextFrame(c *ui.Context, lines []lyrics.Line, cur int, pos, lead time.Duration) {
 	if cur < 0 {
 		if len(lines) > 0 {
-			return false, max(time.Millisecond, min(100*time.Millisecond, lines[0].At-pos))
+			c.After(min(100*time.Millisecond, lines[0].At-pos))
 		}
-		return false, 0
+		return
 	}
 	next, drifting := time.Duration(-1), false
 	for i := max(cur-1, 0); i <= min(cur+1, len(lines)-1); i++ {
@@ -248,7 +164,8 @@ func stageNextFrame(lines []lyrics.Line, cur int, pos, lead time.Duration) (imme
 			switch {
 			case pos >= start && pos < max(start+700*time.Millisecond, end+900*time.Millisecond):
 				// 弹入、逐字填充或高光淡出期间。
-				return true, 0
+				c.AnimationFrame()
+				return
 			case pos >= end && pos < end+5*time.Second:
 				drifting = true
 			case pos < start && (next < 0 || start-pos < next):
@@ -256,75 +173,40 @@ func stageNextFrame(lines []lyrics.Line, cur int, pos, lead time.Duration) (imme
 			}
 		}
 	}
-	wait = 100 * time.Millisecond // 漂移与间奏呼吸
+	wait := 100 * time.Millisecond // 漂移与间奏呼吸
 	if !drifting && next > 0 {
 		wait = min(next, 250*time.Millisecond)
 	}
-	return false, wait
+	c.After(wait)
 }
 
 // stageLine 按播放位置绘制整行，fade 控制透明度。
-func (a *app) stageLine(l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent style.Color) {
-	if len(l.Words) == 0 && l.Text != "" {
-		// 纯行歌词未拆词时自动按时间均匀切分，避免舞台主歌词留空。
-		synth := *l
-		synth.Words = synthesizeStageWords(l)
-		l = &synth
-	}
+func (a *app) stageLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, w, h, fade float32, accent ui.Color) {
 	switch a.settings.StageStyle {
 	case "partita":
-		a.partitaLine(l, pos, f, h, fade, accent)
+		a.partitaLine(c, l, pos, f, h, fade, accent)
 		return
 	case "tilt":
-		tiltLine(l, pos, w, fade, accent, a.settings.StageSparks)
+		tiltLine(c, l, pos, w, fade, accent, a.settings.StageSparks)
 		return
 	}
 	seed := float64(l.At / time.Millisecond)
-	shapes := stageShapes(l, f)
+	shapes := stageShapes(c, l, f)
 	// 行可以居左、居中或居右，并略作上下偏移。
-	justify := []style.Alignment{style.Start, style.Center, style.End}[int(seed)%3]
+	justify := []ui.Align{ui.Start, ui.Center, ui.End}[int(seed)%3]
 	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
-	ui.Row().Key(l.At).Style(
-		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-		style.Padding(0, w*0.1), style.Wrap(true), style.Justify(justify), style.AlignContent(style.Center), style.Align(style.Center),
-		style.Opacity(fade), style.Translate(0, lift),
-	).PassThrough(true).Children(func() {
+	ui.Row(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Padding(0, w*0.1).
+		Wrap().Justify(justify).AlignContent(ui.Center).AlignItems(ui.Center).Translate(0, lift).
+		Opacity(fade).PassThrough().Children(func() {
 		for i, word := range l.Words {
-			a.stageWord(i, word, shapes[i], pos, f, accent)
+			a.stageWord(c.Key(i), word, shapes[i], pos, f, accent)
 		}
 	})
 }
 
-// synthesizeStageWords 为纯行歌词按时间均匀拆分词语，确保舞台模式永不留空。
-func synthesizeStageWords(l *lyrics.Line) []lyrics.Word {
-	parts := strings.Fields(l.Text)
-	if len(parts) <= 1 {
-		runes := []rune(strings.TrimSpace(l.Text))
-		if len(runes) == 0 {
-			return nil
-		}
-		parts = make([]string, len(runes))
-		for i, r := range runes {
-			parts[i] = string(r)
-		}
-	}
-	dur := max(l.End-l.At, 2*time.Second)
-	step := dur / time.Duration(len(parts))
-	out := make([]lyrics.Word, len(parts))
-	for i, part := range parts {
-		start := l.At + time.Duration(i)*step
-		out[i] = lyrics.Word{
-			Text:  part,
-			Start: start,
-			End:   start + step,
-		}
-	}
-	return out
-}
-
 // stageWord 按播放位置绘制待唱、演唱中和已唱状态。
-func (a *app) stageWord(key int, word lyrics.Word, s wordShape, pos time.Duration, f float32, accent style.Color) {
+func (a *app) stageWord(c *ui.Context, word lyrics.Word, s wordShape, pos time.Duration, f float32, accent ui.Color) {
 	const lookahead = 80 * time.Millisecond
 	start := word.Start - lookahead
 	end := max(word.End, word.Start+150*time.Millisecond)
@@ -358,19 +240,16 @@ func (a *app) stageWord(key int, word lyrics.Word, s wordShape, pos time.Duratio
 		glow = 1 - clamp01(after/0.9)
 	}
 
-	box := ui.Box().Key(key).Style(
-		style.MarginEnd(s.margin),
-		style.Opacity(opacity),
-		style.Pose(style.Transform{X: x, Y: y, Rotate: rotate, Scale: scale}),
-	)
+	box := ui.Box(c).MarginEnd(s.margin).Translate(x, y).Rotate(rotate).Scale(scale, scale).Opacity(opacity)
 	box.Children(func() {
-		text := ui.Text(word.Text).Key("body").Style(style.FontSize(f), style.FontWeight(800), style.NoWrap(true), style.TextColor(color))
+		text := ui.Text(c.Key("body"), word.Text).FontSize(f).FontWeight(800).NoWrap().TextColor(color)
 		if blur > 0.3 {
 			text.Blur(blur)
 		}
 		if glow > 0.01 {
 			// 重复绘制发光文字并模糊，形成光晕。
-			ui.Text(word.Text).Key("glow").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.FontSize(f), style.FontWeight(800), style.NoWrap(true), style.TextColor(accent.Alpha(0.85*glow))).Blur(f * 0.2).PassThrough(true)
+			ui.Text(c.Key("glow"), word.Text).Absolute().Top(0).Left(0).FontSize(f).FontWeight(800).NoWrap().
+				TextColor(accent.Alpha(0.85 * glow)).Blur(f * 0.2).PassThrough()
 		}
 	})
 	if a.settings.StageSparks {
@@ -379,14 +258,13 @@ func (a *app) stageWord(key int, word lyrics.Word, s wordShape, pos time.Duratio
 }
 
 // interlude 在间奏显示呼吸三点，并随下一行接近逐步填满。
-func (a *app) interlude(pos, from, to time.Duration) {
-	c := ui.Current()
+func (a *app) interlude(c *ui.Context, pos, from, to time.Duration) {
 	progress := clamp01(float32((pos - from).Seconds() / max(0.1, (to-from).Seconds())))
 	breath := 1 + 0.12*float32(math.Sin(float64(c.Now().UnixMilli())/420))
-	ui.Row().Key("interlude").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Align(style.Center), style.Justify(style.Center), style.Gap(18)).PassThrough(true).Children(func() {
+	ui.Row(c.Key("interlude")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(18).PassThrough().Children(func() {
 		for i := range 3 {
 			lit := clamp01(progress*3 - float32(i))
-			ui.Box().Key(i).Style(style.Width(16), style.Height(16), style.Radius(8), style.Background(white.Alpha(0.2+0.7*lit)), style.Scale(breath))
+			ui.Box(c.Key(i)).Size(16, 16).Radius(8).Background(white.Alpha(0.2+0.7*lit)).Scale(breath, breath)
 		}
 	})
 }

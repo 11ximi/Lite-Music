@@ -7,7 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 	"golang.org/x/sys/windows"
 )
 
@@ -245,7 +245,7 @@ func lyricsWinEventProc(hook, event, hwnd, idObject, idChild, thread, eventTime 
 // lyricsColorPicker 是正在等待点击的取色会话，只在主线程读写。
 type lyricsColorPicker struct {
 	mouse, keyboard uintptr
-	done            func(color s.Color, ok bool)
+	done            func(color ui.Color, ok bool)
 }
 
 // lyricsScreenPoint 是 POINT；屏幕坐标可以为负。
@@ -254,13 +254,13 @@ type lyricsScreenPoint struct{ X, Y int32 }
 // desktopLyricsPickColorAsync 开始一次全屏取色：左键取鼠标下的颜色，Esc 取消。
 // 返回后不阻塞主线程；done 在主线程调用一次，取消、失败或 Esc 时 ok 为 false。
 // 已有会话会被静默取消，工具栏因此只会收到最新一次取色的结果。
-func desktopLyricsPickColorAsync(done func(color s.Color, ok bool)) {
+func desktopLyricsPickColorAsync(done func(color ui.Color, ok bool)) {
 	if done == nil {
 		return
 	}
 	mygo.RunOnMain(func() {
 		if activeLyricsPicker != nil {
-			endLyricsColorPick(activeLyricsPicker, s.Color{}, false, false)
+			endLyricsColorPick(activeLyricsPicker, ui.Color{}, false, false)
 		}
 		lyricsPickerOnce.Do(func() {
 			lyricsMouseHookCallback = windows.NewCallback(lyricsMouseHookProc)
@@ -269,13 +269,13 @@ func desktopLyricsPickColorAsync(done func(color s.Color, ok bool)) {
 		module := lyricsCall(lyricsGetModule, 0)
 		mouse := lyricsCall(lyricsSetHook, lyricsWHMouseLL, lyricsMouseHookCallback, module, 0)
 		if mouse == 0 {
-			done(s.Color{}, false)
+			done(ui.Color{}, false)
 			return
 		}
 		keyboard := lyricsCall(lyricsSetHook, lyricsWHKeyboardLL, lyricsKeyboardHookCallback, module, 0)
 		if keyboard == 0 {
 			lyricsCall(lyricsUnhookHook, mouse)
-			done(s.Color{}, false)
+			done(ui.Color{}, false)
 			return
 		}
 		activeLyricsPicker = &lyricsColorPicker{mouse: mouse, keyboard: keyboard, done: done}
@@ -331,12 +331,12 @@ func lyricsNoticeMouseProc(code, wParam, lParam uintptr) uintptr {
 // 窗口关闭或 stop watcher 时调用，避免全局钩子继续拦截输入。
 func desktopLyricsCancelPickColor() {
 	mygo.RunOnMain(func() {
-		endLyricsColorPick(activeLyricsPicker, s.Color{}, false, true)
+		endLyricsColorPick(activeLyricsPicker, ui.Color{}, false, true)
 	})
 }
 
 // endLyricsColorPick 先卸钩、清引用，再回调；notify 为 false 时用于被新会话替换。
-func endLyricsColorPick(p *lyricsColorPicker, color s.Color, ok, notify bool) {
+func endLyricsColorPick(p *lyricsColorPicker, color ui.Color, ok, notify bool) {
 	if p == nil || activeLyricsPicker != p {
 		return
 	}
@@ -385,26 +385,26 @@ func lyricsKeyboardHookProc(code, wParam uintptr, key *lyricsKeyboardHookInfo) u
 	if key.vkCode != lyricsVKEscape {
 		return lyricsCall(lyricsNextHook, 0, code, wParam, lParam)
 	}
-	endLyricsColorPick(p, s.Color{}, false, true)
+	endLyricsColorPick(p, ui.Color{}, false, true)
 	return 1
 }
 
 // lyricsScreenColor 读取光标下像素；GetPixel 返回 0x00BBGGRR。
-func lyricsScreenColor() (s.Color, bool) {
+func lyricsScreenColor() (ui.Color, bool) {
 	var pt lyricsScreenPoint
 	if lyricsCall(lyricsGetCursorPos, uintptr(unsafe.Pointer(&pt))) == 0 {
-		return s.Color{}, false
+		return ui.Color{}, false
 	}
 	dc := lyricsCall(lyricsGetDC, 0)
 	if dc == 0 {
-		return s.Color{}, false
+		return ui.Color{}, false
 	}
 	pixel := lyricsCall(lyricsGetPixel, dc, uintptr(pt.X), uintptr(pt.Y))
 	lyricsCall(lyricsReleaseDC, 0, dc)
 	if uint32(pixel) == lyricsCursorInvalid {
-		return s.Color{}, false
+		return ui.Color{}, false
 	}
-	return s.RGB(uint8(pixel), uint8(pixel>>8), uint8(pixel>>16)), true
+	return ui.RGB(uint8(pixel), uint8(pixel>>8), uint8(pixel>>16)), true
 }
 
 // desktopLyricsFullscreen 判断前台窗口是否完整覆盖它所在的显示器。

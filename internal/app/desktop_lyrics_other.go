@@ -4,7 +4,7 @@ package app
 
 import (
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
 )
 
 // watchDesktopLyricsWindow 在其他平台没有吸附和全屏检测，返回空停止函数。
@@ -16,9 +16,9 @@ func watchDesktopLyricsWindow(win *mygo.Window, moved func(), foregroundChanged 
 func desktopLyricsFullscreen() bool { return false }
 
 // desktopLyricsPickColorAsync 在其他平台没有屏幕取色，立即以取消结束。
-func desktopLyricsPickColorAsync(done func(color s.Color, ok bool)) {
+func desktopLyricsPickColorAsync(done func(color ui.Color, ok bool)) {
 	if done != nil {
-		done(s.Color{}, false)
+		done(ui.Color{}, false)
 	}
 }
 

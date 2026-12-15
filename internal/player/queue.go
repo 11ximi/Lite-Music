@@ -10,7 +10,7 @@ func (p *Player) Enqueue(t music.Track, next bool) bool {
 		return false
 	}
 	if len(p.order) == 0 {
-		p.cue([]music.Track{t})
+		p.Cue([]music.Track{t})
 		p.playing, p.loading, p.pending, p.err = false, false, 0, ""
 		p.queueChanged()
 		return true

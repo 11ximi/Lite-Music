@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo"
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -175,17 +174,10 @@ func (a *app) clearWallpaper() {
 }
 
 // wallpaperBackground 每帧仅合成一张静态位图，不主动请求动画帧。
-func (a *app) wallpaperBackground() {
+func (a *app) wallpaperBackground(c *ui.Context) {
 	if a.wallpaper.bmp == nil {
 		return
 	}
-	a.ensureSignals()
-	ui.Image(a.wallpaper.bmp).
-		Fit(ui.Cover).Key("wallpaper").Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
-		s.Opacity(func() float32 {
-			a.sigUI.settingsRev.Get()
-			return float32(max(0, min(a.settings.WallpaperOpacity, 0.5)))
-		}),
-	).IgnoreInput(true)
+	ui.Image(c.Key("wallpaper"), a.wallpaper.bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).
+		Fit(ui.Cover).Opacity(float32(max(0, min(a.settings.WallpaperOpacity, 0.5)))).IgnoreInput(true)
 }

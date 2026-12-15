@@ -7,10 +7,9 @@ import (
 	"strconv"
 	"strings"
 
+	_ "github.com/egoist/mygo/audio/aac"  // 注册 MP4 中的 AAC 解码器
 	_ "github.com/egoist/mygo/audio/flac" // 注册 MP4 中的 FLAC 解码器
 	"github.com/egoist/mygo/audio/mp4"
-
-	_ "github.com/YisuCoder/Lite-Music/internal/aac" // 注册 MP4 中的 AAC 解码器
 )
 
 // WAV 由 RIFF 块组成，标签可保存在 ID3 块或 LIST/INFO 中。

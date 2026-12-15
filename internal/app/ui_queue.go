@@ -49,19 +49,18 @@ func (a *app) queueItems(track music.Track, index int) func(*ui.Menu) {
 			}
 		}
 		if a.pl.Radio() == "" && row > at {
-			if row > at+1 {
-				m.Item(T("Move Up in Queue")).OnClick(func() {
-					a.editUpcoming(track, row, func(r int) bool { return a.pl.MoveUpcoming(r, -1) })
-				})
+			if row > at+1 && m.Item(T("Move Up in Queue")).Chosen() {
+				a.editUpcoming(track, row, func(r int) bool { return a.pl.MoveUpcoming(r, -1) })
+				return
 			}
-			if row+1 < len(order) {
-				m.Item(T("Move Down in Queue")).OnClick(func() {
-					a.editUpcoming(track, row, func(r int) bool { return a.pl.MoveUpcoming(r, 1) })
-				})
+			if row+1 < len(order) && m.Item(T("Move Down in Queue")).Chosen() {
+				a.editUpcoming(track, row, func(r int) bool { return a.pl.MoveUpcoming(r, 1) })
+				return
 			}
-			m.Item(T("Remove from Queue")).OnClick(func() {
+			if m.Item(T("Remove from Queue")).Chosen() {
 				a.editUpcoming(track, row, func(r int) bool { return a.pl.RemoveUpcoming(r) })
-			})
+				return
+			}
 			m.Separator()
 		}
 		a.songItems(&track, "")(m)

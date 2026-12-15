@@ -69,7 +69,7 @@ func TestDesktopLyricsToolbar(t *testing.T) {
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", ""))
 	tt := ui.NewTester(a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
 	settled(tt)
-	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
+	tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("One Line"); err != nil {

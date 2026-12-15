@@ -137,7 +137,6 @@ func (a *app) startModelDownload() {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.downloading, m.err, m.cancel = true, "", cancel
 	m.done, m.total = 0, speech.ModelSize()
-	a.bumpSettings()
 	go func() {
 		// 按 MB 更新下载进度，避免每个小数据块都刷新。
 		var shown int64
