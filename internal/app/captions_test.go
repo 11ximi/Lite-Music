@@ -165,7 +165,6 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 	} {
 		a.captions = c.state
 		a.captions.model = modelState{checked: true, installed: true}
-		a.syncSignals()
 		tt.Frame()
 		tt.Frame()
 		if !tt.HasText("Recognizing…") || tt.HasText("上一期") || tt.HasText("No speech found in this episode") || tt.HasText("Couldn't make captions") {
@@ -174,7 +173,6 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 	}
 	// 完整转写没有任何内容时显示无语音。
 	a.captions = captionState{program: testEpisode, tr: &transcript{Spans: []span{{0, 600 * sec}}}, model: modelState{checked: true, installed: true}}
-	a.syncSignals()
 	tt.Frame()
 	if !tt.HasText("No speech found in this episode") {
 		t.Errorf("written down whole: %q", tt.Texts())

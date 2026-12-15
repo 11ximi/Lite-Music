@@ -33,7 +33,7 @@ func TestScrollEdgesFollowContent(t *testing.T) {
 	if !a.underBottom {
 		t.Error("no bottom edge over a long page")
 	}
-	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
+	tt.Scroll(800, 400, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()

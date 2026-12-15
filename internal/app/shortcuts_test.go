@@ -150,8 +150,7 @@ func TestShortcutDoesNotInterruptSearch(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Frame()
-	tt.Key(0, ui.KeySpace)
-	tt.Type(" ")
+	tt.TypeKey(0, ui.KeySpace, " ")
 	tt.Frame()
 	if !a.pl.Playing() {
 		t.Fatal("typing Space in search paused playback")
@@ -341,7 +340,7 @@ func TestShortcutRecordingIMEAndPhysicalKey(t *testing.T) {
 		t.Fatal("intercepted unknown key did not report a hint")
 	}
 	// 非拉丁布局带修饰键时回退到物理键位。
-	a.handleShortcutKey(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUnknown, Physical: ui.KeyS, Mods: ui.Cmd | ui.Shift}, "shuffle", false)
+	a.handleShortcutKey(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUnknown, PhysicalKey: ui.KeyS, Mods: ui.Cmd | ui.Shift}, "shuffle", false)
 	if a.shortcutError != "" || a.settings.shortcut("shuffle") != (keyBinding{"S", ui.Cmd | ui.Shift}) {
 		t.Fatalf("physical key fallback failed: err=%q, got=%+v", a.shortcutError, a.settings.shortcut("shuffle"))
 	}
@@ -449,7 +448,7 @@ func TestShortcutFrames(t *testing.T) {
 		{"shortcuts-global-occupied-780x640.png", 780, 640},
 		{"shortcuts-global-occupied-640x420.png", 640, 420},
 	} {
-		tt4 := ui.NewTesterWith(a4.settingsView, float32(sz.w), float32(sz.h), ui.TesterOptions{Dark: true})
+		tt4 := ui.NewTesterWith(a4.settingsView, sz.w, sz.h, ui.TesterOptions{Dark: true})
 		settled(tt4)
 		saveFrame(t, dir, sz.name, tt4.Image())
 	}
@@ -519,7 +518,7 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
 		t.Fatal(err)
 	}
-	tt.ClickAt(ui.Point{X: 320, Y: 40})
+	tt.ClickAt(320, 40)
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.shortcutRecording() {
@@ -530,7 +529,7 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	if err := tt.Click("Change shortcut for Play/Pause"); err != nil {
 		t.Fatal(err)
 	}
-	tt.ClickAt(ui.Point{X: 320, Y: 40})
+	tt.ClickAt(320, 40)
 	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
 	if a.shortcutRecording() || a.settings.shortcut("play").Key != "" {

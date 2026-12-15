@@ -60,13 +60,12 @@ func TestMaterialOpacityBoundsAndModes(t *testing.T) {
 	windowMaterialOn(t)
 	glassS := settings{WindowMaterial: "glass", MaterialOpacity: materialMinOpacity}
 	transS := settings{WindowMaterial: "transparent", MaterialOpacity: materialMinOpacity}
-	tt := ui.NewTester(func() {
-		c := ui.Current()
-		bg, side := glassS.materialOpacity(false)
-		if c.Vibrancy().Get() && (bg != 0.50 || side != 0.45) {
+	tt := ui.NewTester(func(c *ui.Context) {
+		bg, side := glassS.materialOpacity(c, false)
+		if c.Vibrancy() && (bg != 0.50 || side != 0.45) {
 			t.Errorf("glass 最低不透明度 = (%v, %v), want (0.5, 0.45)", bg, side)
 		}
-		tBg, tSide := transS.materialOpacity(false)
+		tBg, tSide := transS.materialOpacity(c, false)
 		if tBg < 0.679 || tSide < 0.659 {
 			t.Errorf("transparent 最低不透明度过低：(%v, %v)", tBg, tSide)
 		}
@@ -107,7 +106,6 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	_, _, _, lowSide := tt.Image().At(16, 680).RGBA()
 
 	a.settings.MaterialOpacity = materialMaxOpacity
-	a.bumpSettings()
 	tt.Frame()
 	settled(tt)
 	_, _, _, highContent := tt.Image().At(1000, 680).RGBA()
@@ -121,7 +119,6 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	}
 
 	a.settings.WindowMaterial = "opaque"
-	a.bumpSettings()
 	tt.Frame()
 	settled(tt)
 	_, _, _, opaqueContent := tt.Image().At(1000, 680).RGBA()
@@ -149,7 +146,6 @@ func TestMaterialOpacitySliderInput(t *testing.T) {
 
 	// 切换到透明玻璃后滑杆可用，Home/End 分别到达可读下限与上限并保存。
 	a.settings.WindowMaterial = "glass"
-	a.bumpSettings()
 	tt.Frame()
 	settled(tt)
 	if err := tt.Click("Adjust Material Opacity"); err != nil {

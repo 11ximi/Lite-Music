@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -25,9 +24,10 @@ type coverState struct {
 	swipe   float32
 	swipeAt time.Time
 	decided bool
-	// 记录当前歌曲和播放顺序位置。
+	// 记录当前歌曲、播放顺序位置及切歌退出位置。
 	track string
 	at    int
+	exit  *ui.Motion
 }
 
 type coverKey struct {
@@ -60,26 +60,7 @@ func Fragment(dst vec4, pos vec2) vec4 {
 }
 `
 
-type glareUniforms struct {
-	sh     *shader.Shader
-	vals   *shader.Values
-	center shader.Uniform
-	core   shader.Uniform
-	sigma  shader.Uniform
-	alpha  shader.Uniform
-}
-
-var glareShader = sync.OnceValue(func() *glareUniforms {
-	sh := shader.MustCompile(glareSource)
-	return &glareUniforms{
-		sh:     sh,
-		vals:   sh.NewValues(),
-		center: sh.Uniform("Center"),
-		core:   sh.Uniform("Core"),
-		sigma:  sh.Uniform("Sigma"),
-		alpha:  sh.Uniform("Alpha"),
-	}
-})
+var glareShader = sync.OnceValue(func() *shader.Shader { return shader.MustCompile(glareSource) })
 
 var coverSwing = ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: 0.18}}
 
@@ -89,345 +70,182 @@ var coverSlide = ui.Animation{Spring: ui.SpringOptions{Duration: 520 * time.Mill
 const swipeRest = 140 * time.Millisecond
 
 // npCover 绘制支持倾斜、拖动和甩动的封面。
-func (a *app) npCover(tr *music.Track, art *artwork, size float32) {
-	a.ensureSignals()
-	c := ui.Current()
+func (a *app) npCover(c *ui.Context, tr *music.Track, art *artwork, size float32) {
 	cs, pl := &a.npCoverState, a.pl
 	far := size * 1.5 // 封面飞出的方向
-
-	keyFn := func() coverKey {
-		cur := pl.Current()
-		if cur == nil {
-			cur = tr
+	fling := func(dir int) {
+		cs.flung = dir
+		cs.off = ui.Point{X: -float32(dir) * far}
+	}
+	wrap := ui.Box(c.Key(coverKey{tr.ID, cs.gen})).Size(size, size).AlignSelf(ui.Start).Label(T("Album Cover"))
+	entering := cs.enter != 0
+	if entering {
+		// 新封面的首帧直接放到进入动画起点。
+		cs.off, cs.enter = ui.Point{X: cs.enter}, 0
+	}
+	// 非甩动切歌时按播放顺序决定进入方向，旧封面向反方向退出。
+	var enter *ui.Motion
+	if order, at := pl.PlayOrder(); cs.track != tr.Source+"\x00"+tr.ID {
+		if cs.exit != nil && !entering {
+			dir := float32(stepDir(cs.at, at, len(order)))
+			// 本帧首次确定退出方向，从此开始移动副本。
+			cs.exit.X = -dir * size * 0.5
+			enter = &ui.Motion{X: dir * size * 0.5, Scale: 0.92}
 		}
-		return coverKey{id: cur.ID, gen: cs.gen}
+		cs.track, cs.at, cs.exit = tr.Source+"\x00"+tr.ID, at, &ui.Motion{Scale: 0.92}
+	}
+	exit := cs.exit
+	if cs.flung != 0 {
+		exit = nil
+	}
+	wrap.Transition(ui.ElementTransition{Animation: &coverSlide, Colors: true, Enter: enter, Exit: exit})
+	wrap.Draggable(&cs.off, ui.DraggableOptions{
+		Axis: ui.Horizontal,
+		Snap: func(p ui.Point) ui.Point {
+			switch {
+			case p.X < -size*0.4:
+				fling(1)
+			case p.X > size*0.4:
+				fling(-1)
+			default:
+				return ui.Point{}
+			}
+			return cs.off
+		},
+		Animation: coverSwing,
+	})
+	if entering {
+		cs.off = ui.Point{}
+		c.AnimationFrame()
+	}
+	// 触控板双指横滑按拖动处理。
+	wrap.HandleInput(func(ev ui.InputEvent) bool {
+		if ev.Kind != ui.InputScroll || !ev.Precise || cs.flung != 0 {
+			return false
+		}
+		if ev.Momentum {
+			if cs.swipe != 0 {
+				a.letSwipeGo(size, fling)
+			}
+			return cs.decided
+		}
+		if cs.swipe == 0 && math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
+			return false
+		}
+		cs.decided = false
+		cs.swipe -= ev.DX
+		cs.swipeAt = ev.Time
+		cs.off = ui.Point{X: rubber(cs.swipe, size)}
+		return true
+	})
+	if cs.swipe != 0 {
+		if c.Now().Sub(cs.swipeAt) >= swipeRest {
+			a.letSwipeGo(size, fling)
+		} else {
+			c.After(swipeRest)
+		}
 	}
 
-	ui.DynamicOn(keyFn, func(k coverKey) {
-		cur := pl.Current()
-		if cur == nil {
-			cur = tr
+	at := wrap.DragOffset()
+	if cs.flung != 0 && math.Abs(float64(at.X)) >= float64(far)*0.97 {
+		// 旧封面退出后，新封面从另一侧进入。
+		dir := cs.flung
+		cs.flung, cs.gen, cs.enter = 0, cs.gen+1, float32(dir)*far
+		if dir > 0 {
+			pl.Next()
+		} else {
+			pl.Prev()
 		}
-		entering := cs.enter != 0
-		enterFrom := float32(0)
-		if entering {
-			enterFrom, cs.enter = cs.enter, 0
-			cs.off = ui.Point{}
+	}
+
+	px, py, over := wrap.PointerPosition()
+	// 向播放器封面飞入或飞出时关闭倾斜和反光。
+	over = over && a.npT >= 1
+	tx, ty := float32(0), float32(0)
+	if over && !wrap.Dragging() {
+		tx = clamp1(px/size*2 - 1)
+		ty = clamp1(py/size*2 - 1)
+	}
+	swing := clamp1(at.X/size) * 16
+	if c.Preferences().ReduceMotion {
+		tx, ty, swing = 0, 0, 0
+	}
+	tilt := ui.Animation{Spring: ui.SpringOptions{Duration: 500 * time.Millisecond, Bounce: 0.2}}
+	ry := wrap.AnimateTo("ry", tx*7+swing, tilt)
+	rx := wrap.AnimateTo("rx", -ty*7, tilt)
+	shine := float32(0)
+	if over {
+		shine = 1
+	}
+	shine = wrap.AnimateTo("shine", shine, ui.Animation{Duration: 300 * time.Millisecond})
+	gx := wrap.AnimateTo("gx", px, tilt)
+	gy := wrap.AnimateTo("gy", py, tilt)
+	if over || wrap.Dragging() {
+		wrap.Cursor(ui.CursorGrab)
+	}
+	// 退出时同步淡出。
+	if f := float32(math.Abs(float64(at.X))) / far; f > 0.01 {
+		wrap.Opacity(1 - 0.85*min(f, 1))
+	}
+
+	wrap.Children(func() {
+		// 暂停时封面略缩小，悬停时略靠近；复古播放器通过停止转动表现暂停。
+		style := a.settings.PlayerStyle
+		scale := float32(1)
+		if !pl.Playing() && style == "" {
+			scale = 0.88
 		}
-		// 非甩动切歌时按播放顺序决定进入方向，旧封面向反方向退出。
-		slideDir := float32(0)
-		if order, at := pl.PlayOrder(); cs.track != cur.Source+"\x00"+cur.ID {
-			if cs.track != "" && !entering {
-				slideDir = float32(stepDir(cs.at, at, len(order)))
+		if over {
+			scale *= 1.02
+		}
+		if style != "" {
+			box := ui.Box(c).Fill()
+			if math.Abs(float64(rx))+math.Abs(float64(ry)) > 0.05 {
+				box.RotateX(rx).RotateY(ry).Perspective(900)
 			}
-			cs.track, cs.at = cur.Source+"\x00"+cur.ID, at
-		}
-
-		offSig := ui.NewSignal(cs.off)
-		shownSig := ui.NewSignal(cs.off)
-		draggingSig := ui.NewSignal(false)
-		overSig := ui.NewSignal(false)
-		ptrXSig := ui.NewSignal(size / 2)
-		ptrYSig := ui.NewSignal(size / 2)
-
-		var cancelSwipe func()
-		ui.OnCleanup(func() {
-			if cancelSwipe != nil {
-				cancelSwipe()
-				cancelSwipe = nil
+			a.npBreathe(box, scale)
+			tint := ui.RGB(120, 120, 130)
+			if s := a.npArt; s != nil && !s.failed {
+				tint = s.tint
 			}
-		})
-
-		fling := func(dir int) {
-			cs.flung = dir
-			target := ui.Point{X: -float32(dir) * far}
-			cs.off = target
-			offSig.Set(target)
+			box.Children(func() { a.retroPlayer(c, style, tr, art, size, tint) })
+			return
 		}
-		finishFling := func() {
-			if cs.flung == 0 {
-				return
-			}
-			dir := cs.flung
-			cs.flung, cs.gen, cs.enter = 0, cs.gen+1, float32(dir)*far
-			cs.off = ui.Point{}
-			if dir > 0 {
-				pl.Next()
-			} else {
-				pl.Prev()
-			}
-			a.bumpPlayback()
+		radius := a.npRadius(c, 16, size)
+		box := ui.Box(c).Fill().Radius(radius).Shadow(0, 30, 60, -12, ui.RGBA(0, 0, 0, 0.55))
+		if math.Abs(float64(rx))+math.Abs(float64(ry)) > 0.05 {
+			// 仅倾斜时启用三维变换，平放时按普通图像绘制。
+			box.RotateX(rx).RotateY(ry).Perspective(900)
 		}
-
-		ui.Watch(offSig.Get, func(v, _ ui.Point) { cs.off = v })
-		ui.Watch(shownSig.Get, func(at, _ ui.Point) {
-			if cs.flung != 0 && math.Abs(float64(at.X)) >= float64(far)*0.97 {
-				finishFling()
-			}
-		})
-
-		isOver := func() bool { return overSig.Get() && a.npT >= 1 }
-
-		wrapAttrs := []mygostyle.Attr{
-			mygostyle.Width(size), mygostyle.Height(size), mygostyle.AlignSelf(mygostyle.Start),
-			mygostyle.Cursor(func() mygostyle.CursorShape {
-				if isOver() || draggingSig.Get() {
-					return mygostyle.CursorGrab
-				}
-				return mygostyle.CursorDefault
-			}),
-			ui.LiveOpacity(func() float32 {
-				if f := float32(math.Abs(float64(shownSig.Get().X))) / far; f > 0.01 {
-					return 1 - 0.85*min(f, 1)
-				}
-				return 1
-			}),
-		}
-		var slideAttrs []mygostyle.Attr
-		startX := float32(0)
-		anim := coverSlide
+		a.npBreathe(box, scale)
+		in := artIn(box, bitmap(art))
+		// 无封面或加载失败时显示默认封面；加载中只显示空卡片，避免每次加载都闪现音符。
+		missing := tr.Album.ImageURL == "" || (art != nil && art.failed)
 		switch {
-		case entering:
-			startX = enterFrom
-			anim = coverSwing
-			slideAttrs = []mygostyle.Attr{
-				mygostyle.Exit(mygostyle.Opacity(0)),
-				ui.Animate(&ui.Transition{Animation: coverSwing, Pose: true, Opacity: true, ExitDuration: -1}),
-			}
-		case slideDir != 0:
-			startX = slideDir * size * 0.5
-			slideAttrs = []mygostyle.Attr{
-				mygostyle.Exit(mygostyle.X(-slideDir*size*0.5), mygostyle.Scale(0.92), mygostyle.Opacity(0)),
-				ui.Animate(&ui.Transition{Animation: coverSlide, Pose: true, Opacity: true, Colors: true}),
-			}
-		default:
-			slideAttrs = []mygostyle.Attr{
-				mygostyle.Exit(mygostyle.Scale(0.92), mygostyle.Opacity(0)),
-				ui.Animate(&ui.Transition{Animation: coverSlide, Pose: true, Opacity: true, Colors: true}),
-			}
+		case missing:
+			box.LinearGradient(ui.LinearGradient{Angle: 160, Oklab: true, From: ui.RGB(84, 84, 92), To: ui.RGB(38, 38, 44)}).
+				Border(1, white.Alpha(0.07)).Center()
+		case in < 1:
+			box.Background(white.Alpha(0.08))
 		}
-		reduce := ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
-		if reduce {
-			startX = 0
-		}
-		slideX := ui.NewAnimated(startX, anim)
-		if startX != 0 {
-			slideX.Set(0)
-		}
-
-		// 外层负责切歌滑入/退场过渡，内层负责 Draggable 拖动，避免 Draggable 覆写位移。
-		outer := ui.Box().Key(k).Style(append([]mygostyle.Attr{
-			mygostyle.Width(size), mygostyle.Height(size), mygostyle.AlignSelf(mygostyle.Start),
-			ui.LivePose(ui.AnimatedPose{X: slideX}),
-		}, slideAttrs...)...)
-
-		var wrap ui.Element
-		outer.Children(func() {
-			wrap = ui.Box().Key("drag").Style(wrapAttrs...).Label(T("Album Cover"))
-			wrap.Draggable(offSig, ui.DraggableOptions{
-				Axis: mygostyle.Horizontal,
-				Snap: func(p ui.Point) ui.Point {
-					switch {
-					case p.X < -size*0.4:
-						fling(1)
-					case p.X > size*0.4:
-						fling(-1)
-					default:
-						cs.off = ui.Point{}
-						return ui.Point{}
-					}
-					return cs.off
-				},
-				Animation: coverSwing,
-				Dragging:  draggingSig,
-				Shown:     shownSig,
-				OnSettle: func(at ui.Point) {
-					if cs.flung != 0 && math.Abs(float64(at.X)) >= float64(far)*0.97 {
-						finishFling()
-					}
-				},
-			})
-			wrap.OnHover(func(in bool) {
-				overSig.Set(in)
-			})
-			wrap.OnPointerMove(func(x, y float32) {
-				ptrXSig.Set(x)
-				ptrYSig.Set(y)
-				if !overSig.Peek() {
-					overSig.Set(true)
-				}
-			})
-			wrap.OnPointer(func(ev ui.PointerEvent) {
-				ptrXSig.Set(ev.X)
-				ptrYSig.Set(ev.Y)
-			})
-			// 触控板双指横滑按拖动处理。
-			wrap.OnScroll(func(ev ui.ScrollEvent) bool {
-				if !ev.Precise || cs.flung != 0 {
-					return false
-				}
-				if ev.Momentum {
-					if cs.swipe != 0 {
-						a.letSwipeGo(size, fling, offSig)
-					}
-					return cs.decided
-				}
-				if cs.swipe == 0 && math.Abs(float64(ev.DX)) <= math.Abs(float64(ev.DY)) {
-					return false
-				}
-				cs.decided = false
-				cs.swipe -= ev.DX
-				cs.swipeAt = c.Now()
-				p := ui.Point{X: rubber(cs.swipe, size)}
-				cs.off = p
-				offSig.Set(p)
-				if cancelSwipe != nil {
-					cancelSwipe()
-				}
-				cancelSwipe = c.After(swipeRest, func() {
-					cancelSwipe = nil
-					if cs.swipe != 0 && c.Now().Sub(cs.swipeAt) >= swipeRest {
-						a.letSwipeGo(size, fling, offSig)
-					}
+		box.Children(func() {
+			if missing {
+				ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(white.Alpha(0.32))
+			}
+			artImage(c, bitmap(art), radius, in)
+			if shine > 0.01 {
+				ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+					glareShader().Draw(p, r, shader.Options{Radius: radius, Uniforms: map[string]any{
+						"Center": [2]float32{gx, gy}, "Core": r.W * 0.16, "Sigma": r.W * 0.225, "Alpha": 0.26 * shine,
+					}})
 				})
-				return true
-			})
-
-			tilt := ui.Animation{Spring: ui.SpringOptions{Duration: 500 * time.Millisecond, Bounce: 0.2}}
-			ry := ui.AnimateTo(func() float32 {
-				if c.Preferences().ReduceMotion {
-					return 0
-				}
-				tx := float32(0)
-				if isOver() && !draggingSig.Get() {
-					tx = clamp1(ptrXSig.Get()/size*2 - 1)
-				}
-				swing := clamp1(shownSig.Get().X/size) * 16
-				return tx*7 + swing
-			}, tilt)
-			rx := ui.AnimateTo(func() float32 {
-				if c.Preferences().ReduceMotion {
-					return 0
-				}
-				if isOver() && !draggingSig.Get() {
-					ty := clamp1(ptrYSig.Get()/size*2 - 1)
-					return -ty * 7
-				}
-				return 0
-			}, tilt)
-			shine := ui.AnimateTo(func() float32 {
-				if isOver() {
-					return 1
-				}
-				return 0
-			}, ui.Animation{Duration: 300 * time.Millisecond, NonMotion: true})
-			gx := ui.AnimateTo(func() float32 { return ptrXSig.Get() }, tilt)
-			gy := ui.AnimateTo(func() float32 { return ptrYSig.Get() }, tilt)
-
-			tiltPose := ui.LivePose(func() mygostyle.Transform {
-				x, y := rx.Get(), ry.Get()
-				if math.Abs(float64(x))+math.Abs(float64(y)) > 0.05 {
-					// 仅倾斜时启用三维变换，平放时按普通图像绘制。
-					return mygostyle.Transform{RotateX: x, RotateY: y, Perspective: 900}
-				}
-				return mygostyle.Transform{}
-			})
-
-			wrap.Children(func() {
-				ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), tiltPose).Children(func() {
-					ui.Dynamic(func() {
-						a.sigUI.settingsRev.Get()
-						a.sigUI.playingSig.Get()
-						// 暂停时封面略缩小，悬停时略靠近；复古播放器通过停止转动表现暂停。
-						playerStyle := a.settings.PlayerStyle
-						scale := float32(1)
-						if !pl.Playing() && playerStyle == "" {
-							scale = 0.88
-						}
-						if isOver() {
-							scale *= 1.02
-						}
-						if playerStyle != "" {
-							box := ui.Box().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill))
-							a.npBreathe(box, scale)
-							tint := mygostyle.RGB(120, 120, 130)
-							if s := a.npArt; s != nil && !s.failed {
-								tint = s.tint
-							}
-							curArt := art
-							if cur != tr {
-								curArt = a.art.get(sized(cur.Album.ImageURL, 600), true)
-							}
-							box.Children(func() { a.retroPlayer(playerStyle, cur, curArt, size, tint) })
-							return
-						}
-						radius := a.npRadius(16, size)
-						getArt := func() *artwork {
-							a.sigUI.artRev.Get()
-							return a.art.get(sized(cur.Album.ImageURL, 600), true)
-						}
-						getBmp := func() *ui.Bitmap { return bitmap(getArt()) }
-						in := artFadeIn(getBmp)
-						isMissing := func() bool {
-							curArt := getArt()
-							return cur.Album.ImageURL == "" || (curArt != nil && curArt.failed)
-						}
-						box := ui.Box().Style(
-							mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill),
-							mygostyle.Radius(radius),
-							mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 30, Blur: 60, Spread: -12, Color: mygostyle.RGBA(0, 0, 0, 0.55)}),
-							mygostyle.Dynamic(func() mygostyle.Attr {
-								// 无封面或加载失败时显示默认封面；加载中只显示空卡片，避免每次加载都闪现音符。
-								switch {
-								case isMissing():
-									return mygostyle.Of(
-										ui.GradientFill(ui.LinearGradient{Angle: 160, Oklab: true, From: mygostyle.RGB(84, 84, 92), To: mygostyle.RGB(38, 38, 44)}),
-										mygostyle.BorderWidth(1), mygostyle.BorderColor(white.Alpha(0.07)),
-										mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
-									)
-								case in.Get() < 1:
-									return mygostyle.Background(white.Alpha(0.08))
-								default:
-									return mygostyle.Of()
-								}
-							}),
-						)
-						a.npBreathe(box, scale)
-						box.Children(func() {
-							ui.Show(isMissing, func() {
-								ui.Icon(iconNote).Style(mygostyle.Width(size*0.3), mygostyle.Height(size*0.3), mygostyle.TextColor(white.Alpha(0.32)))
-							})
-							artImageReactive(getBmp, radius, in)
-							ui.Show(func() bool { return shine.Get() > 0.01 }, func() {
-								glare := ui.Box().Style(mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0)).PassThrough(true).Draw(func(p *ui.Painter, r ui.Rect) {
-									sh := shine.Peek()
-									if sh <= 0.01 {
-										return
-									}
-									g := glareShader()
-									g.vals.Vec2(g.center, gx.Peek(), gy.Peek()).
-										Float(g.core, r.W*0.16).
-										Float(g.sigma, r.W*0.225).
-										Float(g.alpha, 0.26*sh)
-									g.sh.Draw(p, r, shader.Options{Radius: radius, Values: g.vals})
-								})
-								ui.Effect(func() {
-									shine.Get()
-									gx.Get()
-									gy.Get()
-									glare.Repaint()
-								})
-							})
-						})
-					})
-				})
-			})
+			}
 		})
 	})
 }
 
 // letSwipeGo 按位移决定甩出或回弹。
-func (a *app) letSwipeGo(size float32, fling func(int), offSig *ui.Signal[ui.Point]) {
+func (a *app) letSwipeGo(size float32, fling func(int)) {
 	cs := &a.npCoverState
 	switch {
 	case cs.swipe < -size*0.3:
@@ -436,7 +254,6 @@ func (a *app) letSwipeGo(size float32, fling func(int), offSig *ui.Signal[ui.Poi
 		fling(-1)
 	default:
 		cs.off = ui.Point{}
-		offSig.Set(ui.Point{})
 	}
 	cs.swipe, cs.decided = 0, true
 }

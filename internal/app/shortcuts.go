@@ -124,7 +124,7 @@ func (b keyBinding) accelerator() string {
 	return strings.Join(append(parts, b.Key), "+")
 }
 
-func (a *app) shortcutRun(id string) {
+func (a *app) shortcutRun(id string, c *ui.Context) {
 	switch id {
 	case "play":
 		a.pl.TogglePlay()
@@ -148,7 +148,7 @@ func (a *app) shortcutRun(id string) {
 		a.nowPlaying = !a.nowPlaying && a.pl.Current() != nil
 	case "search":
 		a.nowPlaying = false
-		a.searchBox.Focus()
+		a.searchBox.Focus(c)
 	case "back":
 		a.back()
 	case "forward":
