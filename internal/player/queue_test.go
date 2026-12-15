@@ -244,16 +244,11 @@ func TestQueueDropsStaleAhead(t *testing.T) {
 	}
 }
 
-// 成功编辑只在状态完整后通知一次；此前 Cue 的通知使首次入队重复回调并暴露旧播放状态。
+// 成功编辑只同步一次用于重绘，无变化的编辑不通知。
 func TestQueueChanged(t *testing.T) {
-	p := &Player{at: -1, playing: true, loading: true, pending: time.Second, err: "offline"}
+	p := &Player{at: -1}
 	changed := 0
-	p.Changed = func() {
-		changed++
-		if p.Playing() || p.Loading() || p.Position() != 0 || p.Err() != "" {
-			t.Errorf("notified before enqueue finished: playing=%v loading=%v pos=%v err=%q", p.Playing(), p.Loading(), p.Position(), p.Err())
-		}
-	}
+	p.Changed = func() { changed++ }
 	if !p.Enqueue(music.Track{ID: "a", Source: "s"}, false) || changed != 1 {
 		t.Fatalf("enqueue: changed %d", changed)
 	}

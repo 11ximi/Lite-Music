@@ -7,10 +7,9 @@ import (
 	"sync"
 
 	"github.com/egoist/mygo/audio"
+	_ "github.com/egoist/mygo/audio/aac" // MP4 中的 AAC
 	"github.com/egoist/mygo/audio/flac"
 	"github.com/egoist/mygo/audio/mp4"
-
-	_ "github.com/YisuCoder/Lite-Music/internal/aac" // MP4 中的 AAC
 )
 
 // downloadFile 让 MyGo 的解码器像文件一样读取下载：未到达的字节会等待。

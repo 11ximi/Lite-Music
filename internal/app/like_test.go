@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -317,7 +316,7 @@ func stageFrames(t *testing.T, style, path string) {
 func coveredSong(a *app) music.Track {
 	tr := song("7", "Northern Lights", "Solveig")
 	tr.Album = music.Album{ID: "8", Name: "Polar Night", ImageURL: "cover:polar"}
-	giveCover(a, tr.Album.ImageURL, coverImage(mygostyle.RGB(40, 90, 170), mygostyle.RGB(220, 120, 160)))
+	giveCover(a, tr.Album.ImageURL, coverImage(ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)))
 	return tr
 }
 
@@ -395,7 +394,7 @@ func TestPlayerBarWidths(t *testing.T) {
 	var strip *image.RGBA
 	y := 0
 	for i, w := range widths {
-		tt := ui.NewTester(a.view, float32(w), 600)
+		tt := ui.NewTester(a.view, w, 600)
 		tt.Frame()
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / float32(w)
@@ -425,14 +424,14 @@ func TestVolumePopoverFrames(t *testing.T) {
 			a := newTestApp()
 			a.pl.Cue([]music.Track{song("7", "迷星叫", "MyGO!!!!!")})
 			a.setVolume(0.63)
-			tt := ui.NewTester(a.view, float32(size[0]), float32(size[1]))
+			tt := ui.NewTester(a.view, size[0], size[1])
 			tt.SetDark(dark)
 			tt.Frame()
 			r, ok := tt.Find("Mute")
 			if !ok {
 				t.Fatal("no volume button")
 			}
-			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+			tt.Move(r.X+r.W/2, r.Y+r.H/2)
 			tt.Advance(time.Second)
 			tt.Frame()
 			if !a.volumeOpen || !tt.HasText("63%") {

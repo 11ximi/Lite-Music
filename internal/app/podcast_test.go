@@ -27,7 +27,7 @@ func TestPodcastVirtualEpisodes(t *testing.T) {
 	if a.underTop || !a.underBottom {
 		t.Fatalf("initial edges: top %v bottom %v", a.underTop, a.underBottom)
 	}
-	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
+	tt.Scroll(800, 400, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()
@@ -71,7 +71,7 @@ func TestPodcastVirtualPagination(t *testing.T) {
 	if d.page.loading {
 		t.Fatal("requested the next page while its footer was far outside the viewport")
 	}
-	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
+	tt.Scroll(800, 400, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()
@@ -83,7 +83,7 @@ func TestPodcastVirtualPagination(t *testing.T) {
 	if len(d.episodes) != 101 || d.page.more || d.page.loading {
 		t.Fatalf("episodes %d, page %+v", len(d.episodes), d.page)
 	}
-	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
+	tt.Scroll(800, 400, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()

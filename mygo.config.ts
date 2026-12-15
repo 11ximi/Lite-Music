@@ -5,13 +5,9 @@ export default () => ({
   slug: "lite-music",
   version: "0.3.1",
   out: "build",
-  // 图标已嵌入可执行文件，不再在安装目录重复一份；app.ico 随资源安装，供快捷方式与窗口使用。
+  // 图标已嵌入可执行文件，不再在安装目录重复一份；更新源启用前无需运行时图标。
   resourcesExclude: ["icon.png", "icon-dev.png"],
-  // 自动更新的公开密钥；私钥只放在 GitHub Secrets（MYGO_UPDATER_PRIVATE_KEY）与本机备份里。
-  updates: {
-    publicKey: "qujpi2qTmn/SKe6asgHLqEhtlyCxZGfxTmkAPlG572I=",
-    github: "11ximi/Lite-Music",
-  },
+  // 尚未配置 Lite 自己的发布源与签名密钥，暂不启用自动更新。
   windows: {
     displayName: "Lite",
     installDirName: "Lite",
