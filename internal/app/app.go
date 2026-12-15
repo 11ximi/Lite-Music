@@ -61,7 +61,6 @@ type app struct {
 	art   *artCache
 	pl    *player.Player
 	pal   palette
-	sigUI appSignals
 
 	// libs 是启用的音源，第一个为内置音源；各音源的状态在其 library 中。
 	// 当前音源的 library 被内嵌，a.mine 即当前音源的内容，
@@ -94,17 +93,18 @@ type app struct {
 	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
+	trackList   ui.ListState
 	locateCache locateCache
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
-	pageScroll      *ui.ScrollState
-	navScroll       *ui.ScrollState
-	scrolled        route           // pageScroll 所属页面
+	pageScroll      ui.ScrollState
+	navScroll       ui.ScrollState
+	scrolled        route           // trackList 和 pageScroll 所属页面
 	browseRowsCache browseRowsCache // 当前浏览页的分行结果，刷新或列数变化后重建
 
 	mineCollapsed, savedCollapsed bool
 
 	query     string
-	searchBox ui.Element
+	searchBox ui.Handle
 
 	shortcutEditing string // 当前正在录入快捷键的操作。
 	shortcutError   string // 录入或保存失败的提示。
@@ -120,7 +120,7 @@ type app struct {
 	settingsShortcutTab  int    // 快捷键页选中的分组：0 应用内，1 全局
 	settingsShortcutSeen bool   // 本次进入快捷键页时已按失败状态选择过分组
 	settingsQuery        string // 设置中的搜索关键词
-	settingsSearchBox    ui.Element
+	settingsSearchBox    ui.Handle
 	settingsUnderTop     bool   // 设置页已滚动到顶部边缘下方
 	settingsToast        string // 设置窗口视口内的一次性提示
 	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
@@ -136,10 +136,11 @@ type app struct {
 	npStill     bool    // 是否原位滑入淡出，而非从播放器封面展开
 	npFrom      ui.Rect // 播放器封面，播放页从此展开
 	npPane      int     // 歌词、队列、舞台、评论或节目简介面板
-	lyricScroll *ui.ScrollState
+	lyricScroll ui.ScrollState
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  string
+	queueList   ui.ListState
 	queueAt     int // 队列面板上次滚动到的行，隐藏时为 -1
 	comments    commentState
 	tabCount    rollState // 评论标签上的计数及滚动状态
@@ -170,28 +171,22 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	settings           settings
-	settingsWin        *mygo.Window
-	settingsClosing    bool
-	settingsFadeCancel func()
-	lyricsWin          *mygo.Window // 独立桌面歌词窗口，关闭时销毁
-	desktop            desktopLyricsState
-	material           string      // 已应用的窗口材质
-	cacheUsed          int64       // 歌曲缓存占用字节数，测量前为 -1
-	trim               *time.Timer // 切页后归还空闲堆，连续切页时推迟
-	trimmed            time.Time   // 上次归还空闲堆的时间
-	trimFree           func()      // 归还空闲堆，测试中替换以免真的回收
-
-	upd updateState // 自动更新状态
+	settings    settings
+	settingsWin *mygo.Window
+	lyricsWin   *mygo.Window // 独立桌面歌词窗口，关闭时销毁
+	desktop     desktopLyricsState
+	material    string      // 已应用的窗口材质
+	cacheUsed   int64       // 歌曲缓存占用字节数，测量前为 -1
+	trim        *time.Timer // 切页后归还空闲堆，连续切页时推迟
+	trimmed     time.Time   // 上次归还空闲堆的时间
+	trimFree    func()      // 归还空闲堆，测试中替换以免真的回收
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
 	sessionDue   bool   // 是否该保存会话
 
 	// 测试中由 postFn 接收主线程任务，无需真实窗口。
-	postFn               func(func())
-	startSidebarOpen     bool
-	startCompanionClosed bool
+	postFn func(func())
 }
 
 // post 在主线程执行 fn 并重绘两个窗口；测试中没有窗口时直接丢弃。
@@ -210,12 +205,18 @@ func (a *app) post(fn func()) {
 }
 
 func (a *app) redraw() {
-	a.syncSignals()
-	a.bumpPlayback()
-	a.bumpLib()
-	a.bumpArt()
-	a.bumpSettings()
-	a.bumpDialog()
+	if a.win != nil {
+		a.win.Invalidate()
+	}
+	if a.notch != nil && a.notch.win != nil {
+		a.notch.win.Invalidate()
+	}
+	if a.settingsWin != nil {
+		a.settingsWin.Invalidate()
+	}
+	if a.lyricsWin != nil {
+		a.lyricsWin.Invalidate()
+	}
 }
 
 // shotHook 驱动应用生成设计检查截图。
@@ -357,7 +358,10 @@ func Run() error {
 		a.pl.Changed = func() {
 			a.keepSession()
 			a.syncCaptions()
-			a.bumpPlayback()
+			// 暂停、跳转和切歌可能不经过 post，仍需刷新独立歌词窗口。
+			if a.lyricsWin != nil {
+				a.lyricsWin.Invalidate()
+			}
 		}
 		a.volume = a.settings.Volume
 		a.pl.SetVolume(a.volume)
@@ -387,8 +391,6 @@ func Run() error {
 		}
 		a.boot()
 		a.recordPerformance()
-		a.startUpdates()
-		a.syncAppIcon()
 		a.loadWallpaper(a.settings.Wallpaper, false)
 		a.applyDesktopLyrics()
 		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。

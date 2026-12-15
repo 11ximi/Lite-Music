@@ -34,7 +34,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 		t.Fatal("did not greet as the song played")
 	}
 
-	tt := ui.NewTester(n.view, n.winW, n.winH)
+	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Turn On the Notch Player"); err != nil {
@@ -77,7 +77,7 @@ func TestNotchGreetingKeptUnderPointer(t *testing.T) {
 		t.Fatal("opened the player over the greeting")
 	}
 
-	tt := ui.NewTester(n.view, n.winW, n.winH)
+	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Turn On the Notch Player"); err != nil {
@@ -100,7 +100,7 @@ func TestFirstUseFrames(t *testing.T) {
 	a.pl.Cue([]music.Track{{ID: "7", Name: "NAINAINAI", Artists: []music.Artist{{Name: "ATARASHII GAKKO!"}}, Duration: 193877}})
 	main := ui.NewTester(a.view, 1200, 800) // 用于取得应用配色
 	main.Frame()
-	tt := ui.NewTester(n.view, n.winW, n.winH)
+	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
 	tt.Frame()
 	n.greet()
 	for _, ms := range []int{120, 600} {

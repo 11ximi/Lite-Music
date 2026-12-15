@@ -4,7 +4,6 @@ import (
 	"testing"
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -41,7 +40,7 @@ func TestDesktopLyricsModePicker(t *testing.T) {
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", ""))
 	tt := ui.NewTester(a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
 	settled(tt)
-	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
+	tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Lyrics Scroll Mode"); err != nil {
@@ -63,7 +62,7 @@ func TestDesktopLyricsColorPicker(t *testing.T) {
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", ""))
 	tt := ui.NewTester(a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
 	settled(tt)
-	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
+	tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Text Color"); err != nil {
@@ -95,14 +94,14 @@ func TestDesktopLyricsEyedropper(t *testing.T) {
 	a.pl.Seek(12 * time.Second)
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", ""))
 	ch := posts(a)
-	var done func(s.Color, bool)
+	var done func(ui.Color, bool)
 	old := desktopLyricsPickColor
-	desktopLyricsPickColor = func(fn func(s.Color, bool)) { done = fn }
+	desktopLyricsPickColor = func(fn func(ui.Color, bool)) { done = fn }
 	defer func() { desktopLyricsPickColor = old }()
 
 	tt := ui.NewTester(a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
 	settled(tt)
-	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
+	tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Text Color"); err != nil {
@@ -114,7 +113,7 @@ func TestDesktopLyricsEyedropper(t *testing.T) {
 	if done == nil {
 		t.Fatal("the eyedropper did not start")
 	}
-	done(s.Hex("#0a0b0c"), true)
+	done(ui.Hex("#0a0b0c"), true)
 	runPost(t, ch)
 	if a.settings.DesktopLyricsCustomColor != "#0a0b0c" {
 		t.Errorf("custom color %q after picking, want #0a0b0c", a.settings.DesktopLyricsCustomColor)
@@ -125,9 +124,9 @@ func TestDesktopLyricsEyedropper(t *testing.T) {
 func TestDesktopLyricsCustomAccent(t *testing.T) {
 	for _, c := range []struct {
 		value string
-		want  s.Color
+		want  ui.Color
 	}{
-		{"#12AbEf", s.Hex("#12abef")},
+		{"#12AbEf", ui.Hex("#12abef")},
 		{"#12345", paletteFor(ui.DarkTheme()).accent},
 		{"#xyzxyz", paletteFor(ui.DarkTheme()).accent},
 	} {

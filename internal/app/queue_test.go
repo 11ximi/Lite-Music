@@ -232,7 +232,7 @@ func TestQueueLocateCurrent(t *testing.T) {
 	tt := ui.NewTester(a.view, 1200, 800)
 	settled(tt)
 
-	tt.Scroll(ui.Point{X: 900, Y: 400}, 0, 10000)
+	tt.Scroll(900, 400, 0, 10000)
 	settled(tt)
 	if err := tt.Click("Locate Current Song"); err != nil {
 		t.Fatal(err)

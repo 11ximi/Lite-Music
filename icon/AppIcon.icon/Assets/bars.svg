@@ -1,10 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-<defs>
-<linearGradient id="coral" x1="0.3" y1="0" x2="0.7" y2="1">
-<stop offset="0" stop-color="#FF7B5E"/>
-<stop offset="0.55" stop-color="#F25A5C"/>
-<stop offset="1" stop-color="#E24462"/>
-</linearGradient>
-</defs>
-<g fill="none" stroke="url(#coral)" stroke-width="116" stroke-linecap="round" stroke-linejoin="round"><path d="M336,602V422"/><path d="M512,712V312"/><path d="M688,648V376"/></g>
+<g fill="none" stroke="#E0563A" stroke-width="120" stroke-linecap="round" stroke-linejoin="round"><path d="M300,700V470"/><path d="M512,700V330"/><path d="M724,700V410"/></g>
 </svg>

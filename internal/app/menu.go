@@ -6,23 +6,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// updateMenuItem 按更新状态给出唯一的检查入口；此构建不能自更新时不显示。
-func (a *app) updateMenuItem(run func(func()) func(*mygo.MenuItem, *mygo.Window)) *mygo.MenuItem {
-	if a.upd.unsupported {
-		return nil
-	}
-	switch {
-	case a.upd.ready:
-		return &mygo.MenuItem{Label: T("Restart"), Click: run(a.restartForUpdate)}
-	case a.upd.downloading:
-		return &mygo.MenuItem{Label: Tf("Downloading update… %s", a.updateProgressLabel()), Disabled: true}
-	case a.upd.checking:
-		return &mygo.MenuItem{Label: T("Checking for updates…"), Disabled: true}
-	}
-	return &mygo.MenuItem{Label: T("Check for Updates…"), Click: run(func() { a.checkUpdates(true) })}
-}
-
-// setMenu 按当前语言创建应用和播放菜单，切换语言或更新状态后重建。
+// setMenu 按当前语言创建应用和播放菜单，切换语言后重建。
 func (a *app) setMenu() {
 	run := func(fn func()) func(*mygo.MenuItem, *mygo.Window) {
 		return func(*mygo.MenuItem, *mygo.Window) {
@@ -41,9 +25,6 @@ func (a *app) setMenu() {
 	name := mygo.App.Name()
 	appMenu := []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: Tf("About %s", name)},
-	}
-	if item := a.updateMenuItem(run); item != nil {
-		appMenu = append(appMenu, item)
 	}
 	appMenu = append(appMenu,
 		mygo.Separator(),

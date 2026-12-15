@@ -17,7 +17,7 @@ func TestMainCloseAskEveryTime(t *testing.T) {
 	defer func() { quitApplication, hideMainToTray = oldQuit, oldHide }()
 	quitApplication = func() { quit++ }
 	hideMainToTray = func(*app) bool { hide++; return true }
-	tt := ui.NewTester(func() { a.closeMainDialog(a.pal) }, 900, 600)
+	tt := ui.NewTester(func(c *ui.Context) { a.closeMainDialog(c, a.pal) }, 900, 600)
 	for _, label := range []string{"Quit", "Minimize to Tray"} {
 		a.requestMainClose()
 		settled(tt)
@@ -63,7 +63,7 @@ func TestMainCloseRememberChoice(t *testing.T) {
 			quitApplication = func() { quit++ }
 			hideMainToTray = func(*app) bool { hide++; return true }
 			a.requestMainClose()
-			tt := ui.NewTester(func() { a.closeMainDialog(a.pal) }, 900, 600)
+			tt := ui.NewTester(func(c *ui.Context) { a.closeMainDialog(c, a.pal) }, 900, 600)
 			settled(tt)
 			if err := tt.Click("Remember My Choice"); err != nil {
 				t.Fatal(err)

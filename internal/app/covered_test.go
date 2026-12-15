@@ -29,13 +29,12 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 	for _, r := range []route{{page: pagePlaylist, id: "42"}, {page: pageHome}} {
 		a.open(r)
 		tt.Frame()
-		tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 2400, false, 0)
+		tt.Wheel(700, 400, 0, 2400)
 		tt.Advance(time.Second)
 		tt.Frame()
 		before := shown(tt)
 
 		a.nowPlaying = true
-		a.syncSignals()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -44,7 +43,6 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		}
 
 		a.nowPlaying = false
-		a.syncSignals()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -71,7 +69,7 @@ func shown(tt *ui.Tester) string {
 // firstShown 返回页面未滚动时显示的文本。
 func firstShown(a *app) string {
 	b := *a
-	b.pageScroll = ui.NewScrollState()
+	b.trackList, b.pageScroll = ui.ListState{}, ui.ScrollState{}
 	tt := ui.NewTester(b.view, 1200, 800)
 	tt.Frame()
 	return shown(tt)

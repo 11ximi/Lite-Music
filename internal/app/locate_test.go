@@ -39,7 +39,7 @@ func TestLocateCurrentList(t *testing.T) {
 		t.Fatalf("定位键未处于列表右下角：%+v，存在 %v", button, ok)
 	}
 	for range 2 {
-		tt.Scroll(ui.Point{X: 800, Y: 400}, 0, -100000)
+		tt.Scroll(800, 400, 0, -100000)
 		settled(tt)
 		if err := tt.Click("Locate Current Song"); err != nil {
 			t.Fatal(err)
@@ -56,38 +56,6 @@ func TestLocateCurrentList(t *testing.T) {
 	}
 }
 
-// 定位栏不拦截歌曲时长的点击；此前最小窗口的定位键盖住第 5 首歌曲的时长。
-func TestLocateRailKeepsDurationClickable(t *testing.T) {
-	a := newTestApp()
-	tracks := framesTracks(a)
-	a.playlists["list"] = &music.Playlist{ID: "list", Name: "Playlist", Tracks: tracks}
-	a.freshPl["list"] = true
-	a.open(route{page: pagePlaylist, src: "fake", id: "list"})
-	a.pl.Cue(tracks)
-	tt := ui.NewTester(a.view, 880, 580)
-	settled(tt)
-	button, ok := tt.Find("Locate Current Song")
-	if !ok {
-		t.Fatal("locate button missing")
-	}
-	duration, ok := tt.Find(clock(tracks[4].Length()))
-	if !ok || duration.X+duration.W+8 > button.X {
-		t.Fatalf("duration overlaps locate rail: duration=%+v button=%+v", duration, button)
-	}
-	first, ok := tt.Find(tracks[0].Name)
-	if !ok {
-		t.Fatal("first track missing")
-	}
-	tt.ClickAt(ui.Point{X: button.X + button.W/2, Y: first.Y + first.H/2})
-	if a.pl.Current().ID != tracks[0].ID || a.pl.Playing() {
-		t.Fatal("clicking the empty locate rail changed playback")
-	}
-	tt.ClickAt(ui.Point{X: duration.X + duration.W/2, Y: duration.Y + duration.H/2})
-	if a.pl.Current().ID != tracks[4].ID {
-		t.Fatalf("clicking duration selected %q, want %q", a.pl.Current().ID, tracks[4].ID)
-	}
-}
-
 // 设置 MM_FRAMES 后保存深浅主题和窄窗口的悬浮定位键，人工检查其位置与列表的关系。
 func TestLocateFrames(t *testing.T) {
 	dir := framesDir(t)
@@ -98,7 +66,7 @@ func TestLocateFrames(t *testing.T) {
 			a.open(r)
 			a.pl.Cue(a.playlists[r.id].Tracks)
 			a.pl.Jump(60)
-			tt := ui.NewTesterWith(a.view, float32(width), 800, ui.TesterOptions{Dark: dark})
+			tt := ui.NewTesterWith(a.view, width, 800, ui.TesterOptions{Dark: dark})
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("locate-%v-%d.png", dark, width), tt.Image())
 		}

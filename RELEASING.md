@@ -1,6 +1,6 @@
 # 版本与发布规范
 
-本文档是 Lite 的单一权威发布规范，约束版本号决策、发布准入门禁、标准发布流程、平台声明与事故回滚。所有 GitHub Release 均通过 [`.github/workflows/release.yml`](.github/workflows/release.yml) 构建草稿并在检查后转正；Lite 已配置自动更新源（`updates.github`），`release.yml` 在配置签名密钥后用 `-upload` 上传签名清单，已安装应用据此自更新。
+本文档是 Lite 的单一权威发布规范，约束版本号决策、发布准入门禁、标准发布流程、平台声明与事故回滚。所有 GitHub Release 均通过 [`.github/workflows/release.yml`](.github/workflows/release.yml) 构建草稿并在检查后转正；Lite 当前未配置自动更新源，已安装应用不会自动更新。
 
 ---
 
@@ -120,7 +120,7 @@
 | --- | --- | --- |
 | `MACOS_CERTIFICATE`, `MACOS_CERTIFICATE_PASSWORD` | 可选 | Developer ID 证书（base64 `.p12`），未配置时自动跳过并按 `mygo.config.ts` 的 `signingIdentity: "-"` 产出未公证包 |
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | 可选 | 公证 macOS 磁盘镜像；需与证书同时配置，缺省时自动跳过 |
-| `MYGO_UPDATER_PRIVATE_KEY` | 是（自动更新） | 签名自动更新包的私钥；缺失时仍能构建安装包，但不产出更新清单，已安装应用不会自动更新 |
+| `MYGO_UPDATER_PRIVATE_KEY` | 可选 | 签名自动更新；当前 `mygo.config.ts` 未启用自动更新源，无需配置 |
 
 ### 字幕库
 
