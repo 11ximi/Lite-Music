@@ -1,0 +1,251 @@
+name: CI and packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CGO_ENABLED: '0'
+  GOFLAGS: -mod=readonly
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Check and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Verify dependencies
+        run: |
+          go mod download
+          go mod verify
+      - name: Check package version and changelog
+        run: go run ./tools/ci version
+      - name: Check formatting
+        run: ./tools/gofmt --check .
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -timeout 15m ./...
+      - name: Cross-compile check
+        run: |
+          GOOS=windows GOARCH=amd64 go build ./...
+          GOOS=windows GOARCH=arm64 go build ./...
+          GOOS=darwin GOARCH=arm64 go build ./...
+          GOOS=darwin GOARCH=amd64 go build ./...
+          GOOS=linux GOARCH=amd64 go build ./...
+          GOOS=linux GOARCH=arm64 go build ./...
+      - name: Validate workflow
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
+
+  package:
+    name: Package ${{ matrix.target }}
+    needs: check
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: windows-amd64
+            platform: windows/amd64
+            runner: windows-2022
+          - target: windows-arm64
+            platform: windows/arm64
+            runner: windows-2022
+          - target: darwin-arm64
+            platform: darwin/arm64
+            runner: macos-15
+          - target: darwin-amd64
+            platform: darwin/amd64
+            runner: macos-15
+          - target: linux-amd64
+            platform: linux/amd64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            platform: linux/arm64
+            runner: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Download dependencies
+        run: go mod download
+      - name: Test Windows platform behavior
+        if: matrix.target == 'windows-amd64'
+        run: go test -timeout 20m ./internal/...
+      - name: Test macOS platform behavior
+        if: matrix.target == 'darwin-arm64'
+        run: go test -timeout 20m ./internal/...
+      - name: Configure macOS signing and notarization
+        if: startsWith(matrix.target, 'darwin-')
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [[ -n "$MACOS_CERTIFICATE" ]]; then
+            if [[ -z "$MACOS_CERTIFICATE_PASSWORD" ]]; then
+              echo 'MACOS_CERTIFICATE requires MACOS_CERTIFICATE_PASSWORD.' >&2
+              exit 1
+            fi
+            keychain="$RUNNER_TEMP/lite-signing.keychain-db"
+            keychain_password=$(openssl rand -base64 24)
+            p12_path="$RUNNER_TEMP/lite-dev-id.p12"
+            trap 'rm -f "$p12_path"' EXIT
+
+            security create-keychain -p "$keychain_password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$keychain_password" "$keychain"
+
+            printf '%s' "$MACOS_CERTIFICATE" | tr -d '[:space:]' | base64 --decode > "$p12_path"
+            chmod 600 "$p12_path"
+            security import "$p12_path" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+            rm -f "$p12_path"
+
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
+            security list-keychains -d user -s "$keychain" login.keychain-db
+            security default-keychain -d user -s "$keychain"
+
+            if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_PASSWORD" ]]; then
+              xcrun notarytool store-credentials notary \
+                --keychain "$keychain" \
+                --apple-id "$APPLE_ID" \
+                --team-id "$APPLE_TEAM_ID" \
+                --password "$APPLE_APP_PASSWORD"
+              printf 'MACOS_NOTARIZE=true\n' >> "$GITHUB_ENV"
+            else
+              printf 'MACOS_NOTARIZE=false\n' >> "$GITHUB_ENV"
+            fi
+            {
+              printf 'MACOS_SIGNED=true\n'
+              printf 'MACOS_SIGNING_KEYCHAIN=%s\n' "$keychain"
+            } >> "$GITHUB_ENV"
+          else
+            echo '::warning::MACOS_CERTIFICATE is not set; building macOS package with ad-hoc signing and skipping notarization.'
+            {
+              printf 'MACOS_SIGNED=false\n'
+              printf 'MACOS_NOTARIZE=false\n'
+            } >> "$GITHUB_ENV"
+          fi
+      - name: Build and collect packages
+        env:
+          TARGET_PLATFORM: ${{ matrix.platform }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          extra_args=()
+          if [[ "$TARGET_PLATFORM" == darwin/* ]]; then
+            if [[ "${MACOS_SIGNED:-false}" != true ]]; then
+              extra_args+=(-sign - -skip-notarize)
+            elif [[ "${MACOS_NOTARIZE:-false}" != true ]]; then
+              extra_args+=(-skip-notarize)
+            fi
+          fi
+          go run ./tools/ci build "$TARGET_PLATFORM" "${extra_args[@]}"
+      - name: Clean up macOS signing keychain
+        if: always() && startsWith(matrix.target, 'darwin-')
+        run: |
+          rm -f "$RUNNER_TEMP/lite-dev-id.p12"
+          if [[ -n "${MACOS_SIGNING_KEYCHAIN:-}" && -f "$MACOS_SIGNING_KEYCHAIN" ]]; then
+            security delete-keychain "$MACOS_SIGNING_KEYCHAIN" || true
+          fi
+      - uses: actions/upload-artifact@v6
+        with:
+          name: packages-${{ matrix.target }}
+          path: dist/release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: Publish GitHub release
+    needs: [check, package]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: packages-*
+          path: release
+          merge-multiple: true
+      - name: Verify and combine checksums
+        working-directory: release
+        run: |
+          shopt -s nullglob
+          manifests=(SHA256SUMS-*.txt)
+          if [[ ${#manifests[@]} -ne 6 ]]; then
+            echo "Expected checksums from all six package jobs, found ${#manifests[@]}." >&2
+            exit 1
+          fi
+          for manifest in "${manifests[@]}"; do
+            sha256sum --check "$manifest"
+          done
+          cat "${manifests[@]}" | sort -k2 > SHA256SUMS.txt
+          rm -- "${manifests[@]}"
+      - name: Publish packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          go run ./tools/ci notes "$RELEASE_TAG" > release-notes.md
+          if ! test -s release-notes.md; then
+            echo 'Missing release notes in CHANGELOG.md.' >&2
+            exit 1
+          fi
+          publish_flags=(--latest)
+          create_flags=()
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            publish_flags=(--prerelease)
+            create_flags=(--prerelease)
+          fi
+          # Upload everything to a draft before publishing. A retry may complete
+          # its draft, but must never overwrite an already-published release.
+          if is_draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [[ "$is_draft" != true ]]; then
+              echo 'Refusing to overwrite a published release.' >&2
+              exit 1
+            fi
+          else
+            gh release create "$RELEASE_TAG" --verify-tag --draft \
+              --title "Lite $RELEASE_TAG" \
+              --notes-file release-notes.md "${create_flags[@]}"
+          fi
+          gh release upload "$RELEASE_TAG" release/* --clobber
+          gh release edit "$RELEASE_TAG" --draft=false "${publish_flags[@]}"
