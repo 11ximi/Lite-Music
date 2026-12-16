@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
@@ -42,7 +40,7 @@ func TestStationPlaysAndGoesOn(t *testing.T) {
 		}
 		return b, nil
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Start Listening"); err != nil {
 		t.Fatal(err)
@@ -113,7 +111,7 @@ func TestLeaveRadio(t *testing.T) {
 	a.pl.SetLyrics(nil)
 	a.pl.AttachRadio(radioName("fake", &a.stations[0]), func(func([]music.Track)) {})
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -149,7 +147,7 @@ func TestStationSwitch(t *testing.T) {
 		asked <- id
 		return sourced(song(id+"1", "一"), song(id+"2", "二"), song(id+"3", "三")), nil
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Second"); err != nil {
 		t.Fatal(err)

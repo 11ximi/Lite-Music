@@ -179,6 +179,7 @@ func (a *app) desktopLockNotice() {
 			}
 		})
 	})
+	a.modelChanged()
 	if a.lyricsWin != nil {
 		a.lyricsWin.Invalidate()
 	}
@@ -192,6 +193,7 @@ func (a *app) desktopDismissNotice() {
 	}
 	a.desktop.notice = ""
 	desktopLyricsClearNoticeClick()
+	a.modelChanged()
 	if a.lyricsWin != nil {
 		a.lyricsWin.Invalidate()
 	}

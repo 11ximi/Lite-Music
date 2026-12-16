@@ -102,6 +102,8 @@ type settings struct {
 	Shortcuts map[string]keyBinding `json:"shortcuts,omitempty"`
 	// GlobalShortcuts 保存应用在后台也生效的快捷键；没有默认绑定。
 	GlobalShortcuts map[string]keyBinding `json:"globalShortcuts,omitempty"`
+	// NoAutoUpdate 关闭后台检查并下载更新；默认开启。
+	NoAutoUpdate bool `json:"noAutoUpdate,omitempty"`
 
 	path string // 设置加载和保存的位置
 }

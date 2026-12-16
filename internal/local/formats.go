@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	_ "github.com/egoist/mygo/audio/aac"  // 注册 MP4 中的 AAC 解码器
-	_ "github.com/egoist/mygo/audio/flac" // 注册 MP4 中的 FLAC 解码器
+	_ "github.com/YisuCoder/Lite-Music/internal/aac" // 注册 MP4 中的 AAC 解码器（Linux 保持纯 Go）
+	_ "github.com/egoist/mygo/audio/flac"            // 注册 MP4 中的 FLAC 解码器
 	"github.com/egoist/mygo/audio/mp4"
 )
 

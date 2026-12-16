@@ -17,6 +17,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
@@ -28,7 +29,7 @@ import (
 type artwork struct {
 	bmp      *ui.Bitmap
 	backdrop *ui.Bitmap
-	tint     ui.Color // 封面最鲜艳的颜色
+	tint     style.Color // 封面最鲜艳的颜色
 	failed   bool
 	used     time.Time // 上次请求时间
 	size     int       // 保留的字节数：封面数据、纹理及背景像素
@@ -165,7 +166,7 @@ type artLoad struct {
 	src  *artSource
 	bmp  *ui.Bitmap
 	img  image.Image
-	tint ui.Color
+	tint style.Color
 	size int
 	err  error
 	n    int // 等待该加载的数量，在主线程计数
@@ -510,7 +511,7 @@ func shrink(img image.Image, n int) *image.RGBA {
 }
 
 // dominantColor 取覆盖较广的鲜艳色相，并平均该色相的饱和像素。
-func dominantColor(img image.Image) ui.Color {
+func dominantColor(img image.Image) style.Color {
 	small := shrink(img, 24)
 	const buckets = 18
 	var weight [buckets]float64
@@ -536,10 +537,10 @@ func dominantColor(img image.Image) ui.Color {
 	}
 	if weight[best] < 2 {
 		n := float64(len(small.Pix) / 4)
-		return ui.RGB(uint8(gray[0]/n*255), uint8(gray[1]/n*255), uint8(gray[2]/n*255))
+		return style.RGB(uint8(gray[0]/n*255), uint8(gray[1]/n*255), uint8(gray[2]/n*255))
 	}
 	w := weight[best]
-	return ui.RGB(uint8(sum[best][0]/w*255), uint8(sum[best][1]/w*255), uint8(sum[best][2]/w*255))
+	return style.RGB(uint8(sum[best][0]/w*255), uint8(sum[best][1]/w*255), uint8(sum[best][2]/w*255))
 }
 
 func hsv(r, g, b float64) (h, s, v float64) {

@@ -13,7 +13,7 @@ func TestBackAndForward(t *testing.T) {
 	a := newTestApp()
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{{ID: "1", Name: "一张相片"}}}
 	a.stationsOnce = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	stations, list := route{page: pageStations, src: "fake"}, route{page: pagePlaylist, src: "fake", id: "42"}
 	a.open(stations)
 	a.open(list)

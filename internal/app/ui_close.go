@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -71,26 +72,58 @@ func (a *app) performMainClose(action string) {
 }
 
 // closeMainDialog 让用户选择退出或保留后台播放，取消时不改变设置。
-func (a *app) closeMainDialog(c *ui.Context, p palette) {
-	d := &a.closing
-	ui.DialogBase(c.Key("close-main"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		panel.Width(420).Padding(24).Radius(18).Gap(14).
-			Background(p.bg).Border(1, p.hairline).
-			Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4))
-		ui.Text(c, T("Close the Main Window?")).FontSize(17).FontWeight(700)
-		ui.Text(c, T("Quit the app, or keep playing in the tray.")).FontSize(13).TextColor(p.muted)
-		ui.Checkbox(c.Key("remember-close"), &d.remember, T("Remember My Choice"))
-		ui.Row(c).Gap(10).Justify(ui.End).Children(func() {
-			if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
+func (a *app) closeMainDialog(p palette) {
+	open := ui.NewSignal(a.closing.open)
+	ui.Watch(func() bool {
+		a.watchModel()
+		return a.closing.open
+	}, func(next, _ bool) {
+		if open.Peek() != next {
+			open.Set(next)
+		}
+	})
+	ui.Watch(open.Get, func(next, prev bool) {
+		if next != prev && a.closing.open != next {
+			a.closing.open = next
+			if !next {
+				a.closing.remember = false
+			}
+			a.modelChanged()
+		}
+	})
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
+		panel.Key("close-main").Style(
+			s.Width(420), s.Padding(24), s.Radius(18), s.Gap(14),
+			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline),
+			s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}),
+		)
+		ui.Text(T("Close the Main Window?")).Style(s.FontSize(17), s.FontWeight(700))
+		ui.Text(T("Quit the app, or keep playing in the tray.")).Style(s.FontSize(13), s.TextColor(p.muted))
+		remember := ui.NewSignal(a.closing.remember)
+		ui.Watch(func() bool {
+			a.watchModel()
+			return a.closing.remember
+		}, func(next, _ bool) {
+			if remember.Peek() != next {
+				remember.Set(next)
+			}
+		})
+		ui.Checkbox(remember, T("Remember My Choice")).Key("remember-close").OnChange(func() {
+			a.closing.remember = remember.Peek()
+		})
+		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
 				a.closing = closeDialog{}
-			}
-			if pillButton(c.Key("tray"), nil, T("Minimize to Tray"), p.hover.Over(p.bg), p.text).Clicked() {
+				open.Set(false)
+				a.modelChanged()
+			})
+			pillButton(nil, T("Minimize to Tray"), p.hover.Over(p.bg), p.text).OnClick(func() {
 				a.performMainClose("tray")
-			}
-			if pillButton(c.Key("quit"), nil, T("Quit"), p.accent, p.onAccent).Clicked() {
+			})
+			pillButton(nil, T("Quit"), p.accent, p.onAccent).OnClick(func() {
 				a.performMainClose("quit")
-			}
+			})
 		})
 	})
 }

@@ -1,0 +1,300 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// fakeUpdates 替换自动更新用到的网络与重启入口，测试结束后恢复。
+func fakeUpdates(t *testing.T, enabled bool, check func(context.Context) (*mygo.Update, error), install func(context.Context, *mygo.Update, func(int64, int64)) error) {
+	t.Helper()
+	realEnabled, realCheck, realInstall, realRelaunch, realRolledBack := updateEnabled, updateCheck, updateInstall, updateRelaunch, updateRolledBack
+	t.Cleanup(func() {
+		updateEnabled, updateCheck, updateInstall, updateRelaunch, updateRolledBack = realEnabled, realCheck, realInstall, realRelaunch, realRolledBack
+	})
+	updateEnabled = func() bool { return enabled }
+	updateRolledBack = func() string { return "" }
+	if check != nil {
+		updateCheck = check
+	}
+	if install != nil {
+		updateInstall = install
+	}
+	updateRelaunch = func() {}
+}
+
+// settleUpdate 执行主线程任务直到更新进入就绪或失败状态。
+func settleUpdate(t *testing.T, a *app, ch chan func()) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for a.upd.checking || a.upd.downloading {
+		if time.Now().After(deadline) {
+			t.Fatalf("the update did not settle: %+v", a.upd)
+		}
+		select {
+		case fn := <-ch:
+			fn()
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+}
+
+// 检查到新版本后在后台下载并安装，状态依次经过下载和就绪，播放不受影响。
+func TestUpdatesDownloadInBackground(t *testing.T) {
+	up := &mygo.Update{Version: "0.4.0"}
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) { return up, nil },
+		func(_ context.Context, got *mygo.Update, progress func(int64, int64)) error {
+			if got != up {
+				t.Errorf("installing %+v, want %+v", got, up)
+			}
+			progress(50, 100)
+			return nil
+		})
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	a.pl.Hold(5 * time.Second)
+	ch := posts(a)
+	a.checkUpdates(false)
+	settleUpdate(t, a, ch)
+	if !a.upd.ready || a.upd.version != "0.4.0" || a.upd.downloading {
+		t.Fatalf("state %+v", a.upd)
+	}
+	if a.toast != "" || a.settingsToast != "" {
+		t.Fatalf("a background update toasted %q / %q", a.toast, a.settingsToast)
+	}
+	if !a.pl.Playing() || a.pl.Position() != 5*time.Second {
+		t.Fatal("downloading an update changed playback")
+	}
+	if status, bad, _, _ := a.updateStatus(); bad || status != "Version 0.4.0 is installed. It starts when Lite restarts." {
+		t.Fatalf("status %q, bad %v", status, bad)
+	}
+}
+
+// 手动检查失败留在设置里，并给出可重试的就地提示；后台失败保持安静。
+func TestUpdateErrorsStayQuietInBackground(t *testing.T) {
+	failing := func(context.Context) (*mygo.Update, error) { return nil, errors.New("offline") }
+	fakeUpdates(t, true, failing, nil)
+	a := newTestApp()
+	ch := posts(a)
+	a.checkUpdates(false)
+	settleUpdate(t, a, ch)
+	if a.upd.checking || a.upd.err == "" {
+		t.Fatalf("state %+v", a.upd)
+	}
+	if a.toast != "" || a.settingsToast != "" {
+		t.Fatalf("a background failure toasted %q", a.toast)
+	}
+
+	b := newTestApp()
+	chb := posts(b)
+	b.checkUpdates(true)
+	settleUpdate(t, b, chb)
+	if b.upd.err == "" || b.toast == "" {
+		t.Fatalf("a manual failure left err %q, toast %q", b.upd.err, b.toast)
+	}
+	if b.upd.unsupported {
+		t.Fatal("a supported build was marked unsupported")
+	}
+}
+
+// 关闭自动更新后后台检查不再发出请求，重新打开立刻检查一次。
+func TestAutomaticUpdatesCanBeTurnedOff(t *testing.T) {
+	checked := make(chan struct{}, 1)
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) {
+		select {
+		case checked <- struct{}{}:
+		default:
+		}
+		return nil, nil
+	}, nil)
+	a := newTestApp()
+	a.postFn = func(func()) {}
+	a.settings.NoAutoUpdate = true
+	a.backgroundCheck()
+	select {
+	case <-checked:
+		t.Fatal("a background check ran with automatic updates off")
+	case <-time.After(50 * time.Millisecond):
+	}
+	a.settings.NoAutoUpdate = false
+	a.backgroundCheck()
+	select {
+	case <-checked:
+	case <-time.After(time.Second):
+		t.Fatal("turning automatic updates back on did not check")
+	}
+}
+
+// 开发版或包管理器安装的版本不检查更新，菜单与命令面板也不提供检查入口。
+func TestUpdatesUnavailableInThisBuild(t *testing.T) {
+	fakeUpdates(t, false, nil, nil)
+	a := newTestApp()
+	a.startUpdates()
+	if !a.upd.unsupported {
+		t.Fatal("an unsupported build was not marked unsupported")
+	}
+	if status, bad, _, _ := a.updateStatus(); bad || status != "Development builds don't check for updates." {
+		t.Fatalf("status %q, bad %v", status, bad)
+	}
+	a.checkUpdates(true)
+	if a.upd.checking {
+		t.Fatal("an unsupported build started a check")
+	}
+}
+
+// 更新就绪后，重启按钮保存会话并请求重启。
+func TestRestartForUpdate(t *testing.T) {
+	fakeUpdates(t, true, nil, nil)
+	relaunched := false
+	updateRelaunch = func() { relaunched = true }
+	a := newTestApp()
+	a.upd.ready, a.upd.version = true, "0.4.0"
+	a.volume = 0.42
+	a.settings.path = t.TempDir() + "/settings.json"
+	a.restartForUpdate()
+	if !relaunched {
+		t.Fatal("restarting for an update did not ask to relaunch")
+	}
+	if a.settings.Volume != 0.42 {
+		t.Fatalf("volume not saved: %v", a.settings.Volume)
+	}
+}
+
+// 设置页的更新卡片在就绪时给出唯一的重启入口，在失败时就地重试。
+func TestUpdateCardActions(t *testing.T) {
+	calls := 0
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) { return nil, nil }, nil)
+	a := newTestApp()
+	a.settingsPage = "general"
+	a.upd.version = "0.4.0"
+	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
+	settled(tt)
+	// 健康态只有开关和版本行：没有“已是最新”提示，也没有卡片内的检查按钮。
+	if !tt.HasText("Automatic Updates") || tt.HasText("Check for Updates") || tt.HasText("up to date") {
+		t.Fatalf("the updates card is missing or noisy: %q", tt.Texts())
+	}
+
+	a.upd.ready = true
+	a.bumpUpdate()
+	settled(tt)
+	if err := tt.Click("Restart"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.upd.ready {
+		t.Fatal("clicking restart cleared the ready version")
+	}
+
+	a.upd.ready, a.upd.err = false, "Couldn't check for updates."
+	a.bumpUpdate()
+	settled(tt)
+	updateCheck = func(context.Context) (*mygo.Update, error) { calls++; return nil, nil }
+	ch := posts(a)
+	if err := tt.Click("Retry"); err != nil {
+		t.Fatal(err)
+	}
+	settleUpdate(t, a, ch)
+	if calls != 1 || a.upd.err != "" {
+		t.Fatalf("retry called the checker %d times, err %q", calls, a.upd.err)
+	}
+}
+
+// 更新卡片的文字行在各种状态下位置不变，进度条只改变填充宽度。
+func TestUpdateRowKeepsItsPlace(t *testing.T) {
+	fakeUpdates(t, true, nil, nil)
+	a := newTestApp()
+	a.settingsPage = "general"
+	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
+	settled(tt)
+
+	a.upd.downloading, a.upd.progress, a.upd.version = true, 0.42, "0.4.0"
+	a.bumpUpdate()
+	settled(tt)
+	busy, ok := tt.Find("Downloading version 0.4.0…")
+	if !ok {
+		t.Fatal("no downloading row")
+	}
+	a.upd.downloading, a.upd.progress = false, 0
+	a.upd.ready = true
+	a.bumpUpdate()
+	settled(tt)
+	ready, ok := tt.Find("Version 0.4.0 is installed. It starts when Lite restarts.")
+	if !ok {
+		t.Fatal("no ready row")
+	}
+	if d := busy.Y - ready.Y; d < -1 || d > 1 {
+		t.Fatalf("the row moved by %v between downloading and ready", d)
+	}
+}
+
+// 设置 MM_FRAMES 后导出更新卡片的各状态，供产品经理视觉验收。
+func TestUpdatesFrames(t *testing.T) {
+	dir := framesDir(t)
+	// 截图里的版本行与真实安装一致。
+	mygo.App.SetVersion("0.3.1")
+	t.Cleanup(func() { mygo.App.SetVersion("") })
+	a := newTestApp()
+	a.settingsPage = "general"
+	render := func(name string, dark bool, w, h float32) *ui.Tester {
+		tt := newTesterWith(t, a.settingsView, w, h, ui.TesterOptions{Dark: dark})
+		settled(tt)
+		tt.Scroll(ui.Point{X: w / 2, Y: h / 2}, 0, 10000)
+		settled(tt)
+		tt.Scroll(ui.Point{X: w / 2, Y: h / 2}, 0, 10000)
+		settled(tt)
+		saveFrame(t, dir, name, tt.Image())
+		return tt
+	}
+
+	for _, dark := range []bool{false, true} {
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		a.upd = updateState{}
+		render("updates-"+theme+"-780.png", dark, 780, 640)
+	}
+
+	a.upd = updateState{downloading: true, progress: 0.42, version: "0.4.0"}
+	render("updates-downloading-dark-780.png", true, 780, 640)
+
+	a.upd = updateState{ready: true, version: "0.4.0"}
+	render("updates-ready-light-780.png", false, 780, 640)
+	render("updates-ready-640x420.png", false, 640, 420)
+
+	a.upd = updateState{err: "Couldn't check for updates."}
+	tt := render("updates-error-dark-780.png", true, 780, 640)
+	if a.settingsToast != "" {
+		t.Fatal("a restored error state toasted on its own")
+	}
+	a.showSettingsToast("Couldn't check for updates.", true)
+	settled(tt)
+	saveFrame(t, dir, "updates-error-toast-dark-780.png", tt.Image())
+	render("updates-error-640x420.png", true, 640, 420)
+
+	a.upd = updateState{rolledBack: "0.4.1"}
+	render("updates-rollback-light-780.png", false, 780, 640)
+
+	// 下载完成后的就绪提示只出现一次，不遮播放岛。
+	b := newTestApp()
+	b.pl.Cue(framesTracks(b))
+	bt := newTesterWith(t, b.view, 1180, 780, ui.TesterOptions{Dark: true})
+	settled(bt)
+	b.showToast(Tf("Lite %s is installed. It starts when Lite restarts.", "0.4.0"), false)
+	settled(bt)
+	saveFrame(t, dir, "updates-ready-toast-1180.png", bt.Image())
+
+	// 开发版整块卡片都不出现。
+	c := newTestApp()
+	c.settingsPage = "general"
+	c.upd.unsupported = true
+	ct := newTesterWith(t, c.settingsView, 780, 640, ui.TesterOptions{Dark: false})
+	settled(ct)
+	if ct.HasText("Updates") || ct.HasText("Automatic Updates") {
+		t.Fatalf("an unsupported build still shows the updates card: %q", ct.Texts())
+	}
+}

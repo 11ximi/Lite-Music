@@ -46,10 +46,10 @@ Lite 使用统一工作流 [`.github/workflows/build.yml`](.github/workflows/bui
 
 ## 可选签名与自动更新 Secrets
 
-以下 Secrets 均可选；未配置时自动降级（macOS 走 ad-hoc 签名并跳过公证，更新清单跳过签名），配置后自动生效：
+以下 Secrets 均可选；未配置时自动降级（macOS 走 ad-hoc 签名并跳过公证；未配置 `MYGO_UPDATER_PRIVATE_KEY` 时构建只产出安装包，不产出更新清单，已安装应用不会自动更新），配置后自动生效：
 
 | Secret | 用途 |
 | --- | --- |
 | `MACOS_CERTIFICATE`、`MACOS_CERTIFICATE_PASSWORD` | macOS Developer ID Application 证书（Base64 `.p12`）与密码 |
 | `APPLE_ID`、`APPLE_TEAM_ID`、`APPLE_APP_PASSWORD` | Apple 公证凭据（`notarytool`） |
-| `MYGO_UPDATER_PRIVATE_KEY` | MyGo 自动更新 Ed25519 私钥（配合 `mygo.json` 的 `updates` 段生成签名清单与增量补丁） |
+| `MYGO_UPDATER_PRIVATE_KEY` | MyGo 自动更新 Ed25519 私钥；应用已通过 `mygo.json` 的 `updates` 段启用 GitHub 更新源（`publicKey` 与 `github`），配置私钥后 `mygo build` 会产出各平台签名清单、更新归档与增量补丁，随 Release 一并上传 |

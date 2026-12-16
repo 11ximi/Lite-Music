@@ -21,7 +21,7 @@ func glassFallbackOn(t *testing.T) {
 func TestGlassSidebarCovers(t *testing.T) {
 	glassFallbackOn(t)
 	a := newTestApp()
-	tt := ui.NewTester(a.view, 1180, 780)
+	tt := newTester(t, a.view, 1180, 780)
 	settled(tt)
 	img := tt.Image()
 	for _, pt := range [][2]int{{4, 300}, {100, 400}, {200, 700}} {
@@ -60,7 +60,7 @@ func TestGlassFrames(t *testing.T) {
 						name += "-wallpaper"
 					}
 					name += op.suffix
-					tt := ui.NewTesterWith(a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+					tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
 					tt.SetVibrancy(vib)
 					settled(tt)
 					saveFrame(t, dir, name+".png", tt.Image())
@@ -71,7 +71,7 @@ func TestGlassFrames(t *testing.T) {
 	a := newTestApp()
 	a.settings.WindowMaterial = "glass"
 	a.settings.MaterialOpacity = materialDefaultOpacity
-	st := ui.NewTester(a.settingsView, 780, 640)
+	st := newTester(t, a.settingsView, 780, 640)
 	st.SetVibrancy(true)
 	settled(st)
 	saveFrame(t, dir, "glass-settings.png", st.Image())
@@ -86,7 +86,7 @@ func TestSidebarGlassLowestOpacityStillBlursWallpaper(t *testing.T) {
 	a.wallpaper.bmp = ui.NewBitmap(stripes())
 	a.settings.Wallpaper = "preview.jpg"
 	a.settings.WallpaperOpacity = 0.5
-	tt := ui.NewTester(a.view, 1180, 780)
+	tt := newTester(t, a.view, 1180, 780)
 	settled(tt)
 	img := tt.Image()
 	side := contrast(img, image.Rect(10, 400, 220, 700))
@@ -112,7 +112,7 @@ func TestSidebarGlassBlursWallpaper(t *testing.T) {
 	a.wallpaper.bmp = ui.NewBitmap(stripes())
 	a.settings.Wallpaper = "preview.jpg"
 	a.settings.WallpaperOpacity = 0.5
-	tt := ui.NewTester(a.view, 1180, 780)
+	tt := newTester(t, a.view, 1180, 780)
 	settled(tt)
 	img := tt.Image()
 	side := contrast(img, image.Rect(10, 400, 220, 700))
@@ -135,7 +135,7 @@ func TestSystemMaterialSidebarBlursWallpaper(t *testing.T) {
 	a.wallpaper.bmp = ui.NewBitmap(stripes())
 	a.settings.Wallpaper = "preview.jpg"
 	a.settings.WallpaperOpacity = 0.5
-	tt := ui.NewTester(a.view, 1180, 780)
+	tt := newTester(t, a.view, 1180, 780)
 	tt.SetVibrancy(true)
 	settled(tt)
 	img := tt.Image()

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/player"
@@ -11,23 +12,23 @@ import (
 
 type palette struct {
 	dark      bool
-	bg        ui.Color // 内容背景
-	sidebar   ui.Color // 侧栏下方无材质区域
-	text      ui.Color
-	muted     ui.Color
-	faint     ui.Color
-	hairline  ui.Color
-	hover     ui.Color
-	press     ui.Color
-	accent    ui.Color
-	onAccent  ui.Color
-	cardShade ui.Color
+	bg        style.Color // 内容背景
+	sidebar   style.Color // 侧栏下方无材质区域
+	text      style.Color
+	muted     style.Color
+	faint     style.Color
+	hairline  style.Color
+	hover     style.Color
+	press     style.Color
+	accent    style.Color
+	onAccent  style.Color
+	cardShade style.Color
 }
 
 // useAccent 同步主题悬停和按下颜色；此前主按钮悬停会变回框架蓝色。
 // 浅色主题加深，深色主题悬停时变亮。
 func useAccent(t *ui.Theme, p palette) {
-	black, white := ui.Hex("#000000"), ui.Hex("#ffffff")
+	black, white := style.Hex("#000000"), style.Hex("#ffffff")
 	t.Accent, t.AccentText = p.accent, p.onAccent
 	t.AccentHover, t.AccentPressed = p.accent.MixOklab(black, 0.1), p.accent.MixOklab(black, 0.2)
 	if p.dark {
@@ -39,119 +40,135 @@ func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
 			dark:      true,
-			bg:        ui.Hex("#141416"),
-			sidebar:   ui.Hex("#1c1c1f"),
-			text:      ui.Hex("#f5f5f7"),
-			muted:     ui.RGBA(235, 235, 245, 0.56),
-			faint:     ui.RGBA(235, 235, 245, 0.3),
-			hairline:  ui.RGBA(255, 255, 255, 0.07),
-			hover:     ui.RGBA(255, 255, 255, 0.06),
-			press:     ui.RGBA(255, 255, 255, 0.1),
-			accent:    ui.Oklch(0.66, 0.2, 22),
-			onAccent:  ui.Hex("#ffffff"),
-			cardShade: ui.RGBA(0, 0, 0, 0.45),
+			bg:        style.Hex("#141416"),
+			sidebar:   style.Hex("#1c1c1f"),
+			text:      style.Hex("#f5f5f7"),
+			muted:     style.RGBA(235, 235, 245, 0.56),
+			faint:     style.RGBA(235, 235, 245, 0.3),
+			hairline:  style.RGBA(255, 255, 255, 0.07),
+			hover:     style.RGBA(255, 255, 255, 0.06),
+			press:     style.RGBA(255, 255, 255, 0.1),
+			accent:    style.Oklch(0.66, 0.2, 22),
+			onAccent:  style.Hex("#ffffff"),
+			cardShade: style.RGBA(0, 0, 0, 0.45),
 		}
 	}
 	return palette{
-		bg:        ui.Hex("#ffffff"),
-		sidebar:   ui.Hex("#f4f4f6"),
-		text:      ui.Hex("#1d1d1f"),
-		muted:     ui.RGBA(60, 60, 67, 0.62),
-		faint:     ui.RGBA(60, 60, 67, 0.32),
-		hairline:  ui.RGBA(0, 0, 0, 0.07),
-		hover:     ui.RGBA(0, 0, 0, 0.04),
-		press:     ui.RGBA(0, 0, 0, 0.08),
-		accent:    ui.Oklch(0.6, 0.21, 24),
-		onAccent:  ui.Hex("#ffffff"),
-		cardShade: ui.RGBA(0, 0, 0, 0.16),
+		bg:        style.Hex("#ffffff"),
+		sidebar:   style.Hex("#f4f4f6"),
+		text:      style.Hex("#1d1d1f"),
+		muted:     style.RGBA(60, 60, 67, 0.62),
+		faint:     style.RGBA(60, 60, 67, 0.32),
+		hairline:  style.RGBA(0, 0, 0, 0.07),
+		hover:     style.RGBA(0, 0, 0, 0.04),
+		press:     style.RGBA(0, 0, 0, 0.08),
+		accent:    style.Oklch(0.6, 0.21, 24),
+		onAccent:  style.Hex("#ffffff"),
+		cardShade: style.RGBA(0, 0, 0, 0.16),
 	}
 }
 
+func measureTextWidth(text string, size float32) float32 {
+	if text == "" {
+		return 0
+	}
+	return ui.ShapeText(text, style.Of(style.Font(uiFont), style.FontSize(size)), 0).Width
+}
+
 // iconButton 无边框，悬停显示柔和圆底，按下时轻微缩小。
-func iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, label string) ui.Element {
-	b := roundButton(c, size, color, label)
-	b.Children(func() { ui.Icon(c, icon).Size(size, size) })
+func iconButton(icon *ui.SVG, size float32, color style.Color, label string) ui.Element {
+	b := roundButton(size, color, label)
+	b.Children(func() { ui.Icon(icon).Style(style.Width(size), style.Height(size)) })
 	return b
 }
 
 // playButton 的图标在播放和暂停间切换。
-func playButton(c *ui.Context, playing bool, size float32, color ui.Color) ui.Element {
-	b := roundButton(c, size, color, T("Play/Pause"))
-	b.Children(func() { playPause(c, b, playing, size) })
+func playButton(playing bool, size float32, color style.Color) ui.Element {
+	b := roundButton(size, color, T("Play/Pause"))
+	b.Children(func() { playPause(playing, size) })
 	return b
 }
 
-// playPause 用缩放、淡入淡出和轻微弹性过渡播放与暂停图标。
-func playPause(c *ui.Context, b ui.Element, playing bool, size float32) {
-	to := float32(0)
-	if playing {
-		to = 1
-	}
-	v := b.AnimateTo("playing", to, ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.3}})
-	ui.Box(c).Size(size, size).Children(func() {
-		for _, icon := range []struct {
-			svg   *ui.SVG
-			shown float32
-		}{{iconPlay, 1 - v}, {iconPause, v}} {
-			if icon.shown <= 0.01 {
-				continue
-			}
-			s := 0.4 + 0.6*icon.shown
-			ui.Icon(c, icon.svg).Absolute().Top(0).Left(0).Size(size, size).Scale(s, s).Opacity(min(icon.shown, 1))
+// playPause 用缩放与淡入淡出过渡播放与暂停图标。
+func playPause(playing bool, size float32) {
+	playPauseReactive(func() bool { return playing }, size)
+}
+
+func playPauseReactive(playing func() bool, size float32) {
+	anim := ui.AnimateTo(func() float32 {
+		if playing() {
+			return 1
 		}
+		return 0
+	}, ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.3}})
+	ui.Box().Style(style.Width(size), style.Height(size)).Children(func() {
+		ui.Icon(iconPlay).Style(
+			style.Position(style.Absolute), style.Top(0), style.Left(0),
+			style.Width(size), style.Height(size),
+			style.Opacity(func() float32 { return max(0, min(1, 1-anim.Get())) }),
+			style.Scale(func() float32 { return 0.4 + 0.6*max(0, 1-anim.Get()) }),
+		)
+		ui.Icon(iconPause).Style(
+			style.Position(style.Absolute), style.Top(0), style.Left(0),
+			style.Width(size), style.Height(size),
+			style.Opacity(func() float32 { return max(0, min(1, anim.Get())) }),
+			style.Scale(func() float32 { return 0.4 + 0.6*max(0, anim.Get()) }),
+		)
 	})
 }
 
-func roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
-	b := ui.ButtonBase(c).Size(size+16, size+16).Center().Radius(999).Label(label).TextColor(color)
-	bg := ui.Transparent
-	if b.Hovered() {
-		bg = ui.RGBA(128, 128, 128, 0.14)
-	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
-	pose := ui.Pose{}
-	if b.Pressed() {
-		pose.Scale = 0.88
-	}
-	b.AnimatePose(pose, ui.Snappy)
-	return b
+func roundButton(size float32, color style.Color, label string) ui.Element {
+	return ui.ButtonBase().Label(label).Style(
+		style.Width(size+16), style.Height(size+16),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Radius(999), style.TextColor(color),
+		style.Background(style.Transparent),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}),
+		style.Hover(style.Background(style.RGBA(128, 128, 128, 0.14))),
+		style.Pressed(style.Scale(0.88)),
+	)
 }
 
-func pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
-	b := ui.ButtonBase(c).Height(36).PaddingX(18).Gap(8).Radius(999).AlignItems(ui.Center).TextColor(fg)
-	fill := bg
-	if b.Hovered() {
-		fill = bg.Mix(ui.RGB(255, 255, 255), 0.12)
-	}
-	b.Background(b.AnimateColor("bg", fill, ui.Animation{Duration: 120 * time.Millisecond}))
-	pose := ui.Pose{}
-	if b.Pressed() {
-		pose.Scale = 0.96
-	}
-	b.AnimatePose(pose, ui.Snappy)
+func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
+	hoverFill := bg.Mix(style.RGB(255, 255, 255), 0.12)
+	b := ui.ButtonBase().Style(
+		style.Height(36), style.Padding(0, 18, 0, 18), style.Gap(8),
+		style.Radius(999), style.Align(style.Center),
+		style.TextColor(fg), style.Background(bg),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}),
+		style.Hover(style.Background(hoverFill)),
+		style.Pressed(style.Scale(0.96)),
+	)
 	b.Children(func() {
 		if icon != nil {
-			ui.Icon(c, icon).Size(14, 14)
+			ui.Icon(icon).Style(style.Width(14), style.Height(14))
 		}
-		ui.Text(c, label).FontSize(14).FontWeight(600).SingleLine()
+		ui.Text(label).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
 	})
 	return b
 }
 
 // cover 加载时保留同尺寸占位。
-func (a *app) cover(c *ui.Context, url string, px int, size, radius float32) ui.Element {
+func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 	p := a.pal
-	box := ui.Box(c).Size(size, size).Radius(radius).Center()
-	bmp := bitmap(a.art.get(sized(url, px), false))
-	in := artIn(box, bmp)
-	if in < 1 {
-		box.Background(p.hover)
-	}
+	sizedURL := sized(url, px)
+	bmp := bitmap(a.art.get(sizedURL, false))
+	box := ui.Box().Style(
+		style.Width(size), style.Height(size), style.Radius(radius),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Dynamic(func() style.Attr {
+			if bmp != nil {
+				return style.Attr{}
+			}
+			return style.Background(p.hover)
+		}),
+	)
 	box.Children(func() {
-		if in < 1 {
-			ui.Icon(c, iconNote).Size(size*0.3, size*0.3).TextColor(p.faint).Opacity(1 - in)
+		if bmp == nil {
+			ui.Icon(iconNote).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
+		} else {
+			artImage(bmp, radius, 1)
 		}
-		artImage(c, bmp, radius, in)
 	})
 	return box
 }
@@ -174,31 +191,27 @@ func backdrop(art *artwork) *ui.Bitmap {
 
 var artFade = ui.Animation{Duration: 320 * time.Millisecond}
 
-// artIn 仅在显示期间加载完成时淡入，首次显示前已就绪则直接显示。
-func artIn(el ui.Element, bmp *ui.Bitmap) float32 {
-	if bmp == nil {
-		return el.Jump("art", 0)
-	}
-	return el.AnimateTo("art", 1, artFade)
-}
-
 // artImage 按圆角半径和淡入进度铺满父元素。
-func artImage(c *ui.Context, bmp *ui.Bitmap, radius, in float32) {
+func artImage(bmp *ui.Bitmap, radius, in float32) {
 	if bmp == nil || in <= 0 {
 		return
 	}
-	img := ui.Image(c, bmp).Absolute().Top(0).Left(0).Right(0).Bottom(0).Fit(ui.Cover).Radius(radius)
-	if in < 1 {
-		img.Opacity(in)
+	attrs := []style.Attr{
+		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+		style.Radius(radius),
 	}
+	if in < 1 {
+		attrs = append(attrs, style.Opacity(in))
+	}
+	ui.Image(bmp).Fit(ui.Cover).Style(attrs...)
 }
 
 func clock(d time.Duration) string {
 	if d < 0 {
 		d = 0
 	}
-	s := int(d.Round(time.Second) / time.Second)
-	return fmt.Sprintf("%d:%02d", s/60, s%60)
+	sec := int(d.Round(time.Second) / time.Second)
+	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
 }
 
 func greeting(now time.Time) string {
@@ -241,14 +254,14 @@ func (st *barState) step(now time.Time, target [player.Bands]float32, live bool)
 
 // group 返回频段区间 [from, to) 的均值。
 func (st *barState) group(from, to int) float32 {
-	var s float32
+	var sum float32
 	for i := from; i < to; i++ {
-		s += st.h[i]
+		sum += st.h[i]
 	}
-	return s / float32(to-from)
+	return sum / float32(to-from)
 }
 
-func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, minH float32) {
+func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color style.Color, minH float32) {
 	gap := r.W / float32(n) * 0.38
 	w := (r.W - gap*float32(n-1)) / float32(n)
 	per := player.Bands / n
@@ -262,49 +275,71 @@ func drawBars(p *ui.Painter, r ui.Rect, st *barState, n int, color ui.Color, min
 	}
 }
 
-// segmented 使用等宽分段与滑动胶囊表示选择，返回用户是否改选。
-func segmented(c *ui.Context, selected *int, labels ...string) bool {
-	t := c.Theme()
+// segmented 使用等宽分段与滑动胶囊表示选择，并在改选时回调 onChange。
+func segmented(selected int, onChange func(int), labels ...string) {
+	c := ui.Current()
+	dark := ui.Untrack(func() bool { return c.Theme().Dark })
 	const height, inset, radius = 24, 2, 6
 	width := float32(0)
 	for _, l := range labels {
-		w, _ := c.MeasureText(0, ui.Span{Text: l, Size: 13})
+		w := measureTextWidth(l, 13)
 		width = max(width, w+26)
 	}
-	track, capsule, divider := ui.RGBA(0, 0, 0, 0.06), ui.RGB(255, 255, 255), ui.RGBA(0, 0, 0, 0.13)
-	if t.Dark {
-		track, capsule, divider = ui.RGBA(255, 255, 255, 0.08), ui.RGBA(255, 255, 255, 0.24), ui.RGBA(255, 255, 255, 0.13)
+	track, capsule, divider := style.RGBA(0, 0, 0, 0.06), style.RGB(255, 255, 255), style.RGBA(0, 0, 0, 0.13)
+	if dark {
+		track, capsule, divider = style.RGBA(255, 255, 255, 0.08), style.RGBA(255, 255, 255, 0.24), style.RGBA(255, 255, 255, 0.13)
 	}
-	before := *selected
-	parts := ui.SegmentedBase(c, selected, len(labels))
-	at := parts.Track.AnimateTo("at", float32(*selected), ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}})
+	selSig := ui.NewSignal(selected)
+	ready := false
+	ui.Watch(selSig.Get, func(next, prev int) {
+		if !ready {
+			ready = true
+			return
+		}
+		if next != prev && onChange != nil {
+			onChange(next)
+		}
+	})
+	parts := ui.SegmentedBase(selSig)
+	at := ui.AnimateTo(func() float32 { return float32(selSig.Get()) }, ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}})
 	n := len(labels)
-	dark := t.Dark
-	parts.Track.Height(height).Padding(inset).Radius(radius).Background(track).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Effect(func() {
+		at.Get()
+		parts.Group.Repaint()
+	})
+	parts.Group.Style(
+		style.Height(height), style.Padding(inset), style.Radius(radius), style.Background(track),
+	).Draw(func(p *ui.Painter, r ui.Rect) {
+		cur := at.Peek()
 		// 分隔线避开当前胶囊两侧。
 		for i := 1; i < n; i++ {
-			if d := float32(i) - at; d > -1 && d < 2 {
+			if d := float32(i) - cur; d > -1 && d < 2 {
 				continue
 			}
 			x := r.X + inset + float32(i)*width
 			p.Fill(ui.Rect{X: x - 0.5, Y: r.Y + 6, W: 1, H: r.H - 12}, divider, 0)
 		}
-		pill := ui.Rect{X: r.X + inset + at*width, Y: r.Y + inset, W: width, H: r.H - 2*inset}
+		pill := ui.Rect{X: r.X + inset + cur*width, Y: r.Y + inset, W: width, H: r.H - 2*inset}
 		if !dark {
-			p.Shadow(pill, radius-1, 0, 0.5, 1, 0, ui.RGBA(0, 0, 0, 0.2))
-			p.Shadow(pill, radius-1, 0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.06))
+			p.Shadow(pill, radius-1, 0, 0.5, 1, 0, style.RGBA(0, 0, 0, 0.2))
+			p.Shadow(pill, radius-1, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.06))
 		}
 		p.Fill(pill, capsule, radius-1)
 	}).Children(func() {
 		for i, l := range labels {
-			seg := parts.Segment(i).Width(width).Height(height - 2*inset).Center().Radius(radius - 1)
-			if seg.Pressed() && i != *selected {
-				seg.Background(divider)
-			}
-			seg.Children(func() { ui.Text(c, l).FontSize(13).TextColor(t.Text).SingleLine() })
+			idx := i
+			seg := parts.Segment().Style(
+				style.Width(width), style.Height(height-2*inset),
+				style.Align(style.Center), style.Justify(style.Center),
+				style.Radius(radius-1),
+				style.Pressed(style.Background(divider)),
+			)
+			seg.Children(func() {
+				ui.Text(l).Style(style.FontSize(13), style.TextColor(style.Palette.Text), style.SingleLine(true))
+			})
+			_ = idx
 		}
 	})
-	return *selected != before
 }
 
 // paged 保存分页加载状态。
@@ -316,23 +351,53 @@ type paged struct {
 }
 
 // pageFoot 在列表底部距视口一屏内时请求下一页，失败时提供重试。
-func (a *app) pageFoot(c *ui.Context, pg *paged, next func()) {
-	foot := ui.Row(c.Key("foot")).Height(56).Gap(12).Center()
+func (a *app) pageFoot(pg *paged, next func()) {
+	c := ui.Current()
+	foot := ui.Row().Key("foot").Style(style.Height(56), style.Gap(12), style.Align(style.Center), style.Justify(style.Center))
 	foot.Children(func() {
 		switch {
 		case pg.loading:
-			ui.Text(c, T("Loading…")).FontSize(12.5).TextColor(a.pal.muted)
+			ui.Text(T("Loading…")).Style(style.FontSize(12.5), style.TextColor(a.pal.muted))
 		case pg.err != "":
-			ui.Text(c, pg.err).FontSize(12.5).TextColor(a.pal.muted)
-			if ui.Button(c.Key("retry"), T("Retry")).Clicked() {
+			ui.Text(pg.err).Style(style.FontSize(12.5), style.TextColor(a.pal.muted))
+			ui.Button(T("Retry")).Key("retry").OnClick(func() {
 				next()
-			}
+			})
 		}
 	})
-	_, h := c.Size()
-	if b := foot.Bounds(); pg.more && !pg.loading && pg.err == "" && b.W > 0 && b.Y < 2*h {
-		next()
+	pScroll := ensureScroll(&a.pageScroll)
+	tScroll := ensureScroll(&a.trackListScroll)
+	type footKey struct {
+		rev uint64
+		py  float32
+		pm  float32
+		ty  float32
+		tm  float32
+		fw  float32
+		wh  float32
 	}
+	checkMore := func() {
+		h := c.Size().Peek().Height
+		if b := foot.Bounds(); pg.more && !pg.loading && pg.err == "" && b.W > 0 && b.Y < 2*h {
+			next()
+		}
+	}
+	ui.Watch(func() footKey {
+		return footKey{
+			rev: a.watchModel(),
+			py:  pScroll.Y(),
+			pm:  pScroll.MaxY(),
+			ty:  tScroll.Y(),
+			tm:  tScroll.MaxY(),
+			fw:  foot.Size().Get().Width,
+			wh:  c.Size().Get().Height,
+		}
+	}, func(_, _ footKey) {
+		checkMore()
+	})
+	// 首帧布局完成后若底部已在视口附近，主动触发一次检查。
+	cancel := c.After(0, checkMore)
+	ui.OnCleanup(cancel)
 }
 
 const (
@@ -343,59 +408,74 @@ const (
 func (a *app) showToast(msg string, isErr bool) {
 	a.toast = msg
 	a.toastErr = isErr
+	a.modelChanged()
 }
 
 func (a *app) showSettingsToast(msg string, isErr bool) {
 	a.settingsToast = msg
 	a.settingsToastErr = isErr
+	a.modelChanged()
 }
 
 // appToastViewport 按 Lite-Music 深浅主题统一渲染浮层提示，避免默认反色白块，
 // 并按窗口布局锚定在内容区居中、避开侧栏分割线和底部播放栏。
-func appToastViewport(c *ui.Context, p palette, left, bottom, maxWidth float32) {
-	ui.ToastViewportBase(c, func(viewport ui.Element, toasts []ui.Toast) {
-		viewport.Left(left).Right(0).Bottom(bottom).AlignItems(ui.Center).Gap(8)
-		for _, ts := range toasts {
-			toast := ui.ToastBase(c, ts)
-			isErr := ts.Type == toastTypeError
-			fill := ui.RGBA(255, 255, 255, 0.97)
-			border := ui.RGBA(0, 0, 0, 0.10)
-			shadowColor := ui.RGBA(0, 0, 0, 0.16)
-			shadowY, shadowBlur := float32(8), float32(24)
+func appToastViewport(pFn func() palette, leftFn, bottomFn func() float32, maxWidth float32) {
+	ui.ToastViewportBase(func(viewport ui.Element) {
+		viewport.Style(
+			style.Position(style.Absolute),
+			style.Left(func() style.Length { return style.Px(leftFn()) }),
+			style.Right(0),
+			style.Bottom(func() style.Length { return style.Px(bottomFn()) }),
+			style.Align(style.Center),
+			style.Gap(8),
+		)
+	}, func(toast ui.ToastParts) {
+		p := pFn()
+		isErr := toast.Type == toastTypeError
+		fill := style.RGBA(255, 255, 255, 0.97)
+		border := style.RGBA(0, 0, 0, 0.10)
+		shadowColor := style.RGBA(0, 0, 0, 0.16)
+		shadowY, shadowBlur := float32(8), float32(24)
+		if p.dark {
+			fill = style.RGBA(38, 38, 42, 0.96)
+			border = style.RGBA(255, 255, 255, 0.12)
+			shadowColor = style.RGBA(0, 0, 0, 0.50)
+			shadowY, shadowBlur = 10, 28
+		}
+		if isErr {
 			if p.dark {
-				fill = ui.RGBA(38, 38, 42, 0.96)
-				border = ui.RGBA(255, 255, 255, 0.12)
-				shadowColor = ui.RGBA(0, 0, 0, 0.50)
-				shadowY, shadowBlur = 10, 28
+				fill = fill.MixOklab(p.accent, 0.08)
+				border = p.accent.Alpha(0.45)
+			} else {
+				fill = fill.MixOklab(p.accent, 0.05)
+				border = p.accent.Alpha(0.35)
 			}
-			if isErr {
-				if p.dark {
-					fill = fill.MixOklab(p.accent, 0.08)
-					border = p.accent.Alpha(0.45)
-				} else {
-					fill = fill.MixOklab(p.accent, 0.05)
-					border = p.accent.Alpha(0.35)
-				}
-			}
-			box := toast.Root.Row().AlignItems(ui.Start).Gap(8).Padding(9, 14).Radius(12).MaxWidth(maxWidth).
-				Background(fill).Border(1, border).Shadow(0, shadowY, shadowBlur, -4, shadowColor).TextColor(p.text).
-				Transition(ui.ElementTransition{
-					Animation: &ui.Snappy,
-					Enter:     &ui.Motion{Y: 8, Scale: 0.96},
-					Exit:      &ui.Motion{Y: 4, Scale: 0.98},
-				})
-			if box.Clicked() {
-				c.CloseToast(ts.ID)
-			}
-			box.Children(func() {
-				if isErr {
-					ui.Box(c).Size(6, 6).Radius(3).Background(p.accent).Margin(6, 0, 0, 0).Shrink(0)
-				}
-				ui.Text(c, ts.Title).FontSize(12.5).FontWeight(500).LineHeight(1.4).TextColor(p.text).Shrink(1).MinWidth(0)
-				if ts.Action != "" {
-					toast.ActionButton().Padding(2, 8).Radius(6).TextColor(p.accent).FontWeight(600).
-						Children(func() { ui.Text(c, ts.Action).FontSize(12.5) })
-				}
+		}
+		toast.Root.Style(
+			style.Direction(style.Horizontal),
+			style.Align(style.Start),
+			style.Gap(8),
+			style.Padding(9, 14),
+			style.Radius(12),
+			style.MaxWidth(maxWidth),
+			style.Background(fill),
+			style.BorderWidth(1),
+			style.BorderColor(border),
+			style.Shadow(style.BoxShadow{X: 0, Y: shadowY, Blur: shadowBlur, Spread: -4, Color: shadowColor}),
+			style.TextColor(p.text),
+			ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}),
+			style.Enter(style.Opacity(0), style.Y(8), style.Scale(0.96)),
+			style.Exit(style.Opacity(0), style.Y(4), style.Scale(0.98)),
+		)
+		if isErr {
+			ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(p.accent), style.Margin(6, 0, 0, 0), style.NoShrink(true))
+		}
+		ui.Text(toast.Title).Style(style.FontSize(12.5), style.FontWeight(500), style.LineHeight(1.4), style.TextColor(p.text), style.Shrink(1), style.MinWidth(0))
+		if toast.Action != "" {
+			toast.ActionButton().Style(
+				style.Padding(2, 8), style.Radius(6), style.TextColor(p.accent), style.FontWeight(600),
+			).Children(func() {
+				ui.Text(toast.Action).Style(style.FontSize(12.5))
 			})
 		}
 	})

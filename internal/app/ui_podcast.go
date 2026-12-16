@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -59,6 +60,7 @@ func (a *app) loadEpisodes(lib *library, id string) {
 func (a *app) playEpisodes(d *showData) {
 	if len(d.episodes) > 0 {
 		a.pl.PlayQueue(d.episodes, 0)
+		a.playChanged()
 	}
 }
 
@@ -90,6 +92,7 @@ func (a *app) toggleSubscribe(lib *library, d *showData) {
 	show := d.show
 	sub := !show.Subscribed
 	show.Subscribed, d.subscribing = sub, true
+	a.modelChanged()
 	id := show.ID
 	go func() {
 		err := lib.src.SubscribeShow(id, sub)
@@ -110,7 +113,7 @@ func (a *app) toggleSubscribe(lib *library, d *showData) {
 	}()
 }
 
-func (a *app) showPage(c *ui.Context) {
+func (a *app) showPage() {
 	p := a.pal
 	id := a.route.id
 	lib := a.library
@@ -121,23 +124,26 @@ func (a *app) showPage(c *ui.Context) {
 	}
 	if d.show == nil {
 		if !d.page.loading {
-			a.centered(c, d.page.err, func() { a.loadShow(lib, id) })
+			a.centered(d.page.err, func() {
+				a.loadShow(lib, id)
+				a.modelChanged()
+			})
 			return
 		}
-		s := a.pageShimmer(c)
-		a.trackSkeleton(c, s, true, func(c *ui.Context) { a.playlistHeaderSkeleton(c, s) })
+		s := a.pageShimmer()
+		a.trackSkeleton(s, true, func() { a.playlistHeaderSkeleton(s) })
 		return
 	}
 	show := d.show
 	cur := a.pl.Current()
-	header := func(c *ui.Context) {
-		ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 8, 0).Children(func() {
-			ui.Box(c).Size(212, 212).Radius(14).Shadow(0, 18, 40, -10, p.cardShade).Children(func() {
-				a.coverFill(c, show.ImageURL, 600, 14)
+	header := func() {
+		ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 8, 0)).Children(func() {
+			ui.Box().Style(style.Width(212), style.Height(212), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
+				a.coverFill(show.ImageURL, 600, 14)
 			})
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, T("Podcast")).FontSize(12).FontWeight(600).TextColor(p.accent)
-				ui.Text(c, show.Name).FontSize(30).FontWeight(800).LetterSpacing(-0.6).MaxLines(2).LineHeight(1.2)
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
+				ui.Text(show.Name).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
 				meta := show.Publisher
 				if n := show.EpisodeCount; n > 0 {
 					if meta != "" {
@@ -146,52 +152,59 @@ func (a *app) showPage(c *ui.Context) {
 					meta += episodeCount(n)
 				}
 				if meta != "" {
-					ui.Text(c, meta).FontSize(13).TextColor(p.muted)
+					ui.Text(meta).Style(style.FontSize(13), style.TextColor(p.muted))
 				}
 				if desc := strings.TrimSpace(show.Description); desc != "" {
-					ui.Text(c, strings.ReplaceAll(desc, "\n", " ")).FontSize(12.5).TextColor(p.muted).MaxLines(2).LineHeight(1.45).Margin(2, 0, 0, 0)
+					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
 				}
-				ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-					if pillButton(c.Key("play"), iconPlay, T("Play"), p.accent, p.onAccent).Clicked() {
+				ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+					pillButton(iconPlay, T("Play"), p.accent, p.onAccent).Key("play-show").OnClick(func() {
 						a.playEpisodes(d)
-					}
+					})
 					if a.can("subscribeShow") {
 						icon, label := iconPlus, T("Subscribe")
 						if show.Subscribed {
 							icon, label = iconCheck, T("Subscribed")
 						}
-						if pillButton(c.Key("subscribe"), icon, label, p.hover.Over(p.bg), p.text).Clicked() {
+						pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("subscribe-show").OnClick(func() {
 							a.toggleSubscribe(lib, d)
-						}
+						})
 					}
 				})
 			})
 		})
-		a.section(c, T("Episodes"))
+		a.section(T("Episodes"))
 	}
-	top, bottom := a.insets(c)
-	// 视口外不构建边界标记，滚离首尾时仍保留边缘遮罩。
-	a.underTop, a.underBottom = true, true
+	top, bottom := a.insets()
+	a.underTop, a.underBottom = false, false
 	rows := len(d.episodes) + 2
-	ui.List(c.Key(a.route), &a.trackList, rows, func(i int) {
+	indices := make([]int, rows)
+	for i := range indices {
+		indices[i] = i
+	}
+	ui.List(indices, func(i int) int { return i }, func(i int, _ ui.ListRow) {
 		switch i {
 		case 0:
-			ui.Column(c).Children(func() {
-				a.startMark(c)
-				header(c)
+			ui.Column().Children(func() {
+				a.startMark()
+				header()
 			})
 		case rows - 1:
-			ui.Column(c).Children(func() {
-				a.pageFoot(c, &d.page, func() { a.loadEpisodes(lib, id) })
+			ui.Column().Children(func() {
+				a.pageFoot(&d.page, func() {
+					a.loadEpisodes(lib, id)
+					a.modelChanged()
+				})
 				if d.page.loaded && len(d.episodes) == 0 {
-					a.empty(c, T("No episodes yet"))
+					a.empty(T("No episodes yet"))
 				}
-				a.endMark(c)
+				a.endMark()
 			})
 		default:
-			a.episodeRow(c.Key(d.episodes[i-1].ID), d, i-1, cur)
+			a.episodeRow(d, i-1, cur)
 		}
-	}).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).ScrollbarInsets(top, 0, bottom, 0)
+	}).Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
+		Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 }
 
 func episodeCount(n int) string {
@@ -201,53 +214,55 @@ func episodeCount(n int) string {
 	return Tf("%d episodes", n)
 }
 
-func (a *app) episodeRow(c *ui.Context, d *showData, i int, cur *music.Track) {
+func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 	p := a.pal
 	tr := &d.episodes[i]
 	playing := sameTrack(cur, tr)
-	row := ui.ButtonBase(c).Height(60).PaddingX(12).Gap(14).Radius(8).AlignItems(ui.Center).FocusRing(false).
-		Label(tr.Name).Disabled(tr.Unavailable).ContextMenu(a.songItems(tr, ""))
-	switch {
-	case playing:
-		row.Background(p.accent.Alpha(0.08))
-	case row.Hovered():
-		row.Background(p.hover)
+	bg, hoverBg := style.Transparent, p.hover
+	if playing {
+		bg, hoverBg = p.accent.Alpha(0.08), p.accent.Alpha(0.08)
 	}
+	row := ui.ButtonBase().Key(tr.ID).Style(
+		style.Height(60), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(8), style.Align(style.Center),
+		style.Background(bg),
+		style.Hover(style.Background(hoverBg)),
+	).FocusRing(false).Label(tr.Name).Disabled(tr.Unavailable).ContextMenu(a.songItems(tr, ""))
 	row.Children(func() {
 		cover := tr.Album.ImageURL
 		if cover == "" {
 			cover = d.show.ImageURL
 		}
-		a.cover(c, cover, 96, 40, 6)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
-			title := ui.Text(c, tr.Name).FontSize(13.5).FontWeight(500).SingleLine()
+		a.cover(cover, 96, 40, 6)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			title := ui.Text(tr.Name).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
 			if playing {
-				title.TextColor(p.accent)
+				title.Style(style.TextColor(p.accent))
 			}
 			if tr.Published != "" {
-				ui.Text(c, tr.Published).FontSize(12).TextColor(p.muted)
+				ui.Text(tr.Published).Style(style.FontSize(12), style.TextColor(p.muted))
 			}
 		})
 		if playing {
-			a.nowPlayingBars(c)
+			a.nowPlayingBars()
 		}
-		ui.Text(c, clock(time.Duration(tr.Duration)*time.Millisecond)).FontSize(12).FontFeatures("tnum").TextColor(p.muted)
+		ui.Text(clock(time.Duration(tr.Duration)*time.Millisecond)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(p.muted))
 	})
-	if row.Clicked() {
+	row.OnClick(func() {
 		a.playTrack(d.episodes, i)
-	}
+	})
 }
 
-func (a *app) showRow(c *ui.Context, show *music.Show) {
+func (a *app) showRow(show *music.Show) {
 	p := a.pal
-	row := ui.ButtonBase(c).Padding(10, 12).Gap(14).Radius(10).AlignItems(ui.Center).FocusRing(false).Label(show.Name)
-	if row.Hovered() {
-		row.Background(p.hover)
-	}
+	id := show.ID
+	row := ui.ButtonBase().Key(id).Style(
+		style.Padding(10, 12), style.Gap(14), style.Radius(10), style.Align(style.Center),
+		style.Hover(style.Background(p.hover)),
+	).FocusRing(false).Label(show.Name)
 	row.Children(func() {
-		a.cover(c, show.ImageURL, 160, 64, 8)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, show.Name).FontSize(14).FontWeight(600).SingleLine()
+		a.cover(show.ImageURL, 160, 64, 8)
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			ui.Text(show.Name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
 			var meta []string
 			if show.Publisher != "" {
 				meta = append(meta, show.Publisher)
@@ -255,25 +270,25 @@ func (a *app) showRow(c *ui.Context, show *music.Show) {
 			if show.EpisodeCount > 0 {
 				meta = append(meta, episodeCount(show.EpisodeCount))
 			}
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).TextColor(p.muted).SingleLine()
+			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
 			if show.Description != "" {
-				ui.Text(c, show.Description).FontSize(12.5).TextColor(p.muted).SingleLine()
+				ui.Text(show.Description).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
 			}
 		})
 	})
-	if row.Clicked() {
-		a.open(route{page: pageShow, id: show.ID})
-	}
+	row.OnClick(func() {
+		a.open(route{page: pageShow, id: id})
+	})
 }
 
 // showPane 在播放页以节目简介替代歌词。
-func (a *app) showPane(c *ui.Context, tr *music.Track) {
-	ui.Scroll(c.Key(tr.ID)).Grow(1).Padding(4, 12, 48, 0).Children(func() {
+func (a *app) showPane(tr *music.Track) {
+	ui.ScrollView().Key(tr.ID).Style(style.Grow(1), style.Padding(4, 12, 48, 0)).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
 		if desc == "" {
 			desc = T("This episode has no description")
 		}
-		ui.Text(c, desc).FontSize(15).LineHeight(1.7).TextColor(white.Alpha(0.75))
+		ui.Text(desc).Style(style.FontSize(15), style.LineHeight(1.7), style.TextColor(white.Alpha(0.75)))
 	})
 }
 
@@ -296,38 +311,48 @@ func (a *app) loadSubscribed(lib *library) {
 	}()
 }
 
-func (a *app) showsPage(c *ui.Context) {
+func (a *app) showsPage() {
 	lib := a.library
 	if !lib.subscribedOnce && !lib.subscribedBusy {
-		a.centered(c, lib.subscribedErr, func() { a.loadSubscribed(lib) })
+		a.centered(lib.subscribedErr, func() {
+			a.loadSubscribed(lib)
+			a.modelChanged()
+		})
 		return
 	}
-	top, bottom := a.insets(c)
-	ui.Scroll(c.Key(a.route)).TrackScroll(&a.pageScroll).Grow(1).Padding(top+pageGap, pagePad, bottom+48, pagePad).ScrollbarInsets(top, 0, bottom, 0).Children(func() {
-		a.startMark(c)
-		defer a.endMark(c)
-		a.heading(c, a.builtinTitle("shows"), "")
-		cols := a.columns(c, 150)
+	top, bottom := a.insets()
+	a.underTop, a.underBottom = false, false
+	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(style.Grow(1), style.Padding(top+pageGap, pagePad, bottom+48, pagePad)).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
+		a.startMark()
+		defer a.endMark()
+		a.heading(a.builtinTitle("shows"), "")
 		if !lib.subscribedOnce {
-			a.playlistCardsSkeleton(c, a.pageShimmer(c), cols*2, 150, true)
+			ui.DynamicOn(func() int { return a.columns(150) }, func(cols int) {
+				a.playlistCardsSkeleton(a.pageShimmer(), cols*2, 150, true)
+			})
 			return
 		}
 		if len(lib.subscribed) == 0 {
-			a.empty(c, T("Podcasts you subscribe to will show here"))
+			a.empty(T("Podcasts you subscribe to will show here"))
 			return
 		}
-		ui.Grid(c).Columns(cols).GapX(20).GapY(28).Children(func() {
+		ui.Box().Style(
+			style.Dynamic(func() style.Attr {
+				return style.Columns(style.Repeat(a.columns(150), style.Fr(1)))
+			}),
+			style.GapX(20), style.GapY(28),
+		).Children(func() {
 			for i := range lib.subscribed {
-				a.showCard(c.Key(lib.subscribed[i].ID), &lib.subscribed[i])
+				a.showCard(&lib.subscribed[i])
 			}
 		})
 	})
 }
 
-func (a *app) showCard(c *ui.Context, show *music.Show) {
+func (a *app) showCard(show *music.Show) {
 	id := show.ID
 	lib := a.library
-	if a.coverCardWith(c, show.Name, show.ImageURL, iconPodcast, show.Publisher, func() { a.playShow(lib, id) }) {
+	a.coverCardWith(show.Name, show.ImageURL, iconPodcast, show.Publisher, func() { a.playShow(lib, id) }).Key(id).OnClick(func() {
 		a.open(route{page: pageShow, id: id})
-	}
+	})
 }
