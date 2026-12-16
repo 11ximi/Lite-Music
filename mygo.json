@@ -1,0 +1,23 @@
+{
+  "name": "Lite",
+  "slug": "lite-music",
+  "identifier": "app.suyu.lite",
+  "version": "0.3.1",
+  "license": "AGPL-3.0",
+  "out": "dist",
+  "resourcesExclude": ["icon.png", "icon-dev.png"],
+  "windows": {
+    "displayName": "Lite",
+    "installDirName": "Lite"
+  },
+  "macos": {
+    "icon": "icon/AppIcon.icon",
+    "minimumSystemVersion": "13.0",
+    "signingIdentity": "-"
+  },
+  "linux": {
+    "comment": "Lite music player",
+    "categories": ["AudioVideo", "Audio", "Player"],
+    "webview": false
+  }
+}
