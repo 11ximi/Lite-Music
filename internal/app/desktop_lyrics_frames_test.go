@@ -20,7 +20,7 @@ func TestDesktopLyricsFrames(t *testing.T) {
 		a.settings.DesktopLyricsColor = "moon"
 		a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
 		a.pl.SetLyrics(lyrics.Build("[00:10.00]你不该 Roll the dice 不该 save my soul 让所有声音都留在这里\n[00:20.00]等你\n[00:30.00]下一句歌词也会很长很长，保持中心和背景位置不变\n", ""))
-		tt := ui.NewTester(a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
+		tt := newTester(t, a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
 		settled(tt)
 		name := fmt.Sprintf("desktop-single-%t", single)
 		saveFrame(t, dir, name+"-intro.png", tt.Image())
@@ -31,9 +31,10 @@ func TestDesktopLyricsFrames(t *testing.T) {
 		settled(tt)
 		saveFrame(t, dir, name+"-short.png", tt.Image())
 		a.pl.SetLyrics(nil)
+		a.redraw()
 		settled(tt)
 		saveFrame(t, dir, name+"-no-lyrics.png", tt.Image())
-		tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
+		tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 		tt.Frame()
 		saveFrame(t, dir, name+"-toolbar.png", tt.Image())
 		if err := tt.Click("Lyrics Scroll Mode"); err != nil {

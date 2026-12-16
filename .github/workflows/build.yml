@@ -44,7 +44,9 @@ jobs:
       - name: Check formatting
         run: ./tools/gofmt --check .
       - name: Vet
-        run: go vet ./...
+        run: |
+          go vet ./...
+          go tool mygo vet .
       - name: Test
         run: go test -timeout 15m ./...
       - name: Cross-compile check

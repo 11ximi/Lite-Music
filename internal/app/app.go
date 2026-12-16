@@ -93,18 +93,19 @@ type app struct {
 	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
-	trackList   ui.ListState
-	locateCache locateCache
+	trackListScroll *ui.ScrollState
+	locateCache     locateCache
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
-	pageScroll      ui.ScrollState
-	navScroll       ui.ScrollState
-	scrolled        route           // trackList 和 pageScroll 所属页面
+	pageScroll      *ui.ScrollState
+	navScroll       *ui.ScrollState
+	scrolled        route           // trackListScroll 和 pageScroll 所属页面
 	browseRowsCache browseRowsCache // 当前浏览页的分行结果，刷新或列数变化后重建
 
 	mineCollapsed, savedCollapsed bool
 
 	query     string
-	searchBox ui.Handle
+	querySig  *ui.Signal[string]
+	searchBox ui.Element
 
 	shortcutEditing string // 当前正在录入快捷键的操作。
 	shortcutError   string // 录入或保存失败的提示。
@@ -120,7 +121,9 @@ type app struct {
 	settingsShortcutTab  int    // 快捷键页选中的分组：0 应用内，1 全局
 	settingsShortcutSeen bool   // 本次进入快捷键页时已按失败状态选择过分组
 	settingsQuery        string // 设置中的搜索关键词
-	settingsSearchBox    ui.Handle
+	settingsQuerySig     *ui.Signal[string]
+	settingsSearchBox    ui.Element
+	settingsScroll       *ui.ScrollState
 	settingsUnderTop     bool   // 设置页已滚动到顶部边缘下方
 	settingsToast        string // 设置窗口视口内的一次性提示
 	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
@@ -136,11 +139,11 @@ type app struct {
 	npStill     bool    // 是否原位滑入淡出，而非从播放器封面展开
 	npFrom      ui.Rect // 播放器封面，播放页从此展开
 	npPane      int     // 歌词、队列、舞台、评论或节目简介面板
-	lyricScroll ui.ScrollState
+	lyricScroll *ui.ScrollState
 	lyricGlide  lyricGlide
 	lyricAt     int
 	lyricTrack  string
-	queueList   ui.ListState
+	queueScroll *ui.ScrollState
 	queueAt     int // 队列面板上次滚动到的行，隐藏时为 -1
 	comments    commentState
 	tabCount    rollState // 评论标签上的计数及滚动状态
@@ -185,14 +188,110 @@ type app struct {
 	savedSession string // 上次保存的会话
 	sessionDue   bool   // 是否该保存会话
 
+	// 响应式信号：MyGo 1.0 视图只挂载一次，通过修订号与细粒度信号驱动局部更新。
+	modelRev  *ui.Signal[uint64]
+	playRev   *ui.Signal[uint64]
+	updateRev *ui.Signal[uint64]
+
+	upd updateState // 自动更新状态
+
 	// 测试中由 postFn 接收主线程任务，无需真实窗口。
 	postFn func(func())
 }
 
-// post 在主线程执行 fn 并重绘两个窗口；测试中没有窗口时直接丢弃。
+func (a *app) ensureModelRev() *ui.Signal[uint64] {
+	if a.modelRev == nil {
+		a.modelRev = ui.NewSignal(uint64(0))
+	}
+	return a.modelRev
+}
+
+func (a *app) watchModel() uint64 {
+	return a.ensureModelRev().Get()
+}
+
+func (a *app) modelChanged() {
+	rev := a.ensureModelRev()
+	rev.Set(rev.Peek() + 1)
+}
+
+func (a *app) ensurePlayRev() *ui.Signal[uint64] {
+	if a.playRev == nil {
+		a.playRev = ui.NewSignal(uint64(0))
+	}
+	return a.playRev
+}
+
+func (a *app) watchPlay() uint64 {
+	return a.ensurePlayRev().Get()
+}
+
+func (a *app) playChanged() {
+	rev := a.ensurePlayRev()
+	rev.Set(rev.Peek() + 1)
+}
+
+func ensureScroll(slot **ui.ScrollState) *ui.ScrollState {
+	if *slot == nil {
+		*slot = ui.NewScrollState()
+	}
+	return *slot
+}
+
+func (a *app) querySignal() *ui.Signal[string] {
+	if a.querySig == nil {
+		a.querySig = ui.NewSignal(a.query)
+	}
+	return a.querySig
+}
+
+func (a *app) setQuery(q string) {
+	a.query = q
+	if a.querySig != nil && a.querySig.Peek() != q {
+		a.querySig.Set(q)
+	}
+	a.modelChanged()
+}
+
+func (a *app) settingsQuerySignal() *ui.Signal[string] {
+	if a.settingsQuerySig == nil {
+		a.settingsQuerySig = ui.NewSignal(a.settingsQuery)
+	}
+	return a.settingsQuerySig
+}
+
+func (a *app) setSettingsQuery(q string) {
+	a.settingsQuery = q
+	if a.settingsQuerySig != nil && a.settingsQuerySig.Peek() != q {
+		a.settingsQuerySig.Set(q)
+	}
+	a.modelChanged()
+}
+
+func (a *app) ensureUpdateRev() *ui.Signal[uint64] {
+	if a.updateRev == nil {
+		a.updateRev = ui.NewSignal(uint64(0))
+	}
+	return a.updateRev
+}
+
+func (a *app) watchUpdate() uint64 {
+	return a.ensureUpdateRev().Get()
+}
+
+// bumpUpdate 唤醒更新卡片与菜单入口，不触发整页重建。
+func (a *app) bumpUpdate() {
+	rev := a.ensureUpdateRev()
+	rev.Set(rev.Peek() + 1)
+}
+
+// post 在主线程执行 fn 并触发响应式更新；测试中没有窗口时直接丢弃。
 func (a *app) post(fn func()) {
 	if a.postFn != nil {
-		a.postFn(fn)
+		a.postFn(func() {
+			fn()
+			a.redraw()
+		})
 		return
 	}
 	if a.win == nil {
@@ -205,6 +304,8 @@ func (a *app) post(fn func()) {
 }
 
 func (a *app) redraw() {
+	a.modelChanged()
+	a.playChanged()
 	if a.win != nil {
 		a.win.Invalidate()
 	}
@@ -327,7 +428,6 @@ func Run() error {
 		queueAt:    -1,
 		cacheUsed:  -1,
 	}
-	// 尚未配置自动更新源。
 	mygo.App.WhenReady(func() {
 		registerFonts()
 		a.settings = loadSettings()
@@ -358,6 +458,8 @@ func Run() error {
 		a.pl.Changed = func() {
 			a.keepSession()
 			a.syncCaptions()
+			a.playChanged()
+			a.modelChanged()
 			// 暂停、跳转和切歌可能不经过 post，仍需刷新独立歌词窗口。
 			if a.lyricsWin != nil {
 				a.lyricsWin.Invalidate()
@@ -391,6 +493,7 @@ func Run() error {
 		}
 		a.boot()
 		a.recordPerformance()
+		a.startUpdates()
 		a.loadWallpaper(a.settings.Wallpaper, false)
 		a.applyDesktopLyrics()
 		// 灵动岛仅在 macOS 菜单栏上方显示，其他平台会变成屏幕顶部的黑框。

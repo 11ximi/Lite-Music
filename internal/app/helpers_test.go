@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -319,6 +320,7 @@ func addFake(a *app, src music.Source) *library {
 	lib.started, lib.accountAsked = true, true
 	a.libs = append(a.libs, lib)
 	a.allLibs = append(a.allLibs, lib)
+	a.modelChanged()
 	return lib
 }
 
@@ -331,13 +333,47 @@ func newTestApp() *app {
 	a.pl = player.New(func(func()) {})
 	a.pl.Source = a.sourceByID
 	a.pl.SetVolume(0.5)
+	a.pl.Changed = func() {
+		a.playChanged()
+		a.modelChanged()
+	}
 	return a
 }
 
 // sourcesView 构建内置音源设置页，用于交互测试。
-func sourcesView(a *app, h int) *ui.Tester {
+func sourcesView(t testing.TB, a *app, h int) *ui.Tester {
+	t.Helper()
 	a.settingsPage = "sources"
-	return ui.NewTester(a.settingsView, 1200, h)
+	return newTester(t, a.settingsView, 1200, float32(h))
+}
+
+// newTester 创建无窗口测试器，并在测试结束时断言没有未跟踪读取、视图内的信号写入
+// 或首轮未读取信号的静态副作用，避免只运行一次的视图悄悄失去响应式更新。
+func newTester(t testing.TB, view func(), w, h float32) *ui.Tester {
+	t.Helper()
+	return diagnoseTester(t, ui.NewTester(view, w, h))
+}
+
+// newTesterWith 与 newTester 相同，可指定明暗主题等 Tester 选项。
+func newTesterWith(t testing.TB, view func(), w, h float32, o ui.TesterOptions) *ui.Tester {
+	t.Helper()
+	return diagnoseTester(t, ui.NewTesterWith(view, w, h, o))
+}
+
+func diagnoseTester(t testing.TB, tt *ui.Tester) *ui.Tester {
+	t.Helper()
+	t.Cleanup(func() {
+		if u := tt.Untracked(); len(u) > 0 {
+			t.Errorf("untracked signal reads: %v", u)
+		}
+		if w := tt.OwnedWrites(); len(w) > 0 {
+			t.Errorf("signal writes in view bodies: %v", w)
+		}
+		if e := tt.StaticEffects(); len(e) > 0 {
+			t.Errorf("static effects: %v", e)
+		}
+	})
+	return tt
 }
 
 func fake(a *app) *fakeSource { return a.libs[0].src.(*fakeSource) }
@@ -387,6 +423,7 @@ func without(a *app, names ...string) {
 		delete(f.caps, name)
 	}
 	a.libs[0].caps = probeCaps(f)
+	a.modelChanged()
 }
 
 // song 创建带音源归属的曲目。
@@ -419,7 +456,7 @@ func settled(tt *ui.Tester) {
 }
 
 // coverImage 创建竖直双色渐变封面。
-func coverImage(from, to ui.Color) *image.RGBA {
+func coverImage(from, to style.Color) *image.RGBA {
 	const size = 96
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 	for y := range size {
@@ -441,4 +478,5 @@ func giveCover(a *app, url string, img *image.RGBA) {
 	bd := *art
 	bd.backdrop = ui.NewBitmap(blurImage(img))
 	a.art.art[sized(url, 600)+"#backdrop"] = &bd
+	a.modelChanged()
 }

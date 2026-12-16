@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
@@ -89,7 +90,7 @@ type backdropCache struct {
 	before *ui.Canvas // 上一首的背景，正在其上淡出
 	fadeAt time.Time  // 开始淡出的时间
 	art    *artwork
-	tint   ui.Color
+	tint   style.Color
 	fog    bool
 	at     time.Time // 绘制时间
 	drift  float64   // 云的计时（秒），暂停时停止
@@ -98,11 +99,21 @@ type backdropCache struct {
 	last   time.Time
 }
 
-func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
+func (a *app) backdrop(art *artwork, tint style.Color) {
+	c := ui.Current()
 	pl := a.pl
-	fog, still := a.settings.Fog, c.Preferences().ReduceMotion
-	active := c.WindowActive()
-	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Draw(func(p *ui.Painter, r ui.Rect) {
+	box := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).PassThrough(true)
+	ui.Effect(func() {
+		a.watchModel()
+		a.watchPlay()
+		c.WindowActive().Get()
+		c.Preferences()
+		box.Repaint()
+	})
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		fog := a.settings.Fog
+		still := ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
+		active := c.WindowActive().Peek()
 		// 无 GPU 时用更低分辨率且每首只绘制一次，雾效保持静止。
 		gpu := p.Accelerated()
 		div := float32(8)
@@ -158,7 +169,7 @@ func (a *app) backdrop(c *ui.Context, art *artwork, tint ui.Color) {
 			}
 		}
 		if moved {
-			p.After(backdropFrame)
+			p.RepaintAfter(backdropFrame)
 		}
 	})
 }
@@ -184,7 +195,7 @@ func (bd *backdropCache) step(now time.Time, playing bool, lv [player.Bands]floa
 	return bd.speed > 0 || bd.level.group(0, 6) > 0.004
 }
 
-func drawBackdrop(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Color) {
+func drawBackdrop(p *ui.Painter, r ui.Rect, art *artwork, tint style.Color) {
 	top, foot := backdropColors(tint)
 	p.FillGradient(r, ui.LinearGradient{Angle: 180, Oklab: true, Stops: []ui.GradientStop{
 		{Color: top, At: 0}, {Color: foot, At: 1},
@@ -194,7 +205,7 @@ func drawBackdrop(p *ui.Painter, r ui.Rect, art *artwork, tint ui.Color) {
 	}
 	// 底部控件区域加深。
 	p.FillGradient(r, ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-		{Color: ui.RGBA(0, 0, 0, 0), At: 0.55}, {Color: ui.RGBA(0, 0, 0, 0.18), At: 1},
+		{Color: style.RGBA(0, 0, 0, 0), At: 0.55}, {Color: style.RGBA(0, 0, 0, 0.18), At: 1},
 	}}, 0)
 }
 
@@ -205,7 +216,7 @@ func coverRect(r ui.Rect, w, h float32) ui.Rect {
 }
 
 // backdropColors 按封面色相生成固定明度的渐变，保证白字可读；灰色封面保持灰色。
-func backdropColors(tint ui.Color) (top, foot ui.Color) {
+func backdropColors(tint style.Color) (top, foot style.Color) {
 	h, s, _ := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
 	if s > 0.12 {
 		s = min(max(s*1.3, 0.45), 0.66)
@@ -213,7 +224,7 @@ func backdropColors(tint ui.Color) (top, foot ui.Color) {
 	return hsvColor(h, s, 0.35), hsvColor(h, min(s*1.05, 0.7), 0.24)
 }
 
-func drawFog(p *ui.Painter, r ui.Rect, tint ui.Color, drift, bass float32) {
+func drawFog(p *ui.Painter, r ui.Rect, tint style.Color, drift, bass float32) {
 	deep, fog := fogColors(tint)
 	fogShader().Draw(p, r, shader.Options{Uniforms: map[string]any{
 		"Time": drift, "Bass": min(bass, 1), "Deep": deep, "Fog": fog,
@@ -221,7 +232,7 @@ func drawFog(p *ui.Painter, r ui.Rect, tint ui.Color, drift, bass float32) {
 }
 
 // fogColors 生成固定明度的深底色和雾色，保证白字可读；灰色封面保持灰色。
-func fogColors(tint ui.Color) (deep, fog ui.Color) {
+func fogColors(tint style.Color) (deep, fog style.Color) {
 	h, s, _ := hsv(float64(tint.R)/255, float64(tint.G)/255, float64(tint.B)/255)
 	if s > 0.12 {
 		s = min(max(s*1.3, 0.6), 0.85)
@@ -229,7 +240,7 @@ func fogColors(tint ui.Color) (deep, fog ui.Color) {
 	return hsvColor(h, s, 0.3), hsvColor(h, s*0.6, 0.72)
 }
 
-func hsvColor(h, s, v float64) ui.Color {
+func hsvColor(h, s, v float64) style.Color {
 	c := v * s
 	x := c * (1 - math.Abs(math.Mod(h/60, 2)-1))
 	var r, g, b float64
@@ -248,7 +259,7 @@ func hsvColor(h, s, v float64) ui.Color {
 		r, b = c, x
 	}
 	m := v - c
-	return ui.RGB(uint8((r+m)*255+0.5), uint8((g+m)*255+0.5), uint8((b+m)*255+0.5))
+	return style.RGB(uint8((r+m)*255+0.5), uint8((g+m)*255+0.5), uint8((b+m)*255+0.5))
 }
 
 // backdropOver 在 band 内按高度由透明到不透明重绘同一背景，使移动内容无缝融入周围背景。

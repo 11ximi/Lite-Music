@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -59,29 +60,30 @@ func (a *app) loadPurchasedAlbums(lib *library) {
 	}()
 }
 
-func (a *app) purchasedAlbumsPage(c *ui.Context) {
+func (a *app) purchasedAlbumsPage() {
 	lib := a.library
 	if !lib.can("purchasedAlbums") {
-		a.centered(c, T("This source doesn't support purchased albums"), nil)
+		a.centered(T("This source doesn't support purchased albums"), nil)
 		return
 	}
 	if lib.needsSignIn && lib.signedOut() {
-		a.centered(c, Tf("Sign in to %s to see this", lib.name()), nil)
+		a.centered(Tf("Sign in to %s to see this", lib.name()), nil)
 		return
 	}
-	a.scrollPage(c, func() {
-		ui.Row(c).PaddingX(12).Gap(12).AlignItems(ui.Start).Children(func() {
-			ui.Box(c).Grow(1).Children(func() { a.heading(c, a.builtinTitle("purchasedAlbums"), "") })
-			if iconButton(c.Key("refresh-purchased"), iconRefresh, 16, a.pal.muted, T("Refresh Purchased Albums")).
-				Disabled(lib.purchasedAlbumsPaged.loading).Clicked() {
+	a.scrollPage(func() {
+		ui.Row().Style(s.Padding(0, 12, 0, 12), s.Gap(12), s.Align(s.Start)).Children(func() {
+			ui.Box().Style(s.Grow(1)).Children(func() { a.heading(a.builtinTitle("purchasedAlbums"), "") })
+			iconButton(iconRefresh, 16, a.pal.muted, T("Refresh Purchased Albums")).Key("refresh-purchased").
+				Disabled(lib.purchasedAlbumsPaged.loading).OnClick(func() {
 				lib.forgetPurchasedAlbums()
 				a.loadPurchasedAlbums(lib)
-			}
+				a.modelChanged()
+			})
 		})
-		ui.Box(c).PaddingX(12).Children(func() { a.albumGrid(c, lib.purchasedAlbums) })
-		a.pageFoot(c, &lib.purchasedAlbumsPaged, func() { a.loadPurchasedAlbums(lib) })
+		ui.Box().Style(s.Padding(0, 12, 0, 12)).Children(func() { a.albumGrid(lib.purchasedAlbums) })
+		a.pageFoot(&lib.purchasedAlbumsPaged, func() { a.loadPurchasedAlbums(lib) })
 		if lib.purchasedAlbumsPaged.loaded && len(lib.purchasedAlbums) == 0 {
-			a.empty(c, T("Albums you purchase on NetEase will show here"))
+			a.empty(T("Albums you purchase on NetEase will show here"))
 		}
 	})
 }

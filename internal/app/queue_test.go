@@ -32,7 +32,7 @@ func TestPlayNextKeepsCurrent(t *testing.T) {
 	a.pl.Hold(37 * time.Second)
 	a.pl.SetLyrics(nil)
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 
 	if err := tt.RightClick("四"); err != nil {
@@ -62,7 +62,7 @@ func TestAddToQueueAppendsOnce(t *testing.T) {
 	a.pl.Hold(30 * time.Second)
 	a.pl.SetLyrics(nil)
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 
 	// 四不在队列中：追加到队尾，当前歌曲和进度不变。
@@ -101,7 +101,7 @@ func TestQueueRowMenuEditsUpcoming(t *testing.T) {
 	a.pl.Hold(30 * time.Second)
 	a.nowPlaying, a.npPane = true, paneQueue
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 
 	more := func(name string) {
@@ -166,7 +166,7 @@ func TestQueueEditingStaysOffCurrentAndRadio(t *testing.T) {
 	a.pl.Cue(tracks)
 	a.pl.Hold(30 * time.Second)
 	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 
 	if err := tt.Click("Queue Actions: 一"); err != nil {
@@ -180,6 +180,8 @@ func TestQueueEditingStaysOffCurrentAndRadio(t *testing.T) {
 	tt.CloseMenu()
 
 	a.pl.AttachRadio("Late Night", func(func([]music.Track)) {})
+	a.playChanged()
+	a.modelChanged()
 	settled(tt)
 	if err := tt.Click("Queue Actions: 二"); err != nil {
 		t.Fatal(err)
@@ -200,7 +202,7 @@ func TestQueueStaleEditDoesNotChangeReplacement(t *testing.T) {
 	a.pl.Hold(30 * time.Second)
 	a.nowPlaying, a.npPane = true, paneQueue
 	ch := posts(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if err := tt.Click("Queue Actions: 二"); err != nil {
 		t.Fatal(err)
@@ -229,10 +231,10 @@ func TestQueueLocateCurrent(t *testing.T) {
 	a.pl.Cue(tracks)
 	a.pl.Hold(30 * time.Second)
 	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 
-	tt.Scroll(900, 400, 0, 10000)
+	tt.Scroll(ui.Point{X: 900, Y: 400}, 0, 10000)
 	settled(tt)
 	if err := tt.Click("Locate Current Song"); err != nil {
 		t.Fatal(err)

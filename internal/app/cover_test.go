@@ -16,7 +16,7 @@ func coverApp(t *testing.T) (*app, *ui.Tester, ui.Rect) {
 	a.pl.Next()
 	a.pl.SetLyrics(nil)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 860, 560)
+	tt := newTester(t, a.view, 860, 560)
 	// 关闭 CPU 绘制较慢的三维倾斜和摆动，保留手势行为。
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
@@ -31,15 +31,15 @@ func coverApp(t *testing.T) (*app, *ui.Tester, ui.Rect) {
 // drag 从矩形中心分帧拖动 dx，静止 hold 后松手。
 func drag(tt *ui.Tester, r ui.Rect, dx float32, hold time.Duration) {
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= 6; i++ {
 		tt.Advance(16 * time.Millisecond)
-		tt.Move(x+dx*float32(i)/6, y)
+		tt.MoveTo(ui.Point{X: x + dx*float32(i)/6, Y: y})
 	}
 	if hold > 0 {
 		tt.Advance(hold)
 	}
-	tt.Release(x+dx, y)
+	tt.Release(ui.Point{X: x + dx, Y: y})
 	tt.Advance(time.Second)
 	tt.Frame()
 }
@@ -80,7 +80,7 @@ func TestSwipeCover(t *testing.T) {
 	a, tt, r := coverApp(t)
 	x, y := r.X+r.W/2, r.Y+r.H/2
 	for range 10 {
-		tt.Scroll(x, y, r.W*0.06, 0)
+		tt.Scroll(ui.Point{X: x, Y: y}, r.W*0.06, 0)
 		tt.Advance(16 * time.Millisecond)
 	}
 	tt.Advance(time.Second)
@@ -101,6 +101,8 @@ func TestCoverSlidesWithTheSong(t *testing.T) {
 		dir  float32
 	}{{"next", a.pl.Next, "3", 1}, {"prev", a.pl.Prev, "2", -1}} {
 		step.play()
+		a.playChanged()
+		a.modelChanged()
 		tt.Frame()
 		tt.Advance(60 * time.Millisecond)
 		tt.Frame()

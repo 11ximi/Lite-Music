@@ -24,17 +24,18 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 	}
 	a.mineCollapsed = true
 	a.pl.Cue([]music.Track{{ID: "9999", Name: "一张相片"}})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 
 	for _, r := range []route{{page: pagePlaylist, id: "42"}, {page: pageHome}} {
 		a.open(r)
 		tt.Frame()
-		tt.Wheel(700, 400, 0, 2400)
+		tt.Wheel(ui.Point{X: 700, Y: 400}, 0, 2400, false, 0)
 		tt.Advance(time.Second)
 		tt.Frame()
 		before := shown(tt)
 
 		a.nowPlaying = true
+		a.modelChanged()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
@@ -43,13 +44,14 @@ func TestCoveredPageKeepsItsPlace(t *testing.T) {
 		}
 
 		a.nowPlaying = false
+		a.modelChanged()
 		tt.Frame()
 		tt.Advance(time.Second)
 		tt.Frame()
 		if after := shown(tt); after != before {
 			t.Errorf("%+v: shows\n%s\nafter Now Playing, was\n%s", r, after, before)
 		}
-		if before == firstShown(a) {
+		if before == firstShown(t, a) {
 			t.Errorf("%+v: the wheel did not scroll it", r)
 		}
 	}
@@ -67,10 +69,12 @@ func shown(tt *ui.Tester) string {
 }
 
 // firstShown 返回页面未滚动时显示的文本。
-func firstShown(a *app) string {
+func firstShown(t *testing.T, a *app) string {
 	b := *a
-	b.trackList, b.pageScroll = ui.ListState{}, ui.ScrollState{}
-	tt := ui.NewTester(b.view, 1200, 800)
+	b.trackListScroll = ui.NewScrollState()
+	b.pageScroll = ui.NewScrollState()
+	b.modelRev, b.playRev = nil, nil
+	tt := newTester(t, b.view, 1200, 800)
 	tt.Frame()
 	return shown(tt)
 }

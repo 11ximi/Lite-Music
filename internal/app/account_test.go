@@ -16,7 +16,7 @@ import (
 func TestAccountMenu(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "小明"}
-	tt := ui.NewTester(a.view, 1000, 700)
+	tt := newTester(t, a.view, 1000, 700)
 	tt.Frame()
 
 	if err := tt.Click("小明"); err != nil {
@@ -58,7 +58,7 @@ func TestAccountMenuFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.account = &music.Account{ID: "1", Name: "小明"}
-		tt := ui.NewTester(a.view, 1000, 600)
+		tt := newTester(t, a.view, 1000, 600)
 		tt.SetDark(dark)
 		tt.Frame()
 		tt.Click("小明")

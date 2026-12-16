@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/speech"
 )
@@ -100,7 +98,7 @@ func TestDownloadModelFromCaptions(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Frame()
 	if a.npPane != paneShow {
@@ -137,7 +135,7 @@ func TestCaptionClickSeeks(t *testing.T) {
 	a.captions.program = testEpisode
 	a.captions.tr = &transcript{Model: speech.ModelName, Segments: segs, Spans: []span{{0, 20 * sec}}}
 	a.captions.lines = speech.Lines(segs)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Frame()
 	if a.npPane != paneCaptions {
@@ -154,7 +152,7 @@ func TestCaptionClickSeeks(t *testing.T) {
 // 转写开始前显示等待状态；此前音频尚未打开时误报无语音，切换节目时还会残留旧字幕或失败状态。
 func TestCaptionsOnTheirWay(t *testing.T) {
 	a := captionsTestApp(t, true)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	for _, c := range []struct {
 		name  string
 		state captionState
@@ -165,6 +163,7 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 	} {
 		a.captions = c.state
 		a.captions.model = modelState{checked: true, installed: true}
+		a.modelChanged()
 		tt.Frame()
 		tt.Frame()
 		if !tt.HasText("Recognizing…") || tt.HasText("上一期") || tt.HasText("No speech found in this episode") || tt.HasText("Couldn't make captions") {
@@ -173,6 +172,7 @@ func TestCaptionsOnTheirWay(t *testing.T) {
 	}
 	// 完整转写没有任何内容时显示无语音。
 	a.captions = captionState{program: testEpisode, tr: &transcript{Spans: []span{{0, 600 * sec}}}, model: modelState{checked: true, installed: true}}
+	a.modelChanged()
 	tt.Frame()
 	if !tt.HasText("No speech found in this episode") {
 		t.Errorf("written down whole: %q", tt.Texts())

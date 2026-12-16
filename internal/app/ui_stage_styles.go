@@ -7,6 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -20,43 +21,50 @@ var stageStyles = []struct{ id, label string }{
 }
 
 // stageStyleButton 显示当前样式并打开切换菜单。
-func (a *app) stageStyleButton(c *ui.Context) {
-	label := stageStyles[0].label
-	for _, s := range stageStyles {
-		if s.id == a.settings.StageStyle {
-			label = s.label
-		}
-	}
-	b := ui.ButtonBase(c.Key("stage-style")).Padding(6, 10, 6, 14).Radius(999).Gap(4).AlignItems(ui.Center).
-		FocusRing(false).Label(T("Stage Style")).Tooltip(T("Stage Style"))
-	bg, fg := ui.Transparent, white.Alpha(0.55)
-	if b.Hovered() {
-		bg, fg = white.Alpha(0.06), white.Alpha(0.8)
-	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+func (a *app) stageStyleButton() {
+	b := ui.ButtonBase().Key("stage-style").Style(
+		mygostyle.Padding(6, 10, 6, 14), mygostyle.Radius(999), mygostyle.Gap(4), mygostyle.Align(mygostyle.Center),
+		mygostyle.Background(mygostyle.Transparent), mygostyle.TextColor(white.Alpha(0.55)),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
+		mygostyle.Hover(mygostyle.Background(white.Alpha(0.06)), mygostyle.TextColor(white.Alpha(0.8))),
+	).FocusRing(false).Label(T("Stage Style")).Tooltip(T("Stage Style"))
 	b.Children(func() {
-		ui.Text(c, T(label)).FontSize(13).FontWeight(600).TextColor(fg)
-		ui.Icon(c, iconDown).Size(12, 12).TextColor(fg)
+		ui.Text(func() string {
+			a.watchModel()
+			label := stageStyles[0].label
+			for _, st := range stageStyles {
+				if st.id == a.settings.StageStyle {
+					label = st.label
+				}
+			}
+			return T(label)
+		}).Style(mygostyle.FontSize(13), mygostyle.FontWeight(600))
+		ui.Icon(iconDown).Style(mygostyle.Width(12), mygostyle.Height(12))
 	})
 	b.Menu(func(m *ui.Menu) {
-		for _, s := range stageStyles {
-			if m.Item(T(s.label)).Checked(a.settings.StageStyle == s.id).Chosen() && a.settings.StageStyle != s.id {
-				a.settings.StageStyle = s.id
-				a.settings.save()
-			}
+		for _, st := range stageStyles {
+			st := st
+			m.Item(T(st.label)).Checked(a.settings.StageStyle == st.id).OnClick(func() {
+				if a.settings.StageStyle != st.id {
+					a.settings.StageStyle = st.id
+					a.settings.save()
+					a.modelChanged()
+				}
+			})
 		}
 		m.Separator()
-		if m.Item(T("Sparks")).Checked(a.settings.StageSparks).Chosen() {
+		m.Item(T("Sparks")).Checked(a.settings.StageSparks).OnClick(func() {
 			a.settings.StageSparks = !a.settings.StageSparks
 			a.settings.save()
-		}
+			a.modelChanged()
+		})
 	})
 }
 
 const sparkTime = 0.6
 
 // stageSparks 在单词落位时按固定种子产生火花，行末更多更远；只在舞台本就需要的动画帧中绘制。
-func stageSparks(e ui.Element, since float32, seed float64, last bool, accent ui.Color) {
+func stageSparks(e ui.Element, since float32, seed float64, last bool, accent mygostyle.Color) {
 	if since < 0 || since >= sparkTime {
 		return
 	}
@@ -172,7 +180,7 @@ func partitaRows(l *lyrics.Line, h float32) []partitaRow {
 }
 
 // partitaLine 居中堆叠云阶各行，在首词开始时从指示角一侧滑入，词语沿用经典弹入，整行随退出略放大。
-func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h, fade float32, accent ui.Color) {
+func (a *app) partitaLine(l *lyrics.Line, pos time.Duration, f, h, fade float32, accent mygostyle.Color) {
 	const lookahead = 80 * time.Millisecond
 	rows := partitaRows(l, h)
 	if wordsLength(l.Words) > 40 {
@@ -180,8 +188,11 @@ func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h
 	}
 	f *= 0.8
 	grow := 1 + 0.05*(1-fade)
-	ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().
-		Opacity(fade).Scale(grow, grow).PassThrough().Children(func() {
+	ui.Column().Key(l.At).Style(
+		mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0),
+		mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center),
+		mygostyle.Opacity(fade), mygostyle.Scale(grow),
+	).PassThrough(true).Children(func() {
 		for ri, row := range rows {
 			words := l.Words[row.from:row.to]
 			since := float32((pos - (words[0].Start - lookahead)).Seconds())
@@ -208,7 +219,7 @@ func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h
 			widths := make([]float32, len(words))
 			seed := float64(words[0].Start/time.Millisecond) / 1000
 			for i, w := range words {
-				widths[i], _ = c.MeasureText(0, ui.Span{Text: w.Text, Size: f, Weight: 800})
+				widths[i] = ui.ShapeText(w.Text, mygostyle.Of(mygostyle.Font(uiFont), mygostyle.FontSize(f), mygostyle.FontWeight(800)), 0).Width
 				ws := seed + float64(i)*7.13
 				shapes[i] = wordShape{
 					x:      (lineRandom(ws, 1) - 0.5) * 12,
@@ -223,27 +234,29 @@ func (a *app) partitaLine(c *ui.Context, l *lyrics.Line, pos time.Duration, f, h
 			shapes[len(shapes)-1].last = ri == len(rows)-1
 
 			pad := f * (row.scale*1.4 - 1) / 2
-			ui.Row(c.Key(ri)).AlignItems(ui.Center).Padding(3, 8).Margin(max(0, pad), 0, max(0, pad)+10, 0).
-				Translate(x, row.y).Scale(scale, scale).Opacity(opacity).
-				Draw(func(p *ui.Painter, r ui.Rect) {
-					if guide <= 0 {
-						return
-					}
-					c := color.Alpha(alpha * guide)
-					bottom := r.Y + r.H
-					if row.left {
-						p.Line(r.X-8, bottom+16, r.X-8, bottom+16-32*guide, 1, c)
-						p.Line(r.X-16, bottom+8, r.X-16+(r.W+36)*guide, bottom+8, 1, c)
-					} else {
-						p.Line(r.X+r.W+8, bottom+16, r.X+r.W+8, bottom+16-32*guide, 1, c)
-						p.Line(r.X+r.W+16, bottom+8, r.X+r.W+16-(r.W+36)*guide, bottom+8, 1, c)
-					}
-				}).
-				Children(func() {
-					for i, w := range words {
-						a.stageWord(c.Key(i), w, shapes[i], pos, f, accent)
-					}
-				})
+			rowLeft := row.left
+			ui.Row().Key(ri).Style(
+				mygostyle.Align(mygostyle.Center), mygostyle.Padding(3, 8),
+				mygostyle.Margin(max(0, pad), 0, max(0, pad)+10, 0),
+				mygostyle.Opacity(opacity), mygostyle.X(x), mygostyle.Y(row.y), mygostyle.Scale(scale),
+			).Draw(func(p *ui.Painter, r ui.Rect) {
+				if guide <= 0 {
+					return
+				}
+				c := color.Alpha(alpha * guide)
+				bottom := r.Y + r.H
+				if rowLeft {
+					p.Line(r.X-8, bottom+16, r.X-8, bottom+16-32*guide, 1, c)
+					p.Line(r.X-16, bottom+8, r.X-16+(r.W+36)*guide, bottom+8, 1, c)
+				} else {
+					p.Line(r.X+r.W+8, bottom+16, r.X+r.W+8, bottom+16-32*guide, 1, c)
+					p.Line(r.X+r.W+16, bottom+8, r.X+r.W+16-(r.W+36)*guide, bottom+8, 1, c)
+				}
+			}).Children(func() {
+				for i, w := range words {
+					a.stageWord(w, shapes[i], pos, f, accent)
+				}
+			})
 		}
 	})
 }
@@ -324,7 +337,7 @@ func splitParts(words []lyrics.Word, units [][2]int, n int) []tiltPart {
 }
 
 // tiltLine 将片段竖向居中，依次上移并逐字淡入、放大；倾斜段用强调色、更宽字距和交错高度，按需逐词发射火花。
-func tiltLine(c *ui.Context, l *lyrics.Line, pos time.Duration, w, fade float32, accent ui.Color, sparks bool) {
+func tiltLine(l *lyrics.Line, pos time.Duration, w, fade float32, accent mygostyle.Color, sparks bool) {
 	size := min(w*0.06875, 90)
 	avail := w * 0.85
 	style := func(p tiltPart) (weight int, spacing float32) {
@@ -340,7 +353,7 @@ func tiltLine(c *ui.Context, l *lyrics.Line, pos time.Duration, w, fade float32,
 			text += w.Text
 		}
 		text = strings.TrimSpace(text)
-		tw, _ := c.MeasureText(0, ui.Span{Text: text, Size: size, Weight: weight})
+		tw := ui.ShapeText(text, mygostyle.Of(mygostyle.Font(uiFont), mygostyle.FontSize(size), mygostyle.FontWeight(mygostyle.Weight(weight))), 0).Width
 		return tw + float32(utf8.RuneCountInString(text))*size*spacing
 	}
 	widest := func(parts []tiltPart) float32 {
@@ -355,16 +368,19 @@ func tiltLine(c *ui.Context, l *lyrics.Line, pos time.Duration, w, fade float32,
 		size *= max(0.5, avail/m)
 	}
 
-	ui.Column(c.Key(l.At)).Absolute().Top(0).Left(0).Right(0).Bottom(0).Center().Gap(14).
-		Translate(0, -12*(1-fade)).Opacity(fade).PassThrough().Children(func() {
+	ui.Column().Key(l.At).Style(
+		mygostyle.Position(mygostyle.Absolute), mygostyle.Top(0), mygostyle.Left(0), mygostyle.Right(0), mygostyle.Bottom(0),
+		mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center), mygostyle.Gap(14),
+		mygostyle.Opacity(fade), mygostyle.Y(-12*(1-fade)),
+	).PassThrough(true).Children(func() {
 		for pi, part := range parts {
-			tiltPartView(c.Key(pi), l.Words[part.from:part.to], part, pos, size, accent, sparks, pi == len(parts)-1)
+			tiltPartView(l.Words[part.from:part.to], part, pos, size, accent, sparks, pi == len(parts)-1)
 		}
 	})
 }
 
 // tiltPartView 按播放位置绘制片段，last 标记行末片段。
-func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Duration, size float32, accent ui.Color, sparks, last bool) {
+func tiltPartView(words []lyrics.Word, part tiltPart, pos time.Duration, size float32, accent mygostyle.Color, sparks, last bool) {
 	ease := func(t float32) float32 { t = clamp01(t); return 1 - (1-t)*(1-t) }
 	since := float32((pos - (words[0].Start - tiltLead)).Seconds())
 	weight, spacing, gap, color, pulse := 400, float32(0.08), float32(0.25), white, float32(0.15)
@@ -377,7 +393,7 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 	} else if part.tail {
 		size *= 1.18
 	}
-	row := ui.Row(c).AlignItems(ui.Center).Translate(0, rise).Scale(scale, scale).Opacity(in)
+	row := ui.Row().Style(mygostyle.Align(mygostyle.Center), mygostyle.Opacity(in), mygostyle.Y(rise), mygostyle.Scale(scale))
 	row.Children(func() {
 		k := 0 // 累计字符数，不计空格
 		for wi, word := range words {
@@ -387,7 +403,7 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 			i := 0
 			for _, r := range text {
 				if unicode.IsSpace(r) {
-					ui.Box(c.Key([2]int{wi, i})).Width(size * gap)
+					ui.Box().Key([2]int{wi, i}).Style(mygostyle.Width(size * gap))
 					i++
 					continue
 				}
@@ -405,18 +421,22 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 				}
 				s := 1 + swell*pulse
 				shown := ease((since - float32(k)*stagger) / 0.5)
-				ch := ui.Text(c.Key([2]int{wi, i}), string(r)).FontSize(size).FontWeight(weight).NoWrap().
-					TextColor(color).MarginEnd(size*spacing).Opacity(shown).Scale(s, s)
+				attrs := []mygostyle.Attr{
+					mygostyle.FontSize(size), mygostyle.FontWeight(mygostyle.Weight(weight)),
+					mygostyle.NoWrap(true), mygostyle.TextColor(color),
+					mygostyle.MarginEnd(size * spacing), mygostyle.Opacity(shown),
+				}
 				if part.lean {
 					// 高低交错，从两倍位移处进入。
 					y := size / 6 * (2 - shown)
 					if k%2 == 0 {
 						y = -y
 					}
-					ch.Italic().LineHeight(1.25).Translate(0, y)
+					attrs = append(attrs, mygostyle.Italic(true), mygostyle.LineHeight(1.25), ui.Transforms([]mygostyle.Transform{{Scale: s}, {Y: y}}))
 				} else {
-					ch.LineHeight(1.35)
+					attrs = append(attrs, mygostyle.LineHeight(1.35), mygostyle.Scale(s))
 				}
+				ch := ui.Text(string(r)).Key([2]int{wi, i}).Style(attrs...)
 				if sparks && i == 0 {
 					stageSparks(ch, t, float64(word.Start/time.Millisecond), last && wi == len(words)-1, accent)
 				}
@@ -424,7 +444,7 @@ func tiltPartView(c *ui.Context, words []lyrics.Word, part tiltPart, pos time.Du
 				k++
 			}
 			if text != word.Text && wi < len(words)-1 {
-				ui.Box(c.Key([2]int{wi, -1})).Width(size * gap)
+				ui.Box().Key([2]int{wi, -1}).Style(mygostyle.Width(size * gap))
 			}
 		}
 	})

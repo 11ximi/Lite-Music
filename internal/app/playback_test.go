@@ -3,8 +3,6 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
@@ -23,7 +21,7 @@ func TestTrackClickQueueMode(t *testing.T) {
 			a.pl.Cue(old)
 			a.route = route{page: pagePlaylist, src: "fake", id: "new"}
 			a.playlists["new"] = &music.Playlist{ID: "new", Name: "另一张歌单", Tracks: tracks}
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			tt.Frame()
 			if err := tt.Click("新曲二"); err != nil {
 				t.Fatal(err)
@@ -55,7 +53,7 @@ func TestPlayAllReplacesKeptQueue(t *testing.T) {
 	tracks := sourced(song("new-1", "新曲一"), song("new-2", "新曲二"))
 	a.route = route{page: pagePlaylist, src: "fake", id: "new"}
 	a.playlists["new"] = &music.Playlist{ID: "new", Name: "另一张歌单", Tracks: tracks}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Play"); err != nil {
 		t.Fatal(err)

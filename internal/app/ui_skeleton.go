@@ -3,13 +3,14 @@ package app
 import (
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // 骨架按最终内容尺寸占位，加载完成后替换而不移动布局；同一视图的浅色微光同步扫过所有块。
 
 type shimmer struct {
-	base, sheen ui.Color
+	base, sheen style.Color
 	span        float32 // 微光带扫过的宽度：窗口宽度
 	still       bool    // 减少动态效果：不绘制微光带
 }
@@ -20,21 +21,22 @@ const (
 	shimmerBand   = 260                     // 逻辑像素
 )
 
-func (a *app) pageShimmer(c *ui.Context) shimmer {
-	s := shimmer{base: ui.RGBA(0, 0, 0, 0.06), sheen: ui.RGBA(0, 0, 0, 0.022)}
+func (a *app) pageShimmer() shimmer {
+	s := shimmer{base: style.RGBA(0, 0, 0, 0.06), sheen: style.RGBA(0, 0, 0, 0.022)}
 	if a.pal.dark {
 		s.base, s.sheen = white.Alpha(0.07), white.Alpha(0.13)
 	}
-	return s.in(c)
+	return s.in()
 }
 
-func npShimmer(c *ui.Context) shimmer {
-	return shimmer{base: white.Alpha(0.1), sheen: white.Alpha(0.2)}.in(c)
+func npShimmer() shimmer {
+	return shimmer{base: white.Alpha(0.1), sheen: white.Alpha(0.2)}.in()
 }
 
-func (s shimmer) in(c *ui.Context) shimmer {
-	s.span, _ = c.Size()
-	s.still = c.Preferences().ReduceMotion
+func (s shimmer) in() shimmer {
+	c := ui.Current()
+	s.span = c.Size().Peek().Width
+	s.still = ui.Untrack(func() bool { return c.Preferences().ReduceMotion })
 	return s
 }
 
@@ -47,7 +49,7 @@ func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
 	at := time.Duration(p.Now().UnixNano() % int64(shimmerPeriod))
 	if at >= shimmerSweep {
 		p.Fill(r, s.base, radius)
-		p.After(shimmerPeriod - at)
+		p.RepaintAfter(shimmerPeriod - at)
 		return
 	}
 	p.AnimationFrameRate(60)
@@ -66,13 +68,13 @@ func (s shimmer) paint(p *ui.Painter, r ui.Rect, radius float32) {
 	}}, radius)
 }
 
-func (s shimmer) bone(c *ui.Context, radius float32) ui.Element {
-	return ui.Box(c).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) { s.paint(p, r, radius) })
+func (s shimmer) bone(radius float32) ui.Element {
+	return ui.Box().Style(style.NoShrink(true)).Draw(func(p *ui.Painter, r ui.Rect) { s.paint(p, r, radius) })
 }
 
 // text 骨架沿用文本行高和宽度，仅字形高度区域着色。
-func (s shimmer) text(c *ui.Context, size, lineHeight float32) ui.Element {
-	return ui.Box(c).Shrink(0).Height(size * lineHeight).Draw(func(p *ui.Painter, r ui.Rect) {
+func (s shimmer) text(size, lineHeight float32) ui.Element {
+	return ui.Box().Style(style.NoShrink(true), style.Height(size*lineHeight)).Draw(func(p *ui.Painter, r ui.Rect) {
 		h := size * 0.78
 		s.paint(p, ui.Rect{X: r.X, Y: r.Y + (r.H-h)/2, W: r.W, H: h}, h*0.32)
 	})
@@ -84,30 +86,34 @@ var boneWidths = [...]float32{62, 44, 78, 53, 70, 38, 66, 49, 82, 57, 41, 73}
 func boneWidth(i int) float32 { return boneWidths[i%len(boneWidths)] }
 
 // homeSkeleton 支持普通卡片首页及推荐卡片开头的自定义首页。
-func (a *app) homeSkeleton(c *ui.Context, s shimmer, feature bool) {
-	ui.Column(c.Key("home-skeleton")).PaddingX(12).Children(func() {
+func (a *app) homeSkeleton(s shimmer, feature bool) {
+	ui.Column().Key("home-skeleton").Style(style.Padding(0, 12, 0, 12)).Children(func() {
 		if !feature {
-			a.playlistCardsSkeleton(c.Key("cards"), s, a.columns(c, 168)*2, 168, false)
+			ui.DynamicOn(func() int { return a.columns(168) * 2 }, func(cols int) {
+				a.playlistCardsSkeleton(s, cols, 168, false)
+			})
 			return
 		}
-		s.bone(c, dailyRadius).Height(dailyHeight)
-		ui.Box(c).Margin(34, 0, 14, 0).Children(func() { s.text(c, 19, 1.3).Width(120) })
-		a.playlistCardsSkeleton(c.Key("cards"), s, a.columns(c, 156), 156, false)
+		s.bone(dailyRadius).Style(style.Height(dailyHeight))
+		ui.Box().Style(style.Margin(34, 0, 14, 0)).Children(func() { s.text(19, 1.3).Style(style.Width(120)) })
+		ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
+			a.playlistCardsSkeleton(s, cols, 156, false)
+		})
 	})
 }
 
 // playlistCardsSkeleton 按最小列宽绘制 n 张歌单骨架，freq 控制更新频率行。
-func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32, freq bool) {
-	ui.Grid(c).Columns(a.columns(c, min)).GapX(20).GapY(28).Children(func() {
+func (a *app) playlistCardsSkeleton(s shimmer, n int, min float32, freq bool) {
+	ui.Box().Style(style.Columns(func() style.TrackList { return style.Repeat(a.columns(min), style.Fr(1)) }), style.GapX(20), style.GapY(28)).Children(func() {
 		for i := range n {
-			ui.Column(c.Key(i)).Gap(10).AlignItems(ui.Stretch).Children(func() {
-				s.bone(c, 10).AspectRatio(1)
-				ui.Column(c).Gap(0).Children(func() {
-					s.text(c, 13, 1.35).WidthPercent(92)
-					s.text(c, 13, 1.35).WidthPercent(boneWidth(i))
+			ui.Column().Key(i).Style(style.Gap(10), style.Align(style.Stretch)).Children(func() {
+				s.bone(10).Style(style.AspectRatio(1))
+				ui.Column().Style(style.Gap(0)).Children(func() {
+					s.text(13, 1.35).Style(style.Width(style.Percent(92)))
+					s.text(13, 1.35).Style(style.Width(style.Percent(boneWidth(i))))
 				})
 				if freq {
-					s.text(c, 12, 1.3).WidthPercent(40).Margin(-6, 0, 0, 0)
+					s.text(12, 1.3).Style(style.Width(style.Percent(40)), style.Margin(-6, 0, 0, 0))
 				}
 			})
 		}
@@ -115,87 +121,95 @@ func (a *app) playlistCardsSkeleton(c *ui.Context, s shimmer, n int, min float32
 }
 
 // trackSkeleton 显示可带骨架页头的歌曲行占位。
-func (a *app) trackSkeleton(c *ui.Context, s shimmer, covers bool, header func(c *ui.Context)) {
-	w, h := c.Size()
-	wide := w-sidebarWidth > 820
-	top, bottom := a.insets(c)
+func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
+	c := ui.Current()
+	top, bottom := a.insets()
 	a.underTop, a.underBottom = false, true
-	ui.Column(c.Key("skeleton")).Grow(1).Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12).Children(func() {
-		a.startMark(c)
-		header(c)
-		for i := range max(8, int(h/54)) {
-			ui.Row(c.Key(i)).Height(54).Shrink(0).PaddingX(12).Gap(14).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Width(26).Center().Children(func() { s.text(c, 13, 1.3).Width(12) })
-				if covers {
-					s.bone(c, 6).Size(38, 38)
-				}
-				ui.Column(c).Grow(3).Basis(0).MinWidth(0).Gap(3).Children(func() {
-					s.text(c, 14, 1.3).WidthPercent(boneWidth(i) * 0.8)
-					s.text(c, 12.5, 1.3).WidthPercent(boneWidth(i+5) * 0.55)
-				})
-				if wide {
-					ui.Box(c).Grow(2).Basis(0).MinWidth(0).Children(func() {
-						s.text(c, 12.5, 1.3).WidthPercent(boneWidth(i+3) * 0.8)
+	type layoutKey struct {
+		rows int
+		wide bool
+	}
+	ui.Column().Key("skeleton").Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).Children(func() {
+		a.startMark()
+		header()
+		ui.DynamicOn(func() layoutKey {
+			sz := c.Size().Get()
+			return layoutKey{rows: max(8, int(sz.Height/54)), wide: sz.Width-sidebarWidth > 820}
+		}, func(k layoutKey) {
+			for i := range k.rows {
+				ui.Row().Key(i).Style(style.Height(54), style.NoShrink(true), style.Padding(0, 12, 0, 12), style.Gap(14), style.Align(style.Center)).Children(func() {
+					ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.text(13, 1.3).Style(style.Width(12)) })
+					if covers {
+						s.bone(6).Style(style.Width(38), style.Height(38))
+					}
+					ui.Column().Style(style.Grow(3), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+						s.text(14, 1.3).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
+						s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
 					})
-				}
-				ui.Box(c).Size(32, 32)
-				ui.Row(c).Width(44).Justify(ui.End).Children(func() { s.text(c, 12.5, 1.3).Width(30) })
-			})
-		}
+					if k.wide {
+						ui.Box().Style(style.Grow(2), style.Basis(0), style.MinWidth(0)).Children(func() {
+							s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+3) * 0.8)))
+						})
+					}
+					ui.Box().Style(style.Width(32), style.Height(32))
+					ui.Row().Style(style.Width(44), style.Justify(style.End)).Children(func() { s.text(12.5, 1.3).Style(style.Width(30)) })
+				})
+			}
+		})
 	})
 }
 
-func (a *app) playlistHeaderSkeleton(c *ui.Context, s shimmer) {
-	ui.Row(c).Gap(28).AlignItems(ui.End).Padding(0, 0, 26, 0).Children(func() {
-		s.bone(c, 14).Size(212, 212)
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(8).Children(func() {
-			s.text(c, 12, 1.3).Width(36)
-			s.text(c, 30, 1.2).WidthPercent(48)
-			s.text(c, 13, 1.3).Width(180)
-			ui.Column(c).Margin(2, 0, 0, 0).Children(func() {
-				s.text(c, 12.5, 1.45).WidthPercent(78)
-				s.text(c, 12.5, 1.45).WidthPercent(52)
+func (a *app) playlistHeaderSkeleton(s shimmer) {
+	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
+		s.bone(14).Style(style.Width(212), style.Height(212))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
+			s.text(12, 1.3).Style(style.Width(36))
+			s.text(30, 1.2).Style(style.Width(style.Percent(48)))
+			s.text(13, 1.3).Style(style.Width(180))
+			ui.Column().Style(style.Margin(2, 0, 0, 0)).Children(func() {
+				s.text(12.5, 1.45).Style(style.Width(style.Percent(78)))
+				s.text(12.5, 1.45).Style(style.Width(style.Percent(52)))
 			})
-			ui.Row(c).Gap(10).Margin(10, 0, 0, 0).Children(func() {
-				s.bone(c, 18).Size(92, 36)
-				s.bone(c, 18).Size(120, 36)
+			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
+				s.bone(18).Style(style.Width(92), style.Height(36))
+				s.bone(18).Style(style.Width(120), style.Height(36))
 			})
 		})
 	})
 }
 
-func commentSkeleton(c *ui.Context, s shimmer, n int) {
+func commentSkeleton(s shimmer, n int) {
 	for i := range n {
-		ui.Row(c.Key(i)).Padding(12).Gap(12).AlignItems(ui.Start).Children(func() {
-			s.bone(c, 17).Size(34, 34)
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-				s.text(c, 13, 1.3).Width(60 + boneWidth(i))
-				ui.Column(c).Children(func() {
-					s.text(c, 15, 1.55).WidthPercent(94)
+		ui.Row().Key(i).Style(style.Padding(12), style.Gap(12), style.Align(style.Start)).Children(func() {
+			s.bone(17).Style(style.Width(34), style.Height(34))
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+				s.text(13, 1.3).Style(style.Width(60 + boneWidth(i)))
+				ui.Column().Children(func() {
+					s.text(15, 1.55).Style(style.Width(style.Percent(94)))
 					if i%3 != 2 {
-						s.text(c, 15, 1.55).WidthPercent(boneWidth(i + 2))
+						s.text(15, 1.55).Style(style.Width(style.Percent(boneWidth(i + 2))))
 					}
 				})
-				s.text(c, 11.5, 1.3).Width(96)
+				s.text(11.5, 1.3).Style(style.Width(96))
 			})
 		})
 	}
 }
 
-func lyricsSkeleton(c *ui.Context, s shimmer) {
-	ui.Column(c).Gap(6).Padding(0, 8, 0, 0).Children(func() {
+func lyricsSkeleton(s shimmer) {
+	ui.Column().Style(style.Gap(6), style.Padding(0, 8, 0, 0)).Children(func() {
 		for i := range 7 {
-			ui.Box(c.Key(i)).Padding(10, 12).Children(func() {
-				s.text(c, 30, 1.25).WidthPercent(boneWidth(i+1) * 0.9)
+			ui.Box().Key(i).Style(style.Padding(10, 12)).Children(func() {
+				s.text(30, 1.25).Style(style.Width(style.Percent(boneWidth(i+1) * 0.9)))
 			})
 		}
 	})
 }
 
-func stageSkeleton(c *ui.Context, s shimmer, f, w float32) {
-	ui.Row(c).Wrap().Justify(ui.Center).AlignItems(ui.Center).Padding(0, w*0.1).Gap(f * 0.35).Children(func() {
+func stageSkeleton(s shimmer, f, w float32) {
+	ui.Row().Style(style.Wrap(true), style.Justify(style.Center), style.Align(style.Center), style.Padding(0, w*0.1), style.Gap(f*0.35)).Children(func() {
 		for i, n := range []float32{2.2, 1.3, 3.1, 1.8} {
-			s.bone(c.Key(i), f*0.22).Size(f*n, f*0.85)
+			s.bone(f*0.22).Key(i).Style(style.Width(f*n), style.Height(f*0.85))
 		}
 	})
 }

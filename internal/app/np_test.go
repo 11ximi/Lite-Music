@@ -16,9 +16,10 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.SetDark(false)
 	a.nowPlaying = true
+	a.modelChanged()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -27,9 +28,9 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	}
 	// 关闭动画中仍覆盖内容页和侧栏。
 	a.nowPlaying = false
+	a.modelChanged()
 	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	tt.Frame()
+	tt.Advance(44 * time.Millisecond)
 	img := tt.Image()
 	sx, sy := img.Bounds().Dx(), img.Bounds().Dy()
 	dark := func(x, y float32) bool {
@@ -55,7 +56,7 @@ func TestQueueStaysAsATrackIsPlayed(t *testing.T) {
 	}
 	a.pl.Cue(tracks)
 	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Frame()
 	if err := tt.Click("歌05"); err != nil {
@@ -88,7 +89,7 @@ func TestPrevGoesBackASong(t *testing.T) {
 	a.pl.SetLyrics(nil)
 	a.pl.Hold(30 * time.Second)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -107,7 +108,7 @@ func TestNowPlayingHoldsStillWithoutBadge(t *testing.T) {
 	a.pl.Cue([]music.Track{song("1", "一")})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	var at []float32
 	for _, st := range []*music.Stream{{Quality: "lossless"}, nil} {
 		a.pl.SetStream(st)
@@ -139,7 +140,7 @@ func TestCmdNumberChoosesTab(t *testing.T) {
 		a.pl.Cue([]music.Track{c.track})
 		a.pl.SetLyrics(nil)
 		a.nowPlaying = true
-		tt := ui.NewTester(a.view, 1200, 800)
+		tt := newTester(t, a.view, 1200, 800)
 		tt.Frame()
 		for i, n := range c.keys {
 			if n == 0 {
@@ -160,7 +161,7 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 	a.pl.Cue([]music.Track{song("1", "一")})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settle := func() {
 		tt.Frame()
 		tt.Advance(time.Second)
@@ -184,8 +185,10 @@ func TestNowPlayingTabsStayPut(t *testing.T) {
 	for _, pane := range []int{paneStage, paneLyrics} {
 		a.npPane = pane
 		a.comments.loaded, a.comments.total = true, 0
+		a.modelChanged()
 		settle()
 		a.comments.total = 12345678
+		a.modelChanged()
 		settle()
 		if r, _ := tt.Find("Lyrics"); r.X != first.X || r.Y != first.Y {
 			t.Errorf("in pane %d, with the count, the Lyrics tab is at %v,%v, was at %v,%v", pane, r.X, r.Y, first.X, first.Y)
@@ -200,19 +203,17 @@ func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*a
 	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	x, y := float32(450), float32(300)
-	tt.Press(x, y)
-	tt.Frame()
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= steps; i++ {
-		tt.Advance(16 * time.Millisecond)
-		tt.Move(x, y+dy*float32(i)/float32(steps))
-		tt.Frame()
+		tt.MoveTo(ui.Point{X: x, Y: y + dy*float32(i)/float32(steps)})
 	}
-	tt.Advance(rest)
-	tt.Release(x, y+dy)
-	tt.Frame()
+	if rest > 0 {
+		tt.Advance(rest)
+	}
+	tt.Release(ui.Point{X: x, Y: y + dy})
 	tt.Advance(time.Second)
 	return a, tt
 }
@@ -251,9 +252,10 @@ func TestClosingCoverLandsWithoutABlink(t *testing.T) {
 	a.pl.Cue(framesTracks(a))
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneQueue
-	tt := ui.NewTester(a.view, 1180, 780)
+	tt := newTester(t, a.view, 1180, 780)
 	tt.Advance(time.Second)
 	a.nowPlaying = false
+	a.modelChanged()
 	tt.Frame()
 	// 逐毫秒推进以检查每一帧。
 	for i := range 1500 {
@@ -281,7 +283,7 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
 		a.pl.SetLyrics(nil)
 		a.npPane = paneQueue
-		tt := ui.NewTester(a.view, 1200, 800)
+		tt := newTester(t, a.view, 1200, 800)
 		tt.SetDark(false)
 		tt.Frame()
 		at := func() (px [2][3]uint32) {
@@ -295,6 +297,7 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		}
 		before = at()
 		a.nowPlaying = true
+		a.modelChanged()
 		tt.Frame()
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
@@ -338,7 +341,7 @@ func TestLyricsFillATallWindow(t *testing.T) {
 		a.pl.Hold(77 * time.Second) // 第15句
 		a.nowPlaying = true
 		w, h := size[0], size[1]
-		tt := ui.NewTester(a.view, w, h)
+		tt := newTester(t, a.view, float32(w), float32(h))
 		settled(tt)
 		settled(tt)
 		tab, ok := tt.Find("Lyrics")
