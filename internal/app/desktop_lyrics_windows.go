@@ -283,7 +283,8 @@ func desktopLyricsPickColorAsync(done func(color s.Color, ok bool)) {
 }
 
 // desktopLyricsWatchNoticeClick 在提示显示期间等待任意鼠标按键，按键照常传递。
-func desktopLyricsWatchNoticeClick(dismiss func()) {
+// 测试可替换实现，避免在没有 MyGo 主循环时等待主线程。
+var desktopLyricsWatchNoticeClick = func(dismiss func()) {
 	mygo.RunOnMain(func() {
 		desktopLyricsClearNoticeClick()
 		if dismiss == nil {
@@ -302,7 +303,7 @@ func desktopLyricsWatchNoticeClick(dismiss func()) {
 }
 
 // desktopLyricsClearNoticeClick 卸载提示的点击钩子，可重复调用。
-func desktopLyricsClearNoticeClick() {
+var desktopLyricsClearNoticeClick = func() {
 	mygo.RunOnMain(func() {
 		if lyricsNoticeHook != 0 {
 			lyricsCall(lyricsUnhookHook, lyricsNoticeHook)

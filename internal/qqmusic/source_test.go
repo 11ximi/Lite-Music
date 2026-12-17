@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -101,7 +102,7 @@ func TestLoginPersistenceAndFailure(t *testing.T) {
 	if e != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatal("insecure session", e)
 	}
-	restored := New(strings.TrimSuffix(s.path, "/session.json"), nil)
+	restored := New(filepath.Dir(s.path), nil)
 	defer restored.Close()
 	a, e := restored.Account()
 	if e != nil || a == nil || a.ID != "123" || a.Name != "Listener" {
@@ -118,7 +119,7 @@ func TestLoginPersistenceAndFailure(t *testing.T) {
 	if e = s.SignOut(); e != nil {
 		t.Fatal(e)
 	}
-	a, _ = New(strings.TrimSuffix(s.path, "/session.json"), nil).Account()
+	a, _ = New(filepath.Dir(s.path), nil).Account()
 	if a != nil {
 		t.Fatal("sign-out not persisted")
 	}
