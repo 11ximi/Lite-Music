@@ -74,6 +74,7 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 
 ## 设计语言
 
+- **Arc 风格 2.0**：改造目标、参考边界、组件选择和分阶段验收统一见 [docs/arc-2.0.md](docs/arc-2.0.md)。采用主题外壳、内嵌内容面板和克制交互；保持原生 MyGo 与音乐业务语义，候选尺寸不当作 Arc 官方参数。
 - **颜色只来自主题**：`internal/app/ui_kit.go`（`paletteFor`、`useAccent`）与 `c.Theme()` 是唯一的设计 token 入口，其他文件只用这些函数和主题字段，不写死颜色；图标统一走 `internal/app/icons.go`。
 - **菜单、弹窗、Toast 与按钮只有一套样式**：
   - 所有文字按钮、下拉菜单、弹窗与 `appToastViewport` 保持统一视觉语言，按所在表面的深浅明暗自动取色，确保深浅主题、透明玻璃与壁纸模式下均清晰可读。
@@ -98,9 +99,9 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 ## 分支与 PR 规范
 
 - **新分支按改动内容命名**：例如 `feat/...`、`fix/...`、`docs/...`、`chore/...`，不添加无关工具前缀。
-- **禁止直接推送到 `main`**：所有改动必须基于 `origin/main` 切出新分支，推送分支并向 `main` 提交 Pull Request，绝不直接向 `main` 推送提交。
+- **保护稳定与集成分支**：禁止直接向 `main` 或 `dev/2.0` 提交或推送功能改动。稳定版修复从 `origin/main` 派生并向 `main` 提 PR；用户指定的 Arc 2.0 改造从 `origin/dev/2.0` 派生独立功能分支，PR 目标为 `dev/2.0`，最终通过总 PR 将 `dev/2.0` 合入 `main`。`main` 仍是默认分支；同步流程见 [docs/arc-2.0.md](docs/arc-2.0.md)。
 - **不自行合并 PR**：创建 PR 后等待人工审阅与 CI 通过，除非用户明确要求，否则不要自行合并 PR。
-- **PR 与提交信息**：PR 采用 squash 合并，标题简洁清晰说明改了什么，正文说明修改原因、验证命令与结果（涉及界面变动时附 `MM_FRAMES` 截图或对比说明，关联 issue 使用 `Closes #123`）；提交信息清晰说明改动与原因，不附带无关的自动生成尾注。
+- **PR 与提交信息**：功能 PR 采用 squash 合并；`main` 同步到 `dev/2.0` 的专用 PR 使用 merge commit 保留祖先关系，避免重复同步相同提交。标题简洁清晰说明改了什么，正文说明修改原因、目标分支、验证命令与结果（涉及界面变动时附 `MM_FRAMES` 截图或对比说明，关联 issue 使用 `Closes #123`）；提交信息清晰说明改动与原因，不附带无关的自动生成尾注。
 - **提交前自检与红线**：开 PR 前须在本地跑通 `make check` 与全量测试；不得通过修改 CI 配置或放宽测试断言来让检查通过。
 
 ## 更新日志（CHANGELOG.md）编写规范
@@ -115,6 +116,8 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 - Windows 构建产物、探针、截图、监控日志和一次性 `.ps1` 脚本统一放在 `D:\tmp` 下（如 `D:\tmp\LiteBuild`、`D:\tmp\LiteProbe`），不要写到 `D:\` 根目录。
 
 ## 路线图（下一步）
+
+Arc 2.0 为当前界面改造主线，阶段进度见 [docs/arc-2.0.md](docs/arc-2.0.md) 和 [TODO.md](TODO.md)；以下已有能力与平台验收继续保留。
 
 1. **MyGo 1.0 保留式引擎**：`internal/app` 已迁移到 signal / `ui.Watch` / `ui.For` 并通过 `go tool mygo vet .`、Linux 全量测试与六平台交叉编译；待完成 Windows 实机验收与发布。
 2. **官方自动更新**：后台检查、验签与下次启动生效的更新已实现并有单测；正式发版需要 `MYGO_UPDATER_PRIVATE_KEY`，待 Windows 实机验收完整更新流程。
