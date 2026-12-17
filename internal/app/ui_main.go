@@ -15,8 +15,12 @@ import (
 
 const sidebarWidth = 232
 
-// uiFont 是界面的字体族，随应用打包；中文由系统字体补全。
-const uiFont = "0xProto Nerd Font"
+// uiFont 使用系统界面字体及中文回退，避免正文沿用代码式等宽字形。
+// brandFont 供歌词舞台等保留字体品牌的独立展示视图使用。
+const (
+	uiFont    = ""
+	brandFont = "0xProto Nerd Font"
+)
 
 func (a *app) computeTheme(base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
 	return a.computeThemeOf(ui.Current(), base, wallpaper)
@@ -24,10 +28,17 @@ func (a *app) computeTheme(base *ui.Theme, wallpaper bool) (*ui.Theme, palette) 
 
 func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
 	t := *base
-	p := a.settings.materialPaletteOf(c, paletteFor(&t), wallpaper)
-	useAccent(&t, p)
+	p := paletteFor(&t)
+	prefs := c.Preferences()
+	if prefs.HighContrast {
+		p.muted, p.faint, p.hairline = p.text, p.text, p.controlBorder
+	}
+	p = a.settings.materialPaletteOf(c, p, wallpaper)
+	applyTheme(&t, p)
+	if prefs.TextScale > 0 {
+		t.FontSize *= prefs.TextScale
+	}
 	t.Font = uiFont
-	t.Selection = p.accent.Alpha(0.3)
 	return &t, p
 }
 
@@ -50,19 +61,23 @@ func (a *app) view() {
 
 	// 同步主题、材质、背景色、待发提示与窗口状态。
 	type mainChromeKey struct {
-		rev      uint64
-		play     uint64
-		dark     bool
-		vibrancy bool
-		size     ui.Size
+		rev          uint64
+		play         uint64
+		dark         bool
+		vibrancy     bool
+		highContrast bool
+		textScale    float32
+		size         ui.Size
 	}
 	ui.Watch(func() mainChromeKey {
 		return mainChromeKey{
-			rev:      a.watchModel(),
-			play:     a.watchPlay(),
-			dark:     c.Theme().Dark,
-			vibrancy: c.Vibrancy().Get(),
-			size:     c.Size().Get(),
+			rev:          a.watchModel(),
+			play:         a.watchPlay(),
+			dark:         c.Theme().Dark,
+			vibrancy:     c.Vibrancy().Get(),
+			highContrast: c.Preferences().HighContrast,
+			textScale:    c.Preferences().TextScale,
+			size:         c.Size().Get(),
 		}
 	}, func(_, _ mainChromeKey) {
 		npOpen, npSettled := a.npState()
@@ -595,16 +610,16 @@ func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	bg := s.Transparent
 	hoverBg := p.hover
 	if selected {
-		bg = p.press
-		hoverBg = p.press
+		bg = p.selected
+		hoverBg = p.selected
 	}
 	b := ui.ButtonBase().Key(label).Style(
-		s.Height(34), s.Padding(0, 10, 0, 10), s.Gap(10), s.Radius(8),
+		s.Height(uiControlHeight), s.Padding(0, 10), s.Gap(10), s.Radius(uiControlRadius),
 		s.Align(s.Center), s.Justify(s.Start),
 		s.Background(bg),
 		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
 		s.Hover(s.Background(hoverBg)),
-	).FocusRing(false)
+	)
 	color := p.text
 	if selected {
 		color = p.accent
@@ -629,8 +644,6 @@ func (a *app) clearSearch() {
 }
 
 const playerBarHeight = 84
-
-const pageGap = 8
 
 // insets 返回上下浮栏占用高度，页面留出内边距后仍可滚动到栏下方。
 // 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
@@ -808,7 +821,7 @@ func (a *app) content() {
 func (a *app) centered(err string, retry func()) {
 	top, bottom := a.insets()
 	ui.Column().Style(s.Grow(1), s.Padding(top, 0, bottom, 0), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
-		ui.Text(err).Style(s.TextColor(a.pal.muted), s.FontSize(13), s.TextAlign(s.Center), s.MaxWidth(520))
+		ui.Text(err).Style(s.TextColor(a.pal.accent), s.FontSize(uiBodySize), s.TextAlign(s.Center), s.MaxWidth(520))
 		ui.Row().Style(s.Gap(10)).Children(func() {
 			a.remedy()
 			if retry != nil {
@@ -1138,7 +1151,7 @@ func (a *app) sourceSwitcher() {
 	} else {
 		triggerAttrs = append(triggerAttrs, s.AlignSelf(s.Start), s.Margin(0, 0, 4, -7), s.MaxWidth(sidebarWidth-28))
 	}
-	sel.Trigger.Key("source").Label(T("Music Source")).FocusRing(false).Style(triggerAttrs...).Children(func() {
+	sel.Trigger.Key("source").Label(T("Music Source")).Style(triggerAttrs...).Children(func() {
 		ui.Text(a.name()).Style(
 			s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
 			s.TextColor(func() s.Color {
@@ -1154,7 +1167,7 @@ func (a *app) sourceSwitcher() {
 	sel.Popup(func(panel ui.Element) {
 		panel.Style(
 			s.Margin(6, 0, 0, 0), s.Padding(5), s.Gap(1), s.MinWidth(180), s.MaxWidth(sidebarWidth+60),
-			s.Radius(12), s.Background(pop.fill), s.BorderWidth(0.5), s.BorderColor(pop.edge),
+			s.Radius(uiPanelRadius), s.Background(pop.fill), s.BorderWidth(1), s.BorderColor(pop.edge),
 			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}),
 		)
 		for _, lib := range a.libs {

@@ -129,9 +129,11 @@ func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 		rows int
 		wide bool
 	}
-	ui.Column().Key("skeleton").Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).Children(func() {
+	ui.Column().Key("skeleton").Style(style.Grow(1), style.Padding(func() style.Edges {
+		return style.Pad(top+pageGap, pagePadding(c)-12, bottom+32, pagePadding(c)-12)
+	})).Children(func() {
 		a.startMark()
-		header()
+		ui.Box().Style(style.Padding(0, 12)).Children(header)
 		ui.DynamicOn(func() layoutKey {
 			sz := c.Size().Get()
 			return layoutKey{rows: max(8, int(sz.Height/54)), wide: sz.Width-sidebarWidth > 820}
@@ -160,19 +162,21 @@ func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 }
 
 func (a *app) playlistHeaderSkeleton(s shimmer) {
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
-		s.bone(14).Style(style.Width(212), style.Height(212))
+	c := ui.Current()
+	size := func() style.Length { return style.Px(detailCoverSize(c)) }
+	ui.Row().Style(style.Gap(uiGroupGap), style.Align(style.End), style.Padding(0, 0, 24, 0)).Children(func() {
+		s.bone(uiPanelRadius).Style(style.Width(size), style.Height(size), style.NoShrink(true))
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
 			s.text(12, 1.3).Style(style.Width(36))
-			s.text(30, 1.2).Style(style.Width(style.Percent(48)))
+			s.text(uiTitleSize, 1.28).Style(style.Width(style.Percent(48)))
 			s.text(13, 1.3).Style(style.Width(180))
 			ui.Column().Style(style.Margin(2, 0, 0, 0)).Children(func() {
 				s.text(12.5, 1.45).Style(style.Width(style.Percent(78)))
 				s.text(12.5, 1.45).Style(style.Width(style.Percent(52)))
 			})
 			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				s.bone(18).Style(style.Width(92), style.Height(36))
-				s.bone(18).Style(style.Width(120), style.Height(36))
+				s.bone(uiControlRadius).Style(style.Width(92), style.Height(uiControlHeight))
+				s.bone(uiControlRadius).Style(style.Width(120), style.Height(uiControlHeight))
 			})
 		})
 	})
