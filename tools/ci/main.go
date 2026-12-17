@@ -3,7 +3,6 @@ package main
 
 import (
 	"archive/zip"
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 	mygoPkg    = "github.com/egoist/mygo"
 )
 
-var semverRe = regexp.MustCompile(`^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$`)
+var semverRe = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$`)
 
 var supportedPlatforms = []string{
 	"darwin/amd64",
@@ -83,9 +83,12 @@ func metadata(root string, getenv func(string) string) (config, error) {
 	if c.Name == "" || c.Slug == "" || strings.ContainsAny(c.Name+c.Slug, `/\`) {
 		return c, fmt.Errorf("mygo.json name and slug must be nonempty filenames")
 	}
-	notes, err := releaseNotes(filepath.Join(root, "CHANGELOG.md"), c.Version)
+	notes, top, err := releaseSection(filepath.Join(root, "CHANGELOG.md"), c.Version)
 	if err != nil {
 		return c, err
+	}
+	if top != c.Version {
+		return c, fmt.Errorf("mygo.json version %s must match the top CHANGELOG.md release heading %s", c.Version, top)
 	}
 	if strings.TrimSpace(notes) == "" {
 		return c, fmt.Errorf("CHANGELOG.md has no release notes for version %s", c.Version)
@@ -96,40 +99,66 @@ func metadata(root string, getenv func(string) string) (config, error) {
 	return c, nil
 }
 
-// releaseNotes extracts the body under "## [<version>]" up to the next "## " heading.
+// releaseNotes extracts the body under "## [<version>] - YYYY-MM-DD" up to the
+// next "## " heading.
 func releaseNotes(changelogPath, version string) (string, error) {
-	f, err := os.Open(changelogPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
+	notes, _, err := releaseSection(changelogPath, version)
+	return notes, err
+}
 
-	needle := "[" + version + "]"
-	scanner := bufio.NewScanner(f)
-	var lines []string
+// releaseSection also returns the first versioned heading (ignoring Unreleased)
+// so metadata can reject a release whose configuration and changelog disagree.
+func releaseSection(changelogPath, version string) (string, string, error) {
+	data, err := os.ReadFile(changelogPath)
+	if err != nil {
+		return "", "", err
+	}
+	heading := regexp.MustCompile(`^## \[([^\]]+)\](?: - (.*))?$`)
+	targetHeading := regexp.MustCompile(`^## \[` + regexp.QuoteMeta(version) + `\] - (\d{4}-\d{2}-\d{2})$`)
+	target := version
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	var body []string
 	found := false
-	for scanner.Scan() {
-		line := strings.TrimRight(scanner.Text(), "\r")
+	count := 0
+	top := ""
+	for _, line := range lines {
 		if strings.HasPrefix(line, "## ") {
-			if found {
-				break
+			match := heading.FindStringSubmatch(line)
+			if match == nil {
+				return "", "", fmt.Errorf("CHANGELOG.md heading %q must be '## [X.Y.Z] - YYYY-MM-DD' or '## [Unreleased]'", line)
 			}
-			if strings.Contains(line, needle) {
+			name := match[1]
+			if name != "Unreleased" {
+				if top == "" {
+					top = name
+				}
+			}
+			if name == target {
+				dated := targetHeading.FindStringSubmatch(line)
+				if dated == nil {
+					return "", "", fmt.Errorf("CHANGELOG.md release heading for %s must be '## [%s] - YYYY-MM-DD'", version, version)
+				}
+				if _, err := time.Parse("2006-01-02", dated[1]); err != nil {
+					return "", "", fmt.Errorf("CHANGELOG.md heading %q has an invalid release date: %w", line, err)
+				}
+				count++
 				found = true
+			} else {
+				found = false
 			}
 			continue
 		}
 		if found {
-			lines = append(lines, line)
+			body = append(body, line)
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return "", err
+	if count > 1 {
+		return "", "", fmt.Errorf("CHANGELOG.md has duplicate headings for [%s]", version)
 	}
-	if !found {
-		return "", fmt.Errorf("CHANGELOG.md is missing heading for [%s]", version)
+	if count == 0 {
+		return "", "", fmt.Errorf("CHANGELOG.md is missing heading for [%s]", version)
 	}
-	return strings.TrimSpace(strings.Join(lines, "\n")) + "\n", nil
+	return strings.TrimSpace(strings.Join(body, "\n")) + "\n", top, nil
 }
 
 func checkBackend(imports []string, target string) error {

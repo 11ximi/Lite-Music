@@ -25,13 +25,16 @@ defaults:
 jobs:
   check:
     name: Check and test
+    outputs:
+      macos_signed: ${{ steps.release-credentials.outputs.macos_signed }}
+      updates_signed: ${{ steps.release-credentials.outputs.updates_signed }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
@@ -41,6 +44,43 @@ jobs:
           go mod verify
       - name: Check package version and changelog
         run: go run ./tools/ci version
+      - name: Check release credentials
+        id: release-credentials
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          configured=0
+          for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            if [[ -n "${!name}" ]]; then
+              configured=$((configured + 1))
+            fi
+          done
+          if [[ "$configured" != 0 && "$configured" != 5 ]]; then
+            echo '::error::Apple signing requires all five certificate and notarization secrets.'
+            exit 1
+          fi
+          if [[ "$configured" == 5 ]]; then
+            macos_signed=true
+          else
+            macos_signed=false
+            echo '::warning::Apple signing secrets are not set; the macOS draft will be ad-hoc signed and not notarized.'
+          fi
+          if [[ -n "$MYGO_UPDATER_PRIVATE_KEY" ]]; then
+            updates_signed=true
+          else
+            updates_signed=false
+            echo '::warning::MYGO_UPDATER_PRIVATE_KEY is not set; the draft will omit update manifests and installed apps will not auto-update.'
+          fi
+          {
+            printf 'macos_signed=%s\n' "$macos_signed"
+            printf 'updates_signed=%s\n' "$updates_signed"
+          } >> "$GITHUB_OUTPUT"
       - name: Check formatting
         run: ./tools/gofmt --check .
       - name: Vet
@@ -48,7 +88,7 @@ jobs:
           go vet ./...
           go tool mygo vet .
       - name: Test
-        run: go test -timeout 15m ./...
+        run: go test -count=1 -timeout 15m ./...
       - name: Cross-compile check
         run: |
           GOOS=windows GOARCH=amd64 go build ./...
@@ -88,10 +128,10 @@ jobs:
             platform: linux/arm64
             runner: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
@@ -99,10 +139,10 @@ jobs:
         run: go mod download
       - name: Test Windows platform behavior
         if: matrix.target == 'windows-amd64'
-        run: go test -timeout 20m ./internal/...
+        run: go test -count=1 -timeout 20m ./...
       - name: Test macOS platform behavior
         if: matrix.target == 'darwin-arm64'
-        run: go test -timeout 20m ./internal/...
+        run: go test -count=1 -timeout 20m ./...
       - name: Configure macOS signing and notarization
         if: startsWith(matrix.target, 'darwin-')
         env:
@@ -112,72 +152,113 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          if [[ -n "$MACOS_CERTIFICATE" ]]; then
-            if [[ -z "$MACOS_CERTIFICATE_PASSWORD" ]]; then
-              echo 'MACOS_CERTIFICATE requires MACOS_CERTIFICATE_PASSWORD.' >&2
-              exit 1
+          configured=0
+          for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            if [[ -n "${!name}" ]]; then
+              configured=$((configured + 1))
             fi
-            keychain="$RUNNER_TEMP/lite-signing.keychain-db"
-            keychain_password=$(openssl rand -base64 24)
-            p12_path="$RUNNER_TEMP/lite-dev-id.p12"
-            trap 'rm -f "$p12_path"' EXIT
-
-            security create-keychain -p "$keychain_password" "$keychain"
-            security set-keychain-settings -lut 21600 "$keychain"
-            security unlock-keychain -p "$keychain_password" "$keychain"
-
-            printf '%s' "$MACOS_CERTIFICATE" | tr -d '[:space:]' | base64 --decode > "$p12_path"
-            chmod 600 "$p12_path"
-            security import "$p12_path" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
-            rm -f "$p12_path"
-
-            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
-            security list-keychains -d user -s "$keychain" login.keychain-db
-            security default-keychain -d user -s "$keychain"
-
-            if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_PASSWORD" ]]; then
-              xcrun notarytool store-credentials notary \
-                --keychain "$keychain" \
-                --apple-id "$APPLE_ID" \
-                --team-id "$APPLE_TEAM_ID" \
-                --password "$APPLE_APP_PASSWORD"
-              printf 'MACOS_NOTARIZE=true\n' >> "$GITHUB_ENV"
-            else
-              printf 'MACOS_NOTARIZE=false\n' >> "$GITHUB_ENV"
-            fi
-            {
-              printf 'MACOS_SIGNED=true\n'
-              printf 'MACOS_SIGNING_KEYCHAIN=%s\n' "$keychain"
-            } >> "$GITHUB_ENV"
-          else
-            echo '::warning::MACOS_CERTIFICATE is not set; building macOS package with ad-hoc signing and skipping notarization.'
-            {
-              printf 'MACOS_SIGNED=false\n'
-              printf 'MACOS_NOTARIZE=false\n'
-            } >> "$GITHUB_ENV"
+          done
+          if [[ "$configured" != 0 && "$configured" != 5 ]]; then
+            echo '::error::Apple signing requires all five certificate and notarization secrets.'
+            exit 1
           fi
+          if [[ "$configured" == 0 ]]; then
+            echo '::warning::Apple signing secrets are not set; building an ad-hoc signed package without notarization.'
+            printf 'MACOS_SIGNED=false\n' >> "$GITHUB_ENV"
+            exit 0
+          fi
+
+          keychain="$RUNNER_TEMP/lite-signing.keychain-db"
+          keychain_password=$(openssl rand -base64 24)
+          p12_path="$RUNNER_TEMP/lite-dev-id.p12"
+          trap 'rm -f "$p12_path"' EXIT
+          printf 'MACOS_SIGNING_KEYCHAIN=%s\n' "$keychain" >> "$GITHUB_ENV"
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+
+          printf '%s' "$MACOS_CERTIFICATE" | tr -d '[:space:]' | base64 --decode > "$p12_path"
+          chmod 600 "$p12_path"
+          security import "$p12_path" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$p12_path"
+
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security default-keychain -d user -s "$keychain"
+
+          identities=$(security find-identity -v -p codesigning "$keychain")
+          identity=$(awk -F '"' -v team="($APPLE_TEAM_ID)" '$2 ~ /^Developer ID Application: / && substr($2, length($2)-length(team)+1) == team { print $2 }' <<< "$identities")
+          if [[ -z "$identity" || "$identity" == *$'\n'* ]]; then
+            echo '::error::Expected exactly one Developer ID Application identity matching APPLE_TEAM_ID.'
+            exit 1
+          fi
+          xcrun notarytool store-credentials notary \
+            --keychain "$keychain" \
+            --apple-id "$APPLE_ID" \
+            --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD"
+
+          # Set the real identity and notary profile only in this runner's checkout.
+          jq --arg identity "$identity" --arg keychain "$keychain" \
+            '.macos.signingIdentity = $identity | .macos.notarize = {keychainProfile: "notary", keychain: $keychain}' \
+            mygo.json > "$RUNNER_TEMP/lite-mygo.json"
+          cp "$RUNNER_TEMP/lite-mygo.json" mygo.json
+          printf 'MACOS_SIGNED=true\n' >> "$GITHUB_ENV"
       - name: Build and collect packages
         env:
           TARGET_PLATFORM: ${{ matrix.platform }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
         run: |
           extra_args=()
-          if [[ "$TARGET_PLATFORM" == darwin/* ]]; then
-            if [[ "${MACOS_SIGNED:-false}" != true ]]; then
-              extra_args+=(-sign - -skip-notarize)
-            elif [[ "${MACOS_NOTARIZE:-false}" != true ]]; then
-              extra_args+=(-skip-notarize)
-            fi
+          if [[ "$TARGET_PLATFORM" == darwin/* && "${MACOS_SIGNED:-false}" != true ]]; then
+            extra_args+=(-sign - -skip-notarize)
           fi
           go run ./tools/ci build "$TARGET_PLATFORM" "${extra_args[@]}"
+          if [[ "$GITHUB_REF_TYPE" == tag && -n "$MYGO_UPDATER_PRIVATE_KEY" ]]; then
+            target=${TARGET_PLATFORM/\//-}
+            test -s "dist/release/update-$target.json"
+          fi
+      - name: Verify macOS signature and notarization
+        if: startsWith(matrix.target, 'darwin-')
+        env:
+          TARGET: ${{ matrix.target }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          app="dist/$TARGET/Lite.app"
+          test -d "$app"
+          shopt -s nullglob
+          dmgs=(dist/release/lite-music-*-"${TARGET#darwin-}".dmg)
+          if [[ ${#dmgs[@]} != 1 || ! -s "${dmgs[0]}" ]]; then
+            echo "::error::Expected exactly one non-empty DMG for $TARGET."
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+          if [[ "${MACOS_SIGNED:-false}" == true ]]; then
+            sig_info=$(codesign -dv --verbose=4 "$app" 2>&1)
+            if ! grep -q '^Authority=Developer ID Application:' <<< "$sig_info" || \
+               ! grep -Fxq "TeamIdentifier=$APPLE_TEAM_ID" <<< "$sig_info" || \
+               ! grep -q 'runtime' <<< "$sig_info"; then
+              echo '::error::Missing expected Developer ID, team or hardened runtime.'
+              exit 1
+            fi
+            spctl_out=$(spctl -a -vvv -t exec "$app" 2>&1)
+            printf '%s\n' "$spctl_out"
+            if ! grep -q 'source=Notarized Developer ID' <<< "$spctl_out"; then
+              echo '::error::Expected a notarized Developer ID application.'
+              exit 1
+            fi
+            xcrun stapler validate "$app"
+            xcrun stapler validate "${dmgs[0]}"
+          fi
       - name: Clean up macOS signing keychain
         if: always() && startsWith(matrix.target, 'darwin-')
         run: |
-          rm -f "$RUNNER_TEMP/lite-dev-id.p12"
+          rm -f "$RUNNER_TEMP/lite-dev-id.p12" "$RUNNER_TEMP/lite-mygo.json"
           if [[ -n "${MACOS_SIGNING_KEYCHAIN:-}" && -f "$MACOS_SIGNING_KEYCHAIN" ]]; then
             security delete-keychain "$MACOS_SIGNING_KEYCHAIN" || true
           fi
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: packages-${{ matrix.target }}
           path: dist/release/*
@@ -186,7 +267,7 @@ jobs:
           retention-days: 14
 
   release:
-    name: Publish GitHub release
+    name: Prepare GitHub release
     needs: [check, package]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
@@ -194,14 +275,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      - uses: actions/download-artifact@v6
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           pattern: packages-*
           path: release
@@ -215,8 +296,12 @@ jobs:
             echo "Expected checksums from all six package jobs, found ${#manifests[@]}." >&2
             exit 1
           fi
-          for manifest in "${manifests[@]}"; do
-            sha256sum --check "$manifest"
+          for target in windows-amd64 windows-arm64 darwin-arm64 darwin-amd64 linux-amd64 linux-arm64; do
+            test -s "SHA256SUMS-$target.txt"
+            if [[ "${{ needs.check.outputs.updates_signed }}" == true ]]; then
+              test -s "update-$target.json"
+            fi
+            sha256sum --check "SHA256SUMS-$target.txt"
           done
           cat "${manifests[@]}" | sort -k2 > SHA256SUMS.txt
           rm -- "${manifests[@]}"
@@ -231,14 +316,22 @@ jobs:
             echo 'Missing release notes in CHANGELOG.md.' >&2
             exit 1
           fi
-          publish_flags=(--latest)
+          if [[ "${{ needs.check.outputs.macos_signed }}" != true || "${{ needs.check.outputs.updates_signed }}" != true ]]; then
+            printf '\n### Build notice\n\n' >> release-notes.md
+            if [[ "${{ needs.check.outputs.macos_signed }}" != true ]]; then
+              printf -- '- macOS 安装包为 ad-hoc 签名且未公证，首次打开需手动放行。\n' >> release-notes.md
+            fi
+            if [[ "${{ needs.check.outputs.updates_signed }}" != true ]]; then
+              printf -- '- 本次发布未包含自动更新清单，已安装版本不会自动更新。\n' >> release-notes.md
+            fi
+          fi
           create_flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then
-            publish_flags=(--prerelease)
             create_flags=(--prerelease)
           fi
-          # Upload everything to a draft before publishing. A retry may complete
-          # its draft, but must never overwrite an already-published release.
+          # Upload everything to a draft and leave it unpublished until a maintainer
+          # downloads the artifacts and records the real-device smoke test. A retry
+          # may complete its draft, but must never overwrite a published release.
           if is_draft=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             if [[ "$is_draft" != true ]]; then
               echo 'Refusing to overwrite a published release.' >&2
@@ -250,4 +343,5 @@ jobs:
               --notes-file release-notes.md "${create_flags[@]}"
           fi
           gh release upload "$RELEASE_TAG" release/* --clobber
-          gh release edit "$RELEASE_TAG" --draft=false "${publish_flags[@]}"
+          echo "Draft release ready: https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG"
+          echo 'After acceptance, publish with gh release edit --draft=false (see RELEASING.md).'

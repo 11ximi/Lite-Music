@@ -11,7 +11,7 @@ Lite（`Lite-Music`）是一个原生桌面音乐播放器，内置本地文件�
 | Go | 由 `go.mod` 锁定（`1.27.3+`；本地较旧时 `GOTOOLCHAIN=auto` 会自动下载） |
 | UI | `github.com/egoist/mygo`（版本由 `go.mod` 锁定，演进目标为 **MyGo 1.0** 保留式 UI）：`mygo`（窗口、菜单、托盘、对话框、全局快捷键、自动更新）、`mygo/ui`（保留式控件与信号）、`mygo/style`、`mygo/audio`（音频输出与纯 Go 解码）与官方插件（`plugins/glass`、`plugins/updater`） |
 | cgo | **禁止**。所有代码必须能以 `CGO_ENABLED=0` 构建与测试；Linux 保持纯 Go AAC 解码，不引入 GStreamer 或 FFmpeg 子进程 |
-| 平台 | Windows 11 为主力实机平台；Windows（amd64 / arm64）、macOS（arm64）与 Linux（amd64）必须能交叉编译通过 |
+| 平台 | Windows 11 为主力实机平台；Windows（amd64 / arm64）、macOS（amd64 / arm64）与 Linux（amd64 / arm64）六个目标必须能交叉编译通过 |
 
 ## 目录结构
 
@@ -28,6 +28,7 @@ internal/netease/     网易云音乐内置音源、EAPI 与扫码登录（不�
 internal/qqmusic/     QQ 音乐内置音源与网页登录协议（不依赖 mygo）
 internal/local/       本地目录扫描、标签读取与本机歌单（仅依赖 mygo/audio 解码器，不依赖 UI）
 internal/lyrics/      LRC / 逐字歌词解析与时间轴匹配（不依赖 mygo）
+internal/aac/         纯 Go AAC 解码适配（Linux 不引入 GStreamer / FFmpeg，不依赖 mygo）
 internal/speech/      播客字幕识别、模型下载与 sherpa-onnx 调度（不依赖 mygo）
 internal/i18n/        界面国际化：以英文原文为键查表（zh_cn.go 为简体中文对照表，catalog_test.go 静态校验译文齐全；不依赖 mygo）
 docs/                 调研、性能实测与功能设计文档
@@ -38,6 +39,7 @@ docs/                 调研、性能实测与功能设计文档
 ## 常用命令
 
 ```sh
+make check                                                # 本地全量自检（与 CI 核心检查一致）
 go tool mygo dev                                          # 热重载开发运行
 go tool mygo build                                        # 构建原生桌面包
 CGO_ENABLED=0 go test -count=1 ./...                      # 全部测试（含 tools/ci 与无窗口 UI 测试）
@@ -49,13 +51,15 @@ go run ./tools/ci version                                 # 校验 mygo.json、C
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...    # Windows amd64 交叉编译
 GOOS=windows GOARCH=arm64 CGO_ENABLED=0 go build ./...    # Windows arm64 交叉编译
 GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build ./...     # macOS arm64 交叉编译
+GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 go build ./...     # macOS amd64 交叉编译
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./...      # Linux amd64 交叉编译
+GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build ./...      # Linux arm64 交叉编译
 MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲染界面截图（PNG）用于目检
 ```
 
 格式化 Go 文件用 `./tools/gofmt -w <文件>`，新克隆可运行一次 `git config --local core.hooksPath .githooks` 开启提交前自动格式检查。
 
-改动完成前至少跑 `./tools/gofmt --check .`、`go run ./tools/ci version`、`go vet ./...`、`CGO_ENABLED=0 go test -count=1 ./...` 与 Windows / macOS / Linux 交叉编译（MyGo 1.0 上同时跑 `go tool mygo vet .`）。改了界面就导出 `MM_FRAMES` 截图并看图，新增 UI 测试连跑 `-count=5` 确认无抖动。
+改动完成前至少跑 `make check`（含 `./tools/gofmt --check .`、`go run ./tools/ci version`、`go mod verify`、`go vet ./...`、`go tool mygo vet .`、`CGO_ENABLED=0 go test -count=1 ./...` 与六平台交叉编译）。改了界面就导出 `MM_FRAMES` 截图并看图，新增 UI 测试连跑 `-count=5` 确认无抖动；无头测试无法覆盖的真机行为须在交付说明中标明未验证。
 
 ## MyGo 使用约定
 
@@ -97,12 +101,13 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 - **禁止直接推送到 `main`**：所有改动必须基于 `origin/main` 切出新分支，推送分支并向 `main` 提交 Pull Request，绝不直接向 `main` 推送提交。
 - **不自行合并 PR**：创建 PR 后等待人工审阅与 CI 通过，除非用户明确要求，否则不要自行合并 PR。
 - **PR 与提交信息**：PR 采用 squash 合并，标题简洁清晰说明改了什么，正文说明修改原因、验证命令与结果（涉及界面变动时附 `MM_FRAMES` 截图或对比说明，关联 issue 使用 `Closes #123`）；提交信息清晰说明改动与原因，不附带无关的自动生成尾注。
-- **提交前自检与红线**：开 PR 前须在本地跑通 `./tools/gofmt --check .`、`go run ./tools/ci version`、`go vet ./...`、`CGO_ENABLED=0 go test -count=1 ./...`（MyGo 1.0 上含 `go tool mygo vet .`）与全平台交叉编译；不得通过修改 CI 配置或放宽测试断言来让检查通过。
+- **提交前自检与红线**：开 PR 前须在本地跑通 `make check` 与全量测试；不得通过修改 CI 配置或放宽测试断言来让检查通过。
 
 ## 更新日志（CHANGELOG.md）编写规范
 
 - 版本号与发布流程以 `RELEASING.md` 为准（SemVer，不跳号、不重写已发布 tag），`mygo.json`、`CHANGELOG.md` 与 Git tag 三处版本号保持一致。
-- **CI 截取硬约束**：`.github/workflows/build.yml` 与 `tools/ci` 按 `## [X.Y.Z]` 到下一个 `## ` 自动校验并提取 GitHub Release 说明。每个版本必须以 `## [X.Y.Z] - YYYY-MM-DD` 开头，章节内小标题一律从 `###` 起步（如 `### Added`、`### Changed`、`### Fixed`），不得在版本节内插入其他 `## ` 标题。
+- **CI 截取硬约束**：`.github/workflows/build.yml` 与 `tools/ci` 按 `## [X.Y.Z]` 到下一个 `## ` 自动校验并提取 GitHub Release 说明。每个版本必须以 `## [X.Y.Z] - YYYY-MM-DD` 开头，章节内小标题一律从 `###` 起步（如 `### Added`、`### Changed`、`### Fixed`），不得在版本节内插入其他 `## ` 标题；`## [Unreleased]` 可位于最前，第一条版本化标题必须等于 `mygo.json` 的 `version`。
+- **发布门禁**：tag 流水线允许暂缺代码签名与更新密钥，但草稿会自动标注未签名/未公证/无自动更新清单；Apple 签名五项 Secrets 必须同时配置，部分配置直接失败，配齐后自动启用完整校验。流水线只创建 Draft Release，下载产物并完成真机冒烟后由维护者手动公开，不自行公开或合并 PR。
 - 仅记录面向用户的实际变化与已验证范围，未在目标平台实机验证的能力须明确标出。
 
 ## 本地临时文件
@@ -111,7 +116,7 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 
 ## 路线图（下一步）
 
-1. **升级到 MyGo 1.0 保留式引擎**：以纯 Go + signal 模型重构 `internal/app` 视图层，跑通 `go tool mygo vet .`、全量测试与 Windows 实机验收。
-2. **接入官方自动更新（`mygo/plugins/updater`）**：支持静默后台检查、签名校验、不打断播放的就地更新与明确状态反馈。
+1. **MyGo 1.0 保留式引擎**：`internal/app` 已迁移到 signal / `ui.Watch` / `ui.For` 并通过 `go tool mygo vet .`、Linux 全量测试与六平台交叉编译；待完成 Windows 实机验收与发布。
+2. **官方自动更新**：后台检查、验签与下次启动生效的更新已实现并有单测；正式发版需要 `MYGO_UPDATER_PRIVATE_KEY`，待 Windows 实机验收完整更新流程。
 3. **跨音源统一体验**：聚合搜索、统一收藏与混合歌单同步语义、播放/下载任务管理。
 4. **长音频与多端完善**：播客进度/倍速/书签、多屏混合 DPI 桌面歌词与 macOS / Linux 实机验收。

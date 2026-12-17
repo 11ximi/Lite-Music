@@ -10,12 +10,11 @@ description: >-
 
 Run this workflow before tagging a release, proposing a version number, or planning release milestones.
 
-## 1. Define the `project-manager` Subagent
+## 1. Use the `project-manager` Subagent
 
-If not already defined in the current conversation, call `define_subagent` with:
-- **Name**: `project-manager`
-- **EnableWriteTools / EnableMCPTools / EnableSubagentTools**: `false`
-- **SystemPrompt**: Enforce strict SemVer (`vMAJOR.MINOR.PATCH`), objective Go/No-Go release gates from `RELEASING.md`, honest platform verification tiers (never claim unverified platforms are verified), CI/secrets readiness checks, and pragmatic TODO prioritization.
+The read-only `project-manager` agent is defined at [`.pi/agents/project-manager.md`](../../../.pi/agents/project-manager.md). If this session is already that agent, do not delegate recursively: perform the audit directly and report to the parent.
+
+Otherwise invoke it with the live facts and relevant file paths below.
 
 ## 2. Gather Live Repository Facts
 
@@ -28,11 +27,12 @@ Before invoking `project-manager`, collect live facts:
 
 ## 3. Run Go / No-Go Audit
 
-Invoke `project-manager` with the live facts and paths to `RELEASING.md`, `CHANGELOG.md`, `mygo.config.ts`, `.github/workflows/release.yml`, `TODO.md`, and `README.md`.
+Pass the live facts and paths to `RELEASING.md`, `CHANGELOG.md`, `mygo.json`, `.github/workflows/build.yml`, `TODO.md`, `README.md`, `Makefile` and `tools/ci/main.go`.
 
 Require it to verify:
-1. Version continuity (`mygo.config.ts` == `CHANGELOG.md` top entry == Git tag, no arbitrary version jumps).
+1. Version continuity (`mygo.json` == top versioned `CHANGELOG.md` heading == Git tag, no arbitrary version jumps or duplicate headings).
 2. All user-facing PRs since the last release are recorded in `CHANGELOG.md` with valid `11ximi/Lite-Music` links.
-3. `.github/workflows/release.yml` matches currently configured GitHub Secrets (e.g., graceful ad-hoc fallback when Apple signing/notary secrets are absent, `--prerelease` for `-` tags).
-4. Honest platform verification notes (Tier 1 verified vs Tier 2 CI/experimental vs Tier 3 unsupported).
-5. Clear Go / No-Go verdict and concrete blockers before tagging or publishing.
+3. Tag builds accept a currently unsigned project but must label the draft as ad-hoc/notarization-missing/update-manifests-missing; partially configured Apple signing secrets must fail fast. When secrets exist, verify macOS signature/notarization is actually wired, not only that secret names are set.
+4. Tag workflow stops at a Draft Release; public release happens only after artifact download, checksum and real-device smoke acceptance, using the explicit command in `RELEASING.md`.
+5. Honest platform verification notes (Tier 1 real-device verified vs Tier 2 CI/experimental vs Tier 3 unsupported). Cross-compilation and headless tests are not real-device verification.
+6. Clear Go / No-Go verdict and concrete blockers before tagging or publishing.
