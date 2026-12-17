@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func TestQRLoginPersistenceAndSignOut(t *testing.T) {
 		t.Error("二维码内容未保留")
 	}
 	file, err := os.Stat(s.path)
-	if err != nil || file.Mode().Perm() != 0600 {
+	if err != nil || (runtime.GOOS != "windows" && file.Mode().Perm() != 0600) {
 		t.Fatal("账号文件权限错误", err)
 	}
 	reopened := New(filepath.Dir(s.path))

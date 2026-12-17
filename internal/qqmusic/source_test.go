@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -97,7 +98,7 @@ func TestLoginPersistenceAndFailure(t *testing.T) {
 	})
 	loginAs(t, s, "uin=o00123; qm_keyst=secret; qqmusic_key=other; tmeLoginType=2")
 	info, e := os.Stat(s.path)
-	if e != nil || info.Mode().Perm() != 0600 {
+	if e != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatal("insecure session", e)
 	}
 	restored := New(strings.TrimSuffix(s.path, "/session.json"), nil)

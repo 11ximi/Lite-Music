@@ -64,6 +64,62 @@ func TestMetadataAndReleaseNotes(t *testing.T) {
 	}
 }
 
+func TestReleaseHeadingValidation(t *testing.T) {
+	errString := func(err error) string {
+		if err == nil {
+			return ""
+		}
+		return err.Error()
+	}
+	writeChangelog := func(t *testing.T, body string) string {
+		t.Helper()
+		root := t.TempDir()
+		if err := os.WriteFile(filepath.Join(root, "mygo.json"), []byte(`{"name":"Lite","slug":"lite-music","version":"0.4.0"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "CHANGELOG.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := metadata(root, func(string) string { return "" })
+		return errString(err)
+	}
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{name: "unreleased allowed before release", body: "# Changelog\n\n## [Unreleased]\n\n- Next.\n\n## [0.4.0] - 2026-12-20\n\n- Note.\n"},
+		{name: "top mismatch", body: "## [0.3.1] - 2026-12-13\n\n- Old.\n\n## [0.4.0] - 2026-12-20\n\n- Note.\n", want: "must match the top"},
+		{name: "missing date", body: "## [0.4.0]\n\n- Note.\n", want: "must be '## [0.4.0] - YYYY-MM-DD'"},
+		{name: "invalid date", body: "## [0.4.0] - 2026-02-30\n\n- Note.\n", want: "invalid release date"},
+		{name: "duplicate heading", body: "## [0.4.0] - 2026-12-20\n\n- Note.\n\n## [0.4.0] - 2026-12-21\n\n- Again.\n", want: "duplicate headings"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := writeChangelog(t, tc.body)
+			if tc.want == "" && got != "" {
+				t.Fatalf("unexpected error: %s", got)
+			}
+			if tc.want != "" && !strings.Contains(got, tc.want) {
+				t.Fatalf("got error %q, want substring %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStrictSemver(t *testing.T) {
+	for _, good := range []string{"0.3.1", "0.4.0-rc.1", "1.0.0-beta.2"} {
+		if !semverRe.MatchString(good) {
+			t.Fatalf("rejected valid version %q", good)
+		}
+	}
+	for _, bad := range []string{"01.0.0", "1.0", "1.0.0-01", "1.0.0-rc..1", "v1.0.0"} {
+		if semverRe.MatchString(bad) {
+			t.Fatalf("accepted invalid version %q", bad)
+		}
+	}
+}
+
 func TestCollectWindowsAndChecksums(t *testing.T) {
 	root := t.TempDir()
 	c := config{Name: "Lite", Slug: "lite-music", Version: "0.4.0", Out: "dist"}
