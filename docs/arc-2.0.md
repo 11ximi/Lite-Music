@@ -117,7 +117,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 1 实施记录
 
-实现分支：`feat/arc-theme-tokens`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23) 作为依赖；目标分支仍为 `dev/2.0`。
+实现 PR：[#24](https://github.com/11ximi/Lite-Music/pull/24)，分支 `feat/arc-theme-tokens`；携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23) 作为依赖，目标分支仍为 `dev/2.0`。
 
 - 新默认值：暖玫瑰灰外壳、中性纸面与暖红操作色，框架控件、设置卡片、分段、音量浮层与 Toast 共用 `ui_kit.go` 的颜色；正文改用系统界面字体。歌词舞台和桌面歌词保留独立注册的 `0xProto Nerd Font`，不改播放/音源逻辑或用户配置。
 - 几何基线：代表性首页/歌单使用标准/窄窗 `24/16 DIP` 有效页边距、`22/600` 页标题、`16/600` 分区标题、`176/144 DIP` 歌单封面、`14/8 DIP` 面板/控件圆角；骨架同步。现有播放栏缩小间距与中央最小宽度，窗口和侧栏尺寸不变。
