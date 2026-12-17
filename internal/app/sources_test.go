@@ -37,7 +37,7 @@ func chooseSource(t *testing.T, tt *ui.Tester, name string) {
 // 至少两个音源时才显示切换器。
 func TestSwitcherNeedsAnotherSource(t *testing.T) {
 	a := newTestApp()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if _, ok := tt.Find("Music Source"); ok {
 		t.Error("a switcher with nothing to switch to")
@@ -53,7 +53,7 @@ func TestSwitcherNeedsAnotherSource(t *testing.T) {
 func TestSwitchSourceWithKeys(t *testing.T) {
 	a := newTestApp()
 	_, lib := addOther(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	if err := tt.Click("Music Source"); err != nil {
@@ -101,7 +101,7 @@ func TestSwitchSource(t *testing.T) {
 	a.playlists["10"] = &music.Playlist{ID: "10", Name: "My list", Mine: true}
 	list := route{page: pagePlaylist, src: "fake", id: "10"}
 	a.open(list)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	chooseSource(t, tt, "Other")
@@ -157,7 +157,7 @@ func TestAnswerLandsInItsOwnLibrary(t *testing.T) {
 	}
 	_, lib := addOther(a)
 	a.open(route{page: pagePlaylist, id: "7"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	wait(t, asked, "the playlist")
 
@@ -193,7 +193,7 @@ func TestHeartOfASongOfAnotherSource(t *testing.T) {
 	tr.Source = "other"
 	a.pl.Cue([]music.Track{tr})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestHiddenWithoutCapability(t *testing.T) {
 			if c.set != nil {
 				c.set(a)
 			}
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			settled(tt)
 			if _, ok := tt.Find(c.label); !ok {
 				t.Fatalf("no %q while it can: %q", c.label, tt.Texts())
@@ -265,7 +265,7 @@ func TestCommentsGoWithoutCapability(t *testing.T) {
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneComments
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if _, ok := tt.Find("Comments"); ok {
 		t.Error("a Comments tab without comments")
@@ -292,7 +292,7 @@ func TestPlaylistMenuGoesWithoutCapability(t *testing.T) {
 	}
 	a := editTestApp()
 	a.route, a.homeLoading = route{page: pageHome, src: "fake"}, true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	if items := menu(t, a, tt); len(items) < 2 {
 		t.Fatalf("the menu is %q", items)
 	}
@@ -324,7 +324,7 @@ func TestSongMenuGoesWithoutCapability(t *testing.T) {
 	a := editTestApp()
 	a.playlists["10"].Tracks = append(a.playlists["10"].Tracks, song("3", "三"))
 	without(a, "addToPlaylist", "removeFromPlaylist", "movePlaylistTrack")
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -440,7 +440,7 @@ func TestPageErrorRetries(t *testing.T) {
 				return nil
 			})
 			a.open(c.r)
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			tt.Frame()
 			runPost(t, ch)
 			tt.Frame()
@@ -478,7 +478,7 @@ func TestHomeErrorRetries(t *testing.T) {
 	}
 	a.loadHome(a.library)
 	runPost(t, ch)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if !tt.HasText("offline") {
 		t.Errorf("doesn't say what's wrong: %q", tt.Texts())
@@ -500,7 +500,7 @@ func TestErrSignInAsksOnce(t *testing.T) {
 	ch := posts(a)
 	fake(a).playlist = func(string) (*music.Playlist, error) { tries.Add(1); return nil, music.ErrSignIn }
 	a.open(route{page: pagePlaylist, id: "7"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	runPost(t, ch)
 	if !a.signIn.open || a.signIn.lib != a.library || !a.needsSignIn {
@@ -539,7 +539,7 @@ func TestErrSetupOffersSourceSettings(t *testing.T) {
 	fake(a).playlist = func(string) (*music.Playlist, error) { return nil, music.ErrSetup }
 	a.library.askedSetup = true
 	a.open(route{page: pagePlaylist, id: "7"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	runPost(t, ch)
 	tt.Frame()
@@ -566,7 +566,7 @@ func TestErrSetupSaysWhy(t *testing.T) {
 	}
 	a.library.askedSetup = true // 打开窗口需要真实应用
 	a.open(route{page: pagePlaylist, id: "7"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	runPost(t, ch)
 	tt.Frame()
@@ -574,7 +574,7 @@ func TestErrSetupSaysWhy(t *testing.T) {
 		t.Errorf("the page doesn't say why: %q", tt.Texts())
 	}
 
-	settings := sourcesView(a, 800)
+	settings := sourcesView(t, a, 800)
 	settings.Frame()
 	if _, ok := settings.Find(why); !ok {
 		t.Errorf("the settings don't say why: %q", settings.Texts())
@@ -594,7 +594,7 @@ func TestSignInAndOut(t *testing.T) {
 	}
 	f.signOut = func() error { signedOut <- struct{}{}; return nil }
 	a.homeLoading = true // 确保显示的是该对话框的登录按钮
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Sign in to fake"); err != nil {
 		t.Fatal(err)
@@ -644,7 +644,7 @@ func TestSourcesAskAnUnusedSourceItsAccount(t *testing.T) {
 	other.account = func() (*music.Account, error) { return &music.Account{ID: "1", Name: "小明"}, nil }
 	lib := addFake(a, other)
 	lib.started, lib.accountAsked = false, false
-	settings := sourcesView(a, 1000)
+	settings := sourcesView(t, a, 1000)
 	settings.Frame()
 	until(t, ch, func() bool { return lib.account != nil })
 	settled(settings)
@@ -682,7 +682,7 @@ func TestSignInFailingAtOnceStaysPut(t *testing.T) {
 		}
 		return nil, errors.New(msg)
 	}
-	tt := ui.NewTester(func(c *ui.Context) { a.signInDialog(c, a.pal) }, 800, 600)
+	tt := newTester(t, func() { a.signInDialog(a.pal) }, 800, 600)
 	a.promptSignIn(a.library)
 	settled(tt)
 	if err := tt.Click(T("Sign In")); err != nil {
@@ -765,7 +765,7 @@ func TestSourceShowsAsItselfAtOnce(t *testing.T) {
 	lib := newLibrary(f)
 	a.libs, a.allLibs, a.library = []*library{lib}, []*library{lib}, lib
 	a.route = route{page: pageHome, src: lib.id}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	check := func() {
 		t.Helper()
@@ -865,7 +865,7 @@ func TestLikeAskedBeforeAccountAskedAgain(t *testing.T) {
 func TestSetLanguage(t *testing.T) {
 	defer i18n.SetLanguage(i18n.English)
 	a := newTestApp()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	onMainThread(func() { a.setLanguage(i18n.Chinese) })
@@ -898,7 +898,7 @@ func TestSignInShowsPrompt(t *testing.T) {
 	lib := addFake(a, src)
 	a.homeLoading = true // 确保显示的是该对话框的登录按钮
 	a.promptSignIn(lib)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if err := tt.Click("Sign In"); err != nil {
 		t.Fatal(err)
@@ -975,7 +975,7 @@ func TestFollowSystemLanguage(t *testing.T) {
 // 设置侧栏每次只打开所选页面。
 func TestSettingsSidebarOpensPages(t *testing.T) {
 	a := newTestApp()
-	tt := ui.NewTester(a.settingsView, 780, 800)
+	tt := newTester(t, a.settingsView, 780, 800)
 	tt.Frame()
 	if _, ok := tt.Find("Language"); !ok {
 		t.Fatalf("General isn't the first page: %q", tt.Texts())
@@ -995,7 +995,7 @@ func TestSettingsSidebarOpensPages(t *testing.T) {
 // 设置搜索跨页面过滤，无结果时提示，选择页面则退出搜索。
 func TestSettingsSearch(t *testing.T) {
 	a := newTestApp()
-	tt := ui.NewTester(a.settingsView, 780, 800)
+	tt := newTester(t, a.settingsView, 780, 800)
 	tt.Frame()
 	if err := tt.Click("Search Settings"); err != nil {
 		t.Fatal(err)
@@ -1038,7 +1038,7 @@ func TestSettingsSearch(t *testing.T) {
 func TestSettingsFoundControlWorks(t *testing.T) {
 	a := newTestApp()
 	a.settingsQuery = "loudness"
-	tt := ui.NewTester(a.settingsView, 780, 800)
+	tt := newTester(t, a.settingsView, 780, 800)
 	settled(tt)
 	was := a.settings.Normalize
 	// 标题和开关的标签相同，应点击行末开关。
@@ -1047,7 +1047,7 @@ func TestSettingsFoundControlWorks(t *testing.T) {
 	if !ok1 || !ok2 {
 		t.Fatalf("not found: %q", tt.Texts())
 	}
-	tt.ClickAt(780-28-16-12, (top.Y+bottom.Y+bottom.H)/2)
+	tt.ClickAt(ui.Point{X: 780 - 28 - 16 - 12, Y: (top.Y + bottom.Y + bottom.H) / 2})
 	tt.Frame()
 	if a.settings.Normalize == was {
 		t.Error("the switch did nothing")
@@ -1061,7 +1061,7 @@ func TestTurnSourceOff(t *testing.T) {
 	first := a.libs[0]
 	a.switchSource(other.id)
 	settings := func() *ui.Tester {
-		tt := sourcesView(a, 1400)
+		tt := sourcesView(t, a, 1400)
 		tt.Frame()
 		return tt
 	}

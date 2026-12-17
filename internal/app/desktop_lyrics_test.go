@@ -67,9 +67,9 @@ func TestDesktopLyricsToolbar(t *testing.T) {
 	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
 	a.pl.Seek(12 * time.Second)
 	a.pl.SetLyrics(lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", ""))
-	tt := ui.NewTester(a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
+	tt := newTester(t, a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
 	settled(tt)
-	tt.Move(desktopLyricsWidth/2, desktopLyricsHeight/2)
+	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("One Line"); err != nil {
@@ -95,7 +95,7 @@ func TestPlayerBarDesktopLyricsToggle(t *testing.T) {
 	a := newTestApp()
 	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
 	a.pl.Seek(5 * time.Second)
-	tt := ui.NewTester(a.view, 1180, 780)
+	tt := newTester(t, a.view, 1180, 780)
 	settled(tt)
 	if err := tt.Click("Desktop Lyrics"); err != nil {
 		t.Fatal(err)

@@ -5,8 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
@@ -19,13 +17,13 @@ func TestBuiltInNetEaseSwitchAndDisable(t *testing.T) {
 	src := netease.New(t.TempDir())
 	defer src.Close()
 	lib := addFake(a, src)
-	main := ui.NewTester(a.view, 1200, 800)
+	main := newTester(t, a.view, 1200, 800)
 	chooseSource(t, main, lib.name())
 	if a.library != lib || a.settings.Source != netease.ID || a.sourceByID(netease.ID) != src {
 		t.Fatal("switching did not select the native source")
 	}
 	a.settingsPage = "sources"
-	settings := ui.NewTester(a.settingsView, 1000, 900)
+	settings := newTester(t, a.settingsView, 1000, 900)
 	if err := settings.Click("Enable " + lib.name()); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +62,7 @@ func TestSettingsSignInRetriesAndShowsQR(t *testing.T) {
 	lib := addFake(a, src)
 	lib.accountAsked = true
 	a.settingsPage = "sources"
-	settings := ui.NewTester(a.settingsView, 1000, 900)
+	settings := newTester(t, a.settingsView, 1000, 900)
 	if err := settings.Click(T("Sign In")); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +132,7 @@ func TestBuiltInSourcesFrame(t *testing.T) {
 		addFake(a, src)
 	}
 	a.settingsPage = "sources"
-	tt := ui.NewTester(a.settingsView, 780, 900)
+	tt := newTester(t, a.settingsView, 780, 900)
 	settled(tt)
 	saveFrame(t, dir, "builtin-sources.png", tt.Image())
 }

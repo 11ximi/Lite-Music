@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -106,6 +107,7 @@ func (a *app) toggleLike(tr *music.Track) {
 	}
 	id, like := tr.ID, !lib.liked[tr.ID]
 	lib.liked[id] = like
+	a.modelChanged()
 	liked := *tr
 	go func() {
 		err := lib.src.Like(id, like)
@@ -153,61 +155,143 @@ func (a *app) likeCurrent() {
 		return // 已提示登录
 	case !a.isLiked(tr):
 		a.toast = T("Removed from Liked Songs")
+		a.modelChanged()
 	default:
 		a.toast = T("Added to Liked Songs")
+		a.modelChanged()
 	}
 }
 
+// likeAnimMemo 在父视图因 modelChanged 重建按钮时保留刚触发的爆发和弹跳动画。
+type likeAnimMemo struct {
+	app     *app
+	trackID string
+	burstAt time.Time
+	popAt   time.Time
+	popFrom float32
+	popDone bool
+}
+
+var recentLikeAnims [4]likeAnimMemo
+var recentLikeAnimNext int
+
+func recordLikeAnim(a *app, trackID string, now time.Time, burstAt time.Time, popFrom float32) {
+	for i := range recentLikeAnims {
+		if recentLikeAnims[i].app == a && recentLikeAnims[i].trackID == trackID {
+			recentLikeAnims[i] = likeAnimMemo{app: a, trackID: trackID, burstAt: burstAt, popAt: now, popFrom: popFrom}
+			return
+		}
+	}
+	recentLikeAnims[recentLikeAnimNext%len(recentLikeAnims)] = likeAnimMemo{
+		app: a, trackID: trackID, burstAt: burstAt, popAt: now, popFrom: popFrom,
+	}
+	recentLikeAnimNext++
+}
+
+func takeLikeAnim(a *app, trackID string, now time.Time) (burstAt time.Time, popFrom float32) {
+	for i := range recentLikeAnims {
+		m := &recentLikeAnims[i]
+		if m.app == a && m.trackID == trackID {
+			if !m.burstAt.IsZero() && now.Sub(m.burstAt) < burstTime && now.Sub(m.burstAt) >= 0 {
+				burstAt = m.burstAt
+			}
+			if !m.popDone && now.Sub(m.popAt) < 100*time.Millisecond && now.Sub(m.popAt) >= 0 {
+				m.popDone = true
+				popFrom = m.popFrom
+			}
+			return burstAt, popFrom
+		}
+	}
+	return time.Time{}, 0
+}
+
 // likeButton 按音源能力显示心形按钮，喜欢时弹跳并播放圆环和彩屑，取消时轻微收缩。
-func (a *app) likeButton(c *ui.Context, tr *music.Track, size float32, color ui.Color) ui.Element {
+func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Element {
+	c := ui.Current()
 	lib := a.trackLib(tr)
 	if !lib.canLike(tr) {
 		return ui.Element{}
 	}
-	a.wantLike(tr)
-	liked := a.isLiked(tr)
-	icon, label := iconHeart, T("Like")
-	if liked {
-		icon, color, label = iconHeartFill, a.pal.accent, T("Unlike")
+	track := *tr
+	a.wantLike(&track)
+	isLiked := func() bool {
+		a.watchModel()
+		return a.isLiked(&track)
 	}
+	initBurst, initPop := takeLikeAnim(a, track.ID, c.Now())
+	scale := ui.NewAnimated(1, ui.Animation{Spring: ui.SpringOptions{Duration: 550 * time.Millisecond, Bounce: 0.55}})
+	if initPop > 0 {
+		scale.Jump(initPop)
+		scale.Set(1)
+	}
+	burst := ui.NewSignal(initBurst)
+
 	// 爆发动画放在外层，避免随心形弹跳缩放。
-	wrap := ui.Box(c).Center()
+	wrap := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
 	var b ui.Element
-	wrap.Children(func() { b = iconButton(c, icon, size, color, label) })
-	scale := b.AnimateTo("pop", 1, ui.Animation{Spring: ui.SpringOptions{Duration: 550 * time.Millisecond, Bounce: 0.55}})
-	b.Scale(scale, scale)
-	burst := ui.Local(wrap, "burst", func() time.Time { return time.Time{} })
-	if b.Clicked() {
+	wrap.Children(func() {
+		b = roundButton(size, color, T("Like")).Label(func() string {
+			if isLiked() {
+				return T("Unlike")
+			}
+			return T("Like")
+		}).Style(
+			s.TextColor(func() s.Color {
+				if isLiked() {
+					return a.pal.accent
+				}
+				return color
+			}),
+			ui.LivePose(ui.AnimatedPose{Scale: scale}),
+		)
+		b.Children(func() {
+			ui.Show(isLiked, func() {
+				ui.Icon(iconHeartFill).Style(s.Width(size), s.Height(size))
+			}, func() {
+				ui.Icon(iconHeart).Style(s.Width(size), s.Height(size))
+			})
+		})
+	})
+	b.OnClick(func() {
+		liked := a.isLiked(&track)
+		now := c.Now()
 		switch {
 		case lib.signedOut():
 		case liked:
-			b.Jump("pop", 0.8)
+			scale.Jump(0.8)
+			scale.Set(1)
+			recordLikeAnim(a, track.ID, now, time.Time{}, 0.8)
 		default:
-			b.Jump("pop", 0.2)
-			*burst = c.Now()
+			scale.Jump(0.2)
+			scale.Set(1)
+			burst.Set(now)
+			recordLikeAnim(a, track.ID, now, now, 0.2)
 		}
-		a.toggleLike(tr)
-	}
-	if !burst.IsZero() {
-		start, accent := *burst, a.pal.accent
-		wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if drawBurst(p, r, size, p.Now().Sub(start), accent) {
-				p.AnimationFrame()
-			}
-		})
-	}
+		a.toggleLike(&track)
+	})
+	ui.Effect(func() {
+		if !burst.Get().IsZero() {
+			wrap.Repaint()
+		}
+	})
+	wrap.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		start := burst.Peek()
+		if !start.IsZero() && drawBurst(p, r, size, p.Now().Sub(start), a.pal.accent) {
+			p.AnimationFrame()
+		}
+	})
 	return wrap
 }
 
-var burstColors = []ui.Color{
-	ui.Hex("#ff4d6d"), ui.Hex("#ff9f1c"), ui.Hex("#ffd166"),
-	ui.Hex("#c77dff"), ui.Hex("#4cc9f0"), ui.Hex("#ff70a6"),
+var burstColors = []s.Color{
+	s.Hex("#ff4d6d"), s.Hex("#ff9f1c"), s.Hex("#ffd166"),
+	s.Hex("#c77dff"), s.Hex("#4cc9f0"), s.Hex("#ff70a6"),
 }
 
 const burstTime = 750 * time.Millisecond
 
 // drawBurst 绘制点击喜欢后的动画，返回是否仍在继续。
-func drawBurst(p *ui.Painter, r ui.Rect, size float32, elapsed time.Duration, accent ui.Color) bool {
+func drawBurst(p *ui.Painter, r ui.Rect, size float32, elapsed time.Duration, accent s.Color) bool {
 	t := float32(elapsed) / float32(burstTime)
 	if t >= 1 || t < 0 {
 		return false

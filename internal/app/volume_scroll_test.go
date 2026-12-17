@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,12 +13,12 @@ func TestVolumeControlsScroll(t *testing.T) {
 	for _, control := range []string{"button", "slider"} {
 		t.Run(control, func(t *testing.T) {
 			a := newTestApp()
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Center().Children(func() {
+			tt := newTester(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					if control == "button" {
-						a.volumeButton(c, white)
+						a.volumeButton(white)
 					} else {
-						a.nativeVolumeSlider(c, popoverColors(false))
+						a.nativeVolumeSlider(popoverColors(false))
 					}
 				})
 			}, 300, 300)
@@ -38,6 +39,7 @@ func TestVolumeControlsScroll(t *testing.T) {
 				{"upper bound", 0.99, 0, -99, false, 1},
 			} {
 				a.volume = tc.start
+				a.playChanged()
 				tt.Frame()
 				r, ok := tt.Find("Volume")
 				if control == "button" {
@@ -48,9 +50,9 @@ func TestVolumeControlsScroll(t *testing.T) {
 				}
 				x, y := r.X+r.W/2, r.Y+r.H/2
 				if tc.precise {
-					tt.Scroll(x, y, tc.dx, tc.dy)
+					tt.Scroll(ui.Point{X: x, Y: y}, tc.dx, tc.dy)
 				} else {
-					tt.Wheel(x, y, tc.dx, tc.dy)
+					tt.Wheel(ui.Point{X: x, Y: y}, tc.dx, tc.dy, false, 0)
 				}
 				if math.Abs(a.volume-tc.want) > 1e-9 {
 					t.Errorf("%s: volume = %v, want %v", tc.name, a.volume, tc.want)

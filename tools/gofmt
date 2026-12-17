@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+# Use the GOROOT selected by Go (respecting go.mod via GOTOOLCHAIN=auto)
+# instead of an arbitrary gofmt on PATH or an editor-exported GOROOT.
+goroot=$(GOROOT= go env GOROOT)
+
+if [ "${1:-}" = "--check" ]; then
+    shift
+    unformatted=$("$goroot/bin/gofmt" -l -- "$@")
+    if [ -n "$unformatted" ]; then
+        printf '%s\n' "$unformatted" >&2
+        echo 'Run ./tools/gofmt -w <files> and stage the formatting changes.' >&2
+        exit 1
+    fi
+    exit 0
+fi
+
+exec "$goroot/bin/gofmt" "$@"

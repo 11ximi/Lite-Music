@@ -5,6 +5,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -84,18 +85,22 @@ func (s settings) materialAdjustable() bool {
 // 侧栏比内容略透，保持层次，同时统一两者的色调。Windows 上有壁纸时侧栏用
 // 自绘玻璃模糊它，玻璃画出来是不透明的，采到半透明的画面会让侧栏比内容暗一截，
 // 所以壁纸铺满窗口时保持不透明。
-func (s settings) materialOpacity(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
+func (s settings) materialOpacity(wallpaper bool) (bg, sidebar float32) {
+	return s.materialOpacityOf(ui.Current(), wallpaper)
+}
+
+func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
 	v := float32(s.materialOpacityValue())
 	switch s.WindowMaterial {
 	case "glass":
 		if wallpaper && glassFallback {
 			return 1, 1
 		}
-		if c.Vibrancy() {
+		if c.Vibrancy().Get() {
 			return v, max(0.45, v-0.06)
 		}
 	case "transparent":
-		if s.translucent(c) {
+		if s.translucentOf(c) {
 			// 纯透明没有系统模糊和底色提亮/压暗，下限收紧到 0.68，避免对立明暗窗口下文字看不清。
 			t := s.materialStrength()
 			bg = 0.68 + (0.96-0.68)*t
@@ -107,26 +112,38 @@ func (s settings) materialOpacity(c *ui.Context, wallpaper bool) (bg, sidebar fl
 
 // edgeBackground 是滚动边缘叠在页面上的底色。材质模式下页面底色已经半透明，
 // 再叠一整层会在顶栏和播放栏形成一条暗带，因此只加很轻的一层。
-func (s settings) edgeBackground(c *ui.Context, bg ui.Color) ui.Color {
-	if s.translucent(c) {
+func (s settings) edgeBackground(bg style.Color) style.Color {
+	return s.edgeBackgroundOf(ui.Current(), bg)
+}
+
+func (s settings) edgeBackgroundOf(c *ui.Context, bg style.Color) style.Color {
+	if s.translucentOf(c) {
 		return bg.Alpha(0.12)
 	}
 	return bg
 }
 
 // translucent 表示窗口表面能让桌面透出；Linux 没有合成材质，保持不透明。
-func (s settings) translucent(c *ui.Context) bool {
+func (s settings) translucent() bool {
+	return s.translucentOf(ui.Current())
+}
+
+func (s settings) translucentOf(c *ui.Context) bool {
 	switch s.WindowMaterial {
 	case "glass":
-		return c.Vibrancy()
+		return c.Vibrancy().Get()
 	case "transparent":
 		return windowMaterialAvailable
 	}
 	return false
 }
 
-func (s settings) materialPalette(c *ui.Context, p palette, wallpaper bool) palette {
-	bg, sidebar := s.materialOpacity(c, wallpaper)
+func (s settings) materialPalette(p palette, wallpaper bool) palette {
+	return s.materialPaletteOf(ui.Current(), p, wallpaper)
+}
+
+func (s settings) materialPaletteOf(c *ui.Context, p palette, wallpaper bool) palette {
+	bg, sidebar := s.materialOpacityOf(c, wallpaper)
 	p.bg = p.bg.Alpha(bg)
 	p.sidebar = p.sidebar.Alpha(sidebar)
 	return p

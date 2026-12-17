@@ -13,11 +13,12 @@ import (
 
 // 舞台菜单选择样式后立即应用，选择 Flow 恢复经典样式。
 func TestStageStyleMenu(t *testing.T) {
-	a, tt, _ := playingApp()
+	a, tt, _ := playingApp(t)
 	a.nowPlaying, a.npPane = true, paneStage
+	a.modelChanged()
 	a.pl.Seek(2 * time.Second)
-	tt.Move(600, 400)       // 指针在窗口内时显示菜单所在的顶栏
-	tt.Advance(time.Second) // 播放页滑入到位
+	tt.MoveTo(ui.Point{X: 600, Y: 400}) // 指针在窗口内时显示菜单所在的顶栏
+	tt.Advance(time.Second)             // 播放页滑入到位
 	for _, c := range []struct{ item, want string }{{"Steps", "partita"}, {"Tilt", "tilt"}, {"Flow", ""}} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -34,11 +35,12 @@ func TestStageStyleMenu(t *testing.T) {
 
 // 舞台火花开关在各样式下都可开启和关闭。
 func TestStageSparksMenu(t *testing.T) {
-	a, tt, _ := playingApp()
+	a, tt, _ := playingApp(t)
 	a.nowPlaying, a.npPane = true, paneStage
 	a.settings.StageStyle = "tilt"
-	tt.Move(600, 400)       // 指针在窗口内时显示菜单所在的顶栏
-	tt.Advance(time.Second) // 播放页滑入到位
+	a.modelChanged()
+	tt.MoveTo(ui.Point{X: 600, Y: 400}) // 指针在窗口内时显示菜单所在的顶栏
+	tt.Advance(time.Second)             // 播放页滑入到位
 	for _, want := range []bool{true, false} {
 		if err := tt.Click("Stage Style"); err != nil {
 			t.Fatal(err)
@@ -75,7 +77,7 @@ func TestTimedLyricsReachTheStage(t *testing.T) {
 
 	a.pl.Hold(2500 * time.Millisecond)
 	a.nowPlaying, a.npPane = true, paneStage
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	settled(tt)
 	for _, want := range []string{"hello ", "world", "你好世界", "the next line"} {

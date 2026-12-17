@@ -5,8 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
 	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
@@ -25,7 +23,7 @@ func TestPurchasedAlbumsNavigation(t *testing.T) {
 		return &music.AlbumList{Albums: []music.Album{{ID: "8", Name: "迷跡波"}}}, nil
 	}
 	a.savedAlbums = []music.Album{{ID: "saved"}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if len(asked) != 0 {
 		t.Fatal("进入已购页面前预先请求了购买记录")
@@ -78,7 +76,7 @@ func TestPurchasedAlbumsRetryAndRefresh(t *testing.T) {
 	}
 	a.open(route{page: pagePurchasedAlbums})
 	runPost(t, ch)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if err := tt.Click("Retry"); err != nil {
 		t.Fatal(err)

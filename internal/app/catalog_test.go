@@ -35,7 +35,7 @@ func fakeSearch(a *app) chan searchRequest {
 func TestSearchKinds(t *testing.T) {
 	a := newTestApp()
 	asked := fakeSearch(a)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Search"); err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestSearchKindFromSongs(t *testing.T) {
 	a := catalogApp()
 	asked := fakeSearch(a)
 	a.open(route{page: pageSearch, query: "MyGO", kind: music.SearchTracks})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Artists"); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestSearchPlaylists(t *testing.T) {
 	a := catalogApp()
 	asked := fakeSearch(a)
 	a.open(route{page: pageSearch, query: "MyGO", kind: music.SearchTracks})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Playlists"); err != nil {
 		t.Fatal(err)
@@ -108,6 +108,7 @@ func TestSearchPlaylists(t *testing.T) {
 		page: paged{loaded: true},
 	}
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "迷途人偶"} // 使该页不加载内容
+	a.modelChanged()
 	tt.Frame()
 	if err := tt.Click("迷途人偶"); err != nil {
 		t.Fatal(err)
@@ -128,7 +129,7 @@ func TestSearchLoadsMore(t *testing.T) {
 		page: paged{loaded: true, more: true},
 	}
 	a.open(r)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Frame()
 	if got := wait(t, asked, "the next page"); got != (searchRequest{"迷星叫", music.SearchPlaylists, 2}) {
@@ -175,7 +176,7 @@ func TestSearchHistoryChoice(t *testing.T) {
 		a := newTestApp()
 		asked := fakeSearch(a)
 		a.settings.SearchHistory = []string{"迷星叫", "壱雫空"}
-		tt := ui.NewTester(a.view, 1200, 800)
+		tt := newTester(t, a.view, 1200, 800)
 		tt.Frame()
 		if err := tt.Click("Search"); err != nil {
 			t.Fatal(err)
@@ -210,13 +211,13 @@ func TestSearchFieldClickFocuses(t *testing.T) {
 		{"bottom", 0, 13},
 	} {
 		a := newTestApp()
-		tt := ui.NewTester(a.view, 1200, 800)
+		tt := newTester(t, a.view, 1200, 800)
 		tt.Frame()
 		r, ok := tt.Find("Search")
 		if !ok {
 			t.Fatal("no search field")
 		}
-		tt.ClickAt(sidebarWidth/2+at.dx, r.Y+r.H/2+at.dy)
+		tt.ClickAt(ui.Point{X: sidebarWidth/2 + at.dx, Y: r.Y + r.H/2 + at.dy})
 		tt.Frame()
 		tt.Type("迷星叫")
 		tt.Frame()
@@ -231,7 +232,7 @@ func TestClearSearch(t *testing.T) {
 	for _, onPage := range []bool{true, false} {
 		a := newTestApp()
 		fakeSearch(a)
-		tt := ui.NewTester(a.view, 1200, 800)
+		tt := newTester(t, a.view, 1200, 800)
 		tt.Frame()
 		tt.Click("Search")
 		tt.Type("迷星叫")
@@ -264,7 +265,7 @@ func TestClearRecentSearches(t *testing.T) {
 	a := newTestApp()
 	asked := fakeSearch(a)
 	a.settings.SearchHistory = []string{"迷星叫", "壱雫空"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Search"); err != nil {
 		t.Fatal(err)
@@ -300,7 +301,7 @@ func TestSearchPopupFrames(t *testing.T) {
 			ch := posts(a)
 			a.settings.SearchHistory = []string{"迷星叫", "壱雫空", "a"}
 			fake(a).suggest = func(q string) ([]string, error) { return []string{"迷跡波", "迷跡波 Live"}, nil }
-			tt := ui.NewTester(a.view, 1000, 600)
+			tt := newTester(t, a.view, 1000, 600)
 			tt.SetDark(dark)
 			tt.Frame()
 			tt.Click("Search")
@@ -328,7 +329,7 @@ func TestSuggestionSearches(t *testing.T) {
 	a := newTestApp()
 	ch := posts(a)
 	fake(a).suggest = func(q string) ([]string, error) { asked <- q; return []string{"迷跡波 Live"}, nil }
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	tt.Click("Search")
 	tt.Type("迷跡")
@@ -359,7 +360,7 @@ func TestPlayEpisode(t *testing.T) {
 		page:     paged{loaded: true},
 	}
 	a.open(route{page: pageShow, id: "5"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("第一期"); err != nil {
 		t.Fatal(err)
@@ -369,6 +370,7 @@ func TestPlayEpisode(t *testing.T) {
 		t.Fatalf("playing %+v of %d", cur, len(a.pl.Queue()))
 	}
 	a.pl.SetLyrics(nil)
+	a.redraw()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("About This Episode"); err != nil {
@@ -389,14 +391,14 @@ func TestEpisodeOpensShow(t *testing.T) {
 	a.playEpisodes(d)
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneShow
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 	r, ok := tt.Find(d.show.Publisher)
 	if !ok {
 		t.Fatal("no host")
 	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.nowPlaying || a.route != (route{page: pageShow, src: "fake", id: "5"}) {
 		t.Fatalf("Now Playing open %v over %+v", a.nowPlaying, a.route)
@@ -408,7 +410,7 @@ func TestPodcastsPageLoads(t *testing.T) {
 	asked := make(chan struct{}, 4)
 	a := newTestApp()
 	fake(a).shows = func() ([]music.Show, error) { asked <- struct{}{}; return nil, errors.New("offline") }
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Podcasts"); err != nil {
 		t.Fatal(err)
@@ -424,7 +426,7 @@ func TestPodcastsPageLoads(t *testing.T) {
 func TestShowCard(t *testing.T) {
 	a := catalogApp()
 	a.open(route{page: pageShows})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	r, ok := tt.Find("夜航电台")
 	if !ok {
@@ -432,15 +434,15 @@ func TestShowCard(t *testing.T) {
 	}
 	// 悬停时播放按钮显示在方形封面的角落。
 	x, y := r.X+r.W-29, r.Y+r.W-29
-	tt.Move(x, y)
+	tt.MoveTo(ui.Point{X: x, Y: y})
 	tt.Advance(time.Second)
 	tt.Frame()
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	tt.Frame()
 	if cur := a.pl.Current(); cur == nil || cur.ID != "40" || a.route.page != pageShows {
 		t.Fatalf("playing %+v on %+v", cur, a.route)
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.W/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.W/2})
 	tt.Frame()
 	if a.route != (route{page: pageShow, src: "fake", id: "5"}) {
 		t.Fatalf("opened %+v", a.route)
@@ -462,7 +464,7 @@ func TestSubscribeShow(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.subscribed = nil
 	a.open(route{page: pageShow, id: "5"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Subscribe"); err != nil {
 		t.Fatal(err)
@@ -495,7 +497,7 @@ func TestSubscribeSignedOut(t *testing.T) {
 	a := catalogApp()
 	fake(a).subscribe = func(string, bool) error { t.Error("asked the source"); return nil }
 	a.open(route{page: pageShow, id: "5"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Subscribe"); err != nil {
 		t.Fatal(err)
@@ -511,13 +513,13 @@ func TestAlbumLinkInRow(t *testing.T) {
 	tr := music.Track{ID: "2", Name: "起风了", Artists: []music.Artist{{ID: "13", Name: "丙"}}, Album: music.Album{ID: "8", Name: "迷跡波"}, Duration: 200000}
 	a.artists["13"] = &artistData{page: &music.ArtistPage{Artist: music.Artist{ID: "13", Name: "丙"}, Tracks: []music.Track{tr}}}
 	a.open(route{page: pageArtist, id: "13"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	r, ok := tt.Find("迷跡波")
 	if !ok {
 		t.Fatal("no album")
 	}
-	tt.ClickAt(r.X+8, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.route != (route{page: pageAlbum, src: "fake", id: "8"}) || a.pl.Current() != nil {
 		t.Fatalf("opened %+v, playing %+v", a.route, a.pl.Current())
@@ -534,7 +536,7 @@ func TestSaveAlbum(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.savedAlbums, a.savedAlbumsPaged = []music.Album{{ID: "20"}}, paged{loaded: true}
 	a.open(route{page: pageAlbum, id: "8"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -614,7 +616,7 @@ func TestCatalogFrames(t *testing.T) {
 			a := catalogApp()
 			a.artists["7"].tab = s.tab
 			a.open(s.r)
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			tt.SetDark(dark)
 			tt.Advance(time.Second)
 			tt.Frame()
@@ -633,11 +635,11 @@ func TestCatalogFrameBudget(t *testing.T) {
 		a := catalogApp()
 		a.artists["7"].tab = s.tab
 		a.open(s.r)
-		tt := ui.NewTester(a.view, 1200, 800)
+		tt := newTester(t, a.view, 1200, 800)
 		tt.Advance(time.Second)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() {
 			t.Errorf("%s asks for frames while idle", s.name)
 		}
 	}

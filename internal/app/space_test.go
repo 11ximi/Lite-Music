@@ -34,7 +34,7 @@ func TestSpaceAfterOpeningNowPlaying(t *testing.T) {
 	a.pl.Attach(out)
 	defer out.Close()
 
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	if err := tt.Click("Open Now Playing"); err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,7 @@ func TestHomeShowsTheSourcesSections(t *testing.T) {
 	}
 	a.loadHome(a.library)
 	runPost(t, ch)
-	tt := ui.NewTester(a.view, 1200, 1400)
+	tt := newTester(t, a.view, 1200, 1400)
 	tt.Frame()
 	if _, ok := tt.Find("For You"); !ok {
 		t.Fatal("no feature card")
@@ -74,7 +74,7 @@ func browseApp() (*app, chan func(), chan string) {
 func TestSeeAllOpensBrowsePage(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("See All"); err != nil {
 		t.Fatal(err)
@@ -111,7 +111,7 @@ func TestSeeAllOpensBrowsePage(t *testing.T) {
 func TestBrowsePageFreshensWhenOpenedLater(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "New Albums", Albums: []music.Album{{ID: "8", Name: "迷跡波"}}, MorePage: "albums"}}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("See All"); err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func TestBrowsePageFreshensWhenOpenedLater(t *testing.T) {
 func TestLinkOpensBrowsePage(t *testing.T) {
 	a, ch, asked := browseApp()
 	a.home = &music.Browse{Sections: []music.Section{{Title: "Moods", Links: []music.Link{{Title: "Calm", Page: "calm"}}}}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Calm"); err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestLinkOpensBrowsePage(t *testing.T) {
 func TestNavItemOpensBrowsePage(t *testing.T) {
 	a, _, asked := browseApp()
 	fake(a).info.Navigation = []music.NavItem{{Title: "Top Songs", Page: "top", Icon: "chart"}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Top Songs"); err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestNavigationIsTheSidebar(t *testing.T) {
 	if labels := strings.Join(got(), ","); labels != "Top Songs,My FM,Home" {
 		t.Fatalf("sidebar: %s", labels)
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("My FM"); err != nil {
 		t.Fatal(err)
@@ -229,7 +229,7 @@ func TestHomeFallsBackToRecentAndPlaylists(t *testing.T) {
 	a.loadMine(a.library)
 	until(t, ch, func() bool { return len(a.recent) > 0 && len(a.mine) > 0 })
 	a.mineCollapsed = true // 让卡片成为唯一显示的内容
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("一"); err != nil {
 		t.Fatal(err)
@@ -260,7 +260,7 @@ func TestHomeWaitsForTheSourcesOwn(t *testing.T) {
 	a.loadHome(a.library)
 	a.loadMine(a.library)
 	until(t, ch, func() bool { return len(a.mine) > 0 })
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if tt.HasText("通勤") {
 		t.Error("the playlists show while Home loads")
@@ -290,14 +290,14 @@ func TestHomeWithoutSectionsFallsBack(t *testing.T) {
 func TestHomeEmptyState(t *testing.T) {
 	a := newTestApp()
 	without(a, "signIn")
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if _, ok := tt.Find("Nothing here yet"); !ok {
 		t.Fatalf("Home shows %q", tt.Texts())
 	}
 
 	a = newTestApp()
-	tt = ui.NewTester(a.view, 1200, 800)
+	tt = newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Sign In"); err != nil {
 		t.Fatal(err)
@@ -315,7 +315,7 @@ func TestLocalEmptyHomeAddsFolder(t *testing.T) {
 	defer func() { pickFolders = real }()
 
 	a := localApp(t)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Add a Music Folder"); err != nil {
 		t.Fatal(err)
@@ -414,7 +414,7 @@ func TestRecommendedPlaylistsRefresh(t *testing.T) {
 	}
 	old := &music.Browse{Sections: []music.Section{{Title: "Recommended Playlists", Playlists: []music.Playlist{{ID: "1", Name: "旧歌单"}}}}}
 	a.home, a.homeAt = old, time.Now()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Refresh Recommended Playlists"); err != nil {
 		t.Fatal(err)

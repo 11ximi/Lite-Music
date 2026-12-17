@@ -1,11 +1,13 @@
 package app
 
 import (
+	"reflect"
 	"runtime"
 	"runtime/debug"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -16,124 +18,296 @@ const sidebarWidth = 232
 // uiFont 是界面的字体族，随应用打包；中文由系统字体补全。
 const uiFont = "0xProto Nerd Font"
 
-func (a *app) view(c *ui.Context) {
-	t := *c.Theme()
-	npOpen, npSettled := a.npState(c)
-	// 这一帧是否画壁纸：播放页完全展开时不画，窗口整个被它盖住。
-	wallpaper := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
-	a.pal = a.settings.materialPalette(c, paletteFor(&t), wallpaper)
-	p := a.pal
+func (a *app) computeTheme(base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
+	return a.computeThemeOf(ui.Current(), base, wallpaper)
+}
+
+func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
+	t := *base
+	p := a.settings.materialPaletteOf(c, paletteFor(&t), wallpaper)
 	useAccent(&t, p)
 	t.Font = uiFont
 	t.Selection = p.accent.Alpha(0.3)
-	c.SetTheme(&t)
-
-	a.shortcuts(c)
-
-	// 窗口重新激活后刷新可能在站外修改的歌单。
-	active := c.WindowActive()
-	if active && a.wasBehind {
-		a.freshen()
-	}
-	a.wasBehind = !active
-
-	// 系统材质不可用或壁纸接管背景时，显式铺满窗口，避免透明区域残留。
-	a.glass = glassPanes(c, wallpaper)
-	c.Root().Background(p.bg)
-	if a.settings.translucent(c) && !wallpaper {
-		c.Root().Background(ui.Transparent)
-	}
-	root := ui.Box(c).Fill()
-	if b := a.settings.shortcut("play"); b.Key != "" && !c.Focused(a.searchBox) && !a.naming.open {
-		// 容器上的绑定优先于按钮的 Space 点击；文本编辑器仍优先处理输入。
-		if key, ok := shortcutKeys[b.Key]; ok {
-			root.OnShortcut(b.Mods, key, a.pl.TogglePlay)
-			c.OnShortcut(b.Mods, key, a.pl.TogglePlay)
-		}
-	}
-	root.Children(func() {
-		if wallpaper {
-			a.wallpaperBackground(c)
-		}
-		// 页面定位铺满，绘制在壁纸之上：普通子元素先画，定位元素后画，
-		// 壁纸若留在默认布局里会被页面盖住，侧栏玻璃也读不到它。
-		page := ui.Row(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).AlignItems(ui.Stretch)
-		page.Children(func() {
-			if npOpen && npSettled {
-				// 播放页覆盖时停止构建底层，避免每帧开销翻倍；滚动位置由 app 保存，关闭后原位恢复。
-				return
-			}
-			side := ui.Column(c).Width(sidebarWidth)
-			switch {
-			case a.glass:
-				side.Material(sidebarGlass(p, wallpaper, a.settings))
-			case wallpaper:
-				side.Background(p.sidebar.Alpha(0.15))
-			default:
-				// 材质模式下侧栏也叠一层同色调的半透明底色，避免与内容区色调断层。
-				side.Background(p.sidebar)
-			}
-			side.Children(func() { a.sidebar(c) })
-			// 固定内容容器键，避免侧栏弹窗开关重建页面并重置边缘淡入。
-			background := p.bg
-			if wallpaper {
-				background = ui.Transparent
-			}
-			ui.Box(c.Key("main")).Grow(1).Background(background).Children(func() {
-				a.content(c)
-				// 上下栏使用定位布局，绘制在可滚动内容上方。
-				a.pageTop(c)
-				a.playerBar(c)
-			})
-		})
-		a.nowPlayingLayer(c, npOpen, npSettled)
-	})
-	if !a.signIn.inSettings {
-		a.signInDialog(c, a.pal)
-	}
-	a.playlistNameDialog(c)
-	a.deletePlaylistDialog(c)
-	a.closeMainDialog(c, p)
-	if a.toast != "" {
-		kind := toastTypeInfo
-		if a.toastErr {
-			kind = toastTypeError
-		}
-		c.AddToast(ui.Toast{ID: a.toast, Title: a.toast, Type: kind})
-		a.toast, a.toastErr = "", false
-	}
-	toastLeft, toastBottom := float32(sidebarWidth), float32(playerBarHeight+14)
-	if npOpen {
-		toastLeft, toastBottom = 0, 28
-	}
-	appToastViewport(c, p, toastLeft, toastBottom, 420)
-	a.askLikes()
-	a.syncWindows()
+	return &t, p
 }
 
-func (a *app) shortcuts(c *ui.Context) {
+func (a *app) view() {
+	c := ui.Current()
+	initNP, initSettled := a.npState()
+	initWall := a.wallpaper.bmp != nil && (!initNP || !initSettled)
+	type themePair struct {
+		t *ui.Theme
+		p palette
+	}
+	initPair := ui.Untrack(func() themePair {
+		t, p := a.computeTheme(c.Theme(), initWall)
+		return themePair{t: t, p: p}
+	})
+	initTheme, initPal := initPair.t, initPair.p
+	a.pal = initPal
+	a.glass = ui.Untrack(func() bool { return glassPanes(initWall) })
+	chrome := ui.NewSignalFunc(initTheme, func(x, y *ui.Theme) bool { return reflect.DeepEqual(x, y) })
+
+	// 同步主题、材质、背景色、待发提示与窗口状态。
+	type mainChromeKey struct {
+		rev      uint64
+		play     uint64
+		dark     bool
+		vibrancy bool
+		size     ui.Size
+	}
+	ui.Watch(func() mainChromeKey {
+		return mainChromeKey{
+			rev:      a.watchModel(),
+			play:     a.watchPlay(),
+			dark:     c.Theme().Dark,
+			vibrancy: c.Vibrancy().Get(),
+			size:     c.Size().Get(),
+		}
+	}, func(_, _ mainChromeKey) {
+		npOpen, npSettled := a.npState()
+		wallpaper := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
+		nextTheme, p := a.computeThemeOf(c, c.Theme(), wallpaper)
+		a.pal = p
+		a.glass = glassPanesOf(c, wallpaper)
+		chrome.Set(nextTheme)
+		if a.settings.translucentOf(c) && !wallpaper {
+			c.Root().Style(s.Background(s.Transparent))
+		} else {
+			c.Root().Style(s.Background(p.bg))
+		}
+		if a.toast != "" {
+			c.Post(func() {
+				if a.toast == "" {
+					return
+				}
+				kind := toastTypeInfo
+				if a.toastErr {
+					kind = toastTypeError
+				}
+				msg := a.toast
+				a.toast, a.toastErr = "", false
+				c.AddToast(ui.Toast{ID: msg, Title: msg, Type: kind})
+			})
+		}
+		a.askLikes()
+		a.syncWindows()
+	})
+
+	// 同步滚动边缘状态供 pageTop、playerBar 与测试读取。
+	ui.Effect(func() {
+		a.watchModel()
+		c.Size().Get()
+		a.underTop = a.isUnderTop()
+		a.underBottom = a.isUnderBottom()
+	})
+
+	// 窗口重新激活后刷新可能在站外修改的歌单。
+	ui.Watch(func() bool { return c.WindowActive().Get() }, func(active, wasActive bool) {
+		if active && !wasActive && a.wasBehind {
+			a.freshen()
+		}
+		a.wasBehind = !active
+	})
+
+	// 初始背景色。
+	if ui.Untrack(func() bool { return a.settings.translucent() && !initWall }) {
+		c.Root().Style(s.Background(s.Transparent))
+	} else {
+		c.Root().Style(s.Background(initPal.bg))
+	}
+
+	ui.Themed(chrome).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Transparent)).Children(func() {
+		a.shortcuts()
+		root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+		// 播放快捷键：在输入框聚焦或新建/重命名弹窗打开时不抢占。
+		ui.DynamicOn(func() keyBinding {
+			a.watchModel()
+			return a.settings.shortcut("play")
+		}, func(b keyBinding) {
+			if b.Key == "" {
+				return
+			}
+			key, ok := shortcutKeys[b.Key]
+			if !ok {
+				return
+			}
+			toggle := func() {
+				if (a.searchBox.Valid() && a.searchBox.Focused()) || a.naming.open {
+					return
+				}
+				a.pl.TogglePlay()
+			}
+			root.OnShortcut(b.Mods, key, toggle)
+			ui.Shortcut(b.Mods, key, toggle)
+		})
+
+		root.Children(func() {
+			// 壁纸层
+			type wallKey struct {
+				bmp *ui.Bitmap
+				off bool
+			}
+			ui.DynamicOn(func() wallKey {
+				a.watchModel()
+				npOpen, npSettled := a.npState()
+				return wallKey{bmp: a.wallpaper.bmp, off: npOpen && npSettled}
+			}, func(k wallKey) {
+				if k.bmp != nil && !k.off {
+					a.wallpaperBackground()
+				}
+			})
+
+			// 页面定位铺满，绘制在壁纸之上。
+			page := ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Stretch))
+			page.Children(func() {
+				ui.DynamicOn(func() bool {
+					a.watchModel()
+					npOpen, npSettled := a.npState()
+					return npOpen && npSettled
+				}, func(covered bool) {
+					if covered {
+						return
+					}
+					side := ui.Column().Style(
+						s.Width(sidebarWidth),
+						s.Dynamic(func() s.Attr {
+							a.watchModel()
+							c.Theme()
+							c.Vibrancy().Get()
+							npOpen, npSettled := a.npState()
+							wall := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
+							if a.glass {
+								return s.Attr{}
+							}
+							if wall {
+								return s.Background(a.pal.sidebar.Alpha(0.15))
+							}
+							return s.Background(a.pal.sidebar)
+						}),
+					)
+					ui.Effect(func() {
+						a.watchModel()
+						c.Theme()
+						c.Vibrancy().Get()
+						npOpen, npSettled := a.npState()
+						wall := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
+						if a.glass {
+							side.Material(sidebarGlass(a.pal, wall, a.settings))
+						} else {
+							side.Material(nil)
+						}
+					})
+					side.Children(func() { a.sidebar() })
+
+					// 固定内容容器键，避免侧栏弹窗开关重建页面并重置边缘淡入。
+					ui.Box().Key("main").Style(
+						s.Grow(1),
+						s.Dynamic(func() s.Attr {
+							a.watchModel()
+							c.Theme()
+							c.Vibrancy().Get()
+							npOpen, npSettled := a.npState()
+							wall := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
+							if wall {
+								return s.Background(s.Transparent)
+							}
+							return s.Background(a.pal.bg)
+						}),
+					).Children(func() {
+						ui.DynamicOn(func() uint64 {
+							a.watchModel()
+							c.Theme()
+							return a.ensureModelRev().Peek()
+						}, func(uint64) {
+							a.content()
+						})
+						a.pageTop()
+						a.playerBar()
+					})
+				})
+			})
+
+			a.nowPlayingLayer(initNP, initSettled)
+		})
+
+		type signInDialogKey struct {
+			pal        palette
+			inSettings bool
+		}
+		ui.DynamicOn(func() signInDialogKey {
+			a.watchModel()
+			c.Theme()
+			return signInDialogKey{pal: a.pal, inSettings: a.signIn.inSettings}
+		}, func(k signInDialogKey) {
+			if !k.inSettings {
+				a.signInDialog(k.pal)
+			}
+		})
+
+		ui.DynamicOn(func() uint64 {
+			a.watchModel()
+			return a.ensureModelRev().Peek()
+		}, func(uint64) {
+			a.playlistNameDialog()
+			a.deletePlaylistDialog()
+			a.closeMainDialog(a.pal)
+		})
+
+		appToastViewport(
+			func() palette { return a.pal },
+			func() float32 {
+				a.watchModel()
+				if a.nowPlaying {
+					return 0
+				}
+				return float32(sidebarWidth)
+			},
+			func() float32 {
+				a.watchModel()
+				if a.nowPlaying {
+					return 28
+				}
+				return float32(playerBarHeight + 14)
+			},
+			420,
+		)
+	})
+}
+
+func (a *app) shortcuts() {
 	// 处理鼠标侧键、键盘前进后退、页面滑动和媒体键。
-	c.OnShortcut(0, ui.KeyBack, a.back)
-	c.OnShortcut(0, ui.KeyForward, a.goForward)
-	for _, action := range shortcutActions {
-		if action.id == "play" {
-			continue
-		}
-		if b := a.settings.shortcut(action.id); b.Key != "" {
-			if key, ok := shortcutKeys[b.Key]; ok {
-				c.OnShortcut(b.Mods, key, func() { a.shortcutRun(action.id, c) })
+	ui.Shortcut(0, ui.KeyBack, a.back)
+	ui.Shortcut(0, ui.KeyForward, a.goForward)
+	ui.DynamicOn(func() uint64 {
+		a.watchModel()
+		return a.ensureModelRev().Peek()
+	}, func(uint64) {
+		for _, action := range shortcutActions {
+			if action.id == "play" {
+				continue
+			}
+			actID := action.id
+			if b := a.settings.shortcut(actID); b.Key != "" {
+				if key, ok := shortcutKeys[b.Key]; ok {
+					ui.Shortcut(b.Mods, key, func() { a.shortcutRun(actID) })
+				}
 			}
 		}
-	}
-	if a.nowPlaying {
-		c.OnShortcut(0, ui.KeyEscape, func() { a.nowPlaying = false })
-		// ⌘加数字按位置选择播放页标签。
-		if a.pl.Current() != nil {
-			for i, t := range a.npTabs() {
-				c.OnShortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.choosePane(t.pane) })
+		if a.nowPlaying {
+			ui.Shortcut(0, ui.KeyEscape, func() {
+				a.nowPlaying = false
+				a.modelChanged()
+			})
+			// ⌘加数字按位置选择播放页标签。
+			if a.pl.Current() != nil {
+				for i, tab := range a.npTabs() {
+					pane := tab.pane
+					ui.Shortcut(ui.Cmd, ui.Key1+ui.Key(i), func() { a.choosePane(pane) })
+				}
 			}
 		}
-	}
+	})
 }
 
 // open 保存后退历史并打开页面，即使目标已打开也关闭播放页；跨音源页面同时激活该音源。
@@ -143,6 +317,7 @@ func (a *app) open(r route) {
 		r.src = a.route.src
 	}
 	if r == a.route {
+		a.modelChanged()
 		return
 	}
 	a.history, a.forward = append(a.history, a.route), nil
@@ -162,10 +337,12 @@ func (a *app) show(r route) {
 	a.activate(lib)
 	a.route = r
 	if r.page == pageSearch {
-		a.query, a.searched = r.query, r
+		a.setQuery(r.query)
+		a.searched = r
 	}
 	a.load(r)
 	a.trimIdle()
+	a.modelChanged()
 }
 
 // 浏览后 Go 常保留峰值堆，不归还时专用工作集会停在九十 MB 以上。
@@ -259,6 +436,7 @@ func (a *app) load(r route) {
 func (a *app) back() {
 	if a.nowPlaying {
 		a.nowPlaying = false
+		a.modelChanged()
 		return
 	}
 	if len(a.history) == 0 {
@@ -282,64 +460,168 @@ func (a *app) goForward() {
 	a.show(r)
 }
 
-func (a *app) sidebar(c *ui.Context) {
-	// 窗口按钮在侧栏上方时留出按钮区域，否则顶部间距与侧边一致。
-	top := float32(14)
-	if c.TitleBar().Left > 0 {
-		top = topBar(c) + 4
-	}
+func (a *app) sidebar() {
+	c := ui.Current()
 	// 侧栏空白区域可拖动窗口，延续标题栏行为。
-	ui.Column(c).Fill().Padding(top, 14, 14, 14).Gap(4).DragWindow().Children(func() {
-		a.sourceSwitcher(c)
-		if a.can("search") {
-			a.searchField(c)
-		}
-
-		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).Margin(0, -6).Padding(0, 6).Gap(4).Children(func() {
-			for _, n := range a.sidebarItems() {
-				a.navItem(c, n.icon, n.label, n.route)
+	ui.Column().Style(
+		s.Width(s.Fill), s.Height(s.Fill), s.Gap(4),
+		s.Dynamic(func() s.Attr {
+			top := float32(14)
+			if c.TitleBar().Get().Left > 0 {
+				top = topBarOf(c) + 4
 			}
-			if a.searched.query != "" && a.searched.src == a.id {
-				a.navItem(c, iconSearch, T("Search Results"), a.searched)
-			}
-			if a.can("playlists") {
-				a.myPlaylists(c, T("My Playlists"), a.mine, true, &a.mineCollapsed)
-				a.myPlaylists(c, T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
+			return s.Padding(top, 14, 14, 14)
+		}),
+	).DragWindow().Children(func() {
+		ui.DynamicOn(func() uint64 {
+			a.watchModel()
+			c.Theme()
+			return a.ensureModelRev().Peek()
+		}, func(uint64) {
+			a.sourceSwitcher()
+		})
+		ui.DynamicOn(func() bool {
+			a.watchModel()
+			return a.can("search")
+		}, func(canSearch bool) {
+			if canSearch {
+				a.searchField()
 			}
 		})
 
-		a.accountRow(c)
+		ui.ScrollView().Key("nav").TrackScroll(ensureScroll(&a.navScroll)).Style(s.Grow(1), s.Margin(0, -6), s.Padding(0, 6), s.Gap(4)).Children(func() {
+			type navKey struct {
+				src       string
+				page      pageKind
+				routeID   string
+				nowPlay   bool
+				searched  string
+				searchSrc string
+				mineN     int
+				savedN    int
+				mineCol   bool
+				savedCol  bool
+				dark      bool
+				lang      string
+				canPl     bool
+				canCreate bool
+				canEditPl bool
+				navSig    uint64
+				plSig     uint64
+			}
+			ui.DynamicOn(func() navKey {
+				a.watchModel()
+				dark := c.Theme().Dark
+				items := a.sidebarItems()
+				var navSig uint64 = uint64(len(items))
+				for _, item := range items {
+					navSig = navSig*31 + uint64(item.route.page) + 1
+					for i := 0; i < len(item.label); i++ {
+						navSig = navSig*31 + uint64(item.label[i])
+					}
+					for i := 0; i < len(item.route.id); i++ {
+						navSig = navSig*31 + uint64(item.route.id[i])
+					}
+					for i := 0; i < len(item.route.src); i++ {
+						navSig = navSig*31 + uint64(item.route.src[i])
+					}
+				}
+				var sig uint64
+				for _, pl := range a.mine {
+					for i := 0; i < len(pl.ID); i++ {
+						sig = sig*31 + uint64(pl.ID[i])
+					}
+					for i := 0; i < len(pl.Name); i++ {
+						sig = sig*31 + uint64(pl.Name[i])
+					}
+					if pl.Fixed {
+						sig = sig*31 + 1
+					}
+				}
+				for _, pl := range a.saved {
+					for i := 0; i < len(pl.ID); i++ {
+						sig = sig*31 + uint64(pl.ID[i])
+					}
+					for i := 0; i < len(pl.Name); i++ {
+						sig = sig*31 + uint64(pl.Name[i])
+					}
+				}
+				return navKey{
+					src:       a.id,
+					page:      a.route.page,
+					routeID:   a.route.id,
+					nowPlay:   a.nowPlaying,
+					searched:  a.searched.query,
+					searchSrc: a.searched.src,
+					mineN:     len(a.mine),
+					savedN:    len(a.saved),
+					mineCol:   a.mineCollapsed,
+					savedCol:  a.savedCollapsed,
+					dark:      dark,
+					lang:      a.settings.Language,
+					canPl:     a.can("playlists"),
+					canCreate: a.can("createPlaylist"),
+					canEditPl: a.can("renamePlaylist") || a.can("deletePlaylist"),
+					navSig:    navSig,
+					plSig:     sig,
+				}
+			}, func(navKey) {
+				for _, n := range a.sidebarItems() {
+					a.navItem(n.icon, n.label, n.route)
+				}
+				if a.searched.query != "" && a.searched.src == a.id {
+					a.navItem(iconSearch, T("Search Results"), a.searched)
+				}
+				if a.can("playlists") {
+					a.myPlaylists(T("My Playlists"), a.mine, true, &a.mineCollapsed)
+					a.myPlaylists(T("Saved Playlists"), a.saved, false, &a.savedCollapsed)
+				}
+			})
+		})
+
+		ui.DynamicOn(func() uint64 {
+			a.watchModel()
+			c.Theme()
+			return a.ensureModelRev().Peek()
+		}, func(uint64) {
+			a.accountRow()
+		})
 	})
 }
 
-func (a *app) navItem(c *ui.Context, icon *ui.SVG, label string, r route) {
+func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying && (r.page != pageBrowse || a.route.id == r.id)
-	b := ui.ButtonBase(c.Key(label)).Height(34).PaddingX(10).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	bg := ui.Transparent
-	switch {
-	case selected:
+	bg := s.Transparent
+	hoverBg := p.hover
+	if selected {
 		bg = p.press
-	case b.Hovered():
-		bg = p.hover
+		hoverBg = p.press
 	}
-	b.Background(b.AnimateColor("bg", bg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b := ui.ButtonBase().Key(label).Style(
+		s.Height(34), s.Padding(0, 10, 0, 10), s.Gap(10), s.Radius(8),
+		s.Align(s.Center), s.Justify(s.Start),
+		s.Background(bg),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
+		s.Hover(s.Background(hoverBg)),
+	).FocusRing(false)
 	color := p.text
 	if selected {
 		color = p.accent
 	}
 	b.Children(func() {
-		ui.Icon(c, icon).Size(17, 17).TextColor(color)
-		ui.Text(c, label).FontSize(13.5).FontWeight(500).TextColor(p.text)
+		ui.Icon(icon).Style(s.Width(17), s.Height(17), s.TextColor(color))
+		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(p.text))
 	})
-	if b.Clicked() {
+	b.OnClick(func() {
 		a.open(r)
-	}
+	})
 }
 
 // clearSearch 清空输入和侧栏结果入口，仅当前在结果页时返回首页。
 func (a *app) clearSearch() {
-	a.searched, a.query = route{}, ""
+	a.searched = route{}
+	a.setQuery("")
 	a.dismissSuggestions()
 	if a.route.page == pageSearch && !a.nowPlaying {
 		a.open(route{page: pageHome})
@@ -351,8 +633,18 @@ const playerBarHeight = 84
 const pageGap = 8
 
 // insets 返回上下浮栏占用高度，页面留出内边距后仍可滚动到栏下方。
-func (a *app) insets(c *ui.Context) (top, bottom float32) {
-	top = topBar(c)
+// 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
+func (a *app) insets() (top, bottom float32) {
+	top = topBarOfSnapshot(ui.Current())
+	if runtime.GOOS == "darwin" {
+		// 边缘略低于交通灯按钮区域。
+		top += topEdgePad
+	}
+	return top, playerBarHeight
+}
+
+func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
+	top = topBarOf(c)
 	if runtime.GOOS == "darwin" {
 		// 边缘略低于交通灯按钮区域。
 		top += topEdgePad
@@ -366,130 +658,180 @@ const topEdgePad = 6
 const buttonsHeight = topBarHeight + topEdgePad
 
 // topBar 返回含窗口按钮及上下留白的顶栏高度，栏内元素以此居中。
-func topBar(c *ui.Context) float32 {
+func topBar() float32 {
 	if runtime.GOOS != "darwin" {
 		// 按钮占满边缘区域，其他内容按图标中心对齐。
 		return buttonsHeight
 	}
-	return max(c.TitleBar().Height, topBarHeight)
+	return topBarOf(ui.Current())
+}
+
+func topBarOf(c *ui.Context) float32 {
+	if runtime.GOOS != "darwin" {
+		return buttonsHeight
+	}
+	return titleBarTop(c.TitleBar().Get())
+}
+
+func topBarOfSnapshot(c *ui.Context) float32 {
+	if runtime.GOOS != "darwin" {
+		return buttonsHeight
+	}
+	return titleBarTop(c.TitleBar().Peek())
+}
+
+func titleBarTop(bar ui.TitleBar) float32 {
+	return max(bar.Height, topBarHeight)
 }
 
 const topBarHeight = 36
 
-// startMark 标记滚动内容起点，上移后说明顶部栏下有内容。
-func (a *app) startMark(c *ui.Context) {
-	b := ui.Box(c.Key("start-mark")).Height(0).Bounds()
-	if b.W > 0 {
-		top, _ := a.insets(c)
-		a.underTop = b.Y < top+pageGap-0.5
-	}
+// startMark / endMark 在 1.0 中由响应式 ScrollState 接管滚动边界判断，保留空实现兼容页面调用。
+func (a *app) startMark() {}
+func (a *app) endMark()   {}
+
+func (a *app) isUnderTop() bool {
+	ps := ensureScroll(&a.pageScroll)
+	ts := ensureScroll(&a.trackListScroll)
+	return ps.Y() > 0.5 || ts.Y() > 0.5
 }
 
-// endMark 标记滚动内容终点，低于播放器顶部时说明播放器下有内容。
-func (a *app) endMark(c *ui.Context) {
-	b := ui.Box(c.Key("end-mark")).Height(0).Bounds()
-	if b.W > 0 {
-		_, h := c.Size()
-		_, bottom := a.insets(c)
-		a.underBottom = b.Y > h-bottom+0.5
+func (a *app) isUnderBottom() bool {
+	ps := ensureScroll(&a.pageScroll)
+	ts := ensureScroll(&a.trackListScroll)
+	if ps.MaxY() > 0.5 && ps.Y() < ps.MaxY()-0.5 {
+		return true
 	}
-}
-
-// edgeShown 在内容延伸到栏下或指针悬停时显示边缘，静止且无内容时隐藏。
-func edgeShown(el ui.Element, under bool) float32 {
-	target := float32(0)
-	if under {
-		target = 1
+	if ts.MaxY() > 0.5 && ts.Y() < ts.MaxY()-0.5 {
+		return true
 	}
-	return el.AnimateTo("shown", target, ui.Animation{Duration: 180 * time.Millisecond})
+	return false
 }
 
 // pageTop 提供可拖动窗口的顶部磨砂边缘，并按历史显示返回按钮。
-func (a *app) pageTop(c *ui.Context) {
-	top, _ := a.insets(c)
-	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
-		Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackground(c, a.pal.bg)})
-	// 只有内容滚到栏下时才显示边缘；指针停留不改变顶栏外观。
-	edge.Opacity(edgeShown(edge, a.underTop))
-	if len(a.history) > 0 || len(a.forward) > 0 {
-		ui.Row(c).Absolute().Top(0).Left(20).Height(topBar(c)).AlignItems(ui.Center).Children(func() {
-			back := iconButton(c.Key("back"), iconBack, 18, a.pal.muted, T("Back")).Disabled(len(a.history) == 0)
-			if len(a.history) == 0 {
-				back.Opacity(0.35)
+func (a *app) pageTop() {
+	c := ui.Current()
+	edgeOp := ui.AnimateTo(func() float32 {
+		a.watchModel()
+		if a.isUnderTop() {
+			return 1
+		}
+		return 0
+	}, ui.Animation{Duration: 180 * time.Millisecond})
+
+	edge := ui.Box().Key("top-edge").Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0),
+		s.Height(func() s.Length {
+			top, _ := a.insetsOf(c)
+			return s.Px(top)
+		}),
+		s.Opacity(edgeOp.Get),
+	).DragWindow()
+	ui.Effect(func() {
+		a.watchModel()
+		c.Theme()
+		c.Vibrancy().Get()
+		edge.Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackgroundOf(c, a.pal.bg)})
+	})
+
+	type histKey struct {
+		back    bool
+		forward bool
+		dark    bool
+	}
+	ui.DynamicOn(func() histKey {
+		a.watchModel()
+		return histKey{back: len(a.history) > 0, forward: len(a.forward) > 0, dark: a.pal.dark}
+	}, func(k histKey) {
+		if !k.back && !k.forward {
+			return
+		}
+		ui.Row().Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(20),
+			s.Height(func() s.Length { return s.Px(topBarOf(c)) }),
+			s.Align(s.Center),
+		).Children(func() {
+			back := iconButton(iconBack, 18, a.pal.muted, T("Back")).Key("back").Disabled(!k.back)
+			if !k.back {
+				back.Style(s.Opacity(0.35))
 			}
-			if back.Clicked() {
+			back.OnClick(func() {
 				a.back()
-			}
-			if len(a.forward) > 0 && iconButton(c.Key("forward"), iconForward, 18, a.pal.muted, T("Forward")).Clicked() {
-				a.goForward()
+			})
+			if k.forward {
+				iconButton(iconForward, 18, a.pal.muted, T("Forward")).Key("forward").OnClick(func() {
+					a.goForward()
+				})
 			}
 		})
-	}
+	})
 }
 
-func (a *app) content(c *ui.Context) {
-	// 在构建阶段重置新页面滚动位置；不能在打开时重置，因为列表头标签可能在列表构建中打开页面。
+func (a *app) content() {
+	// 在切换新页面时重置滚动位置（复用同一 *ui.ScrollState 实例，保持外部观察者绑定不断开）。
 	if a.scrolled != a.route {
-		a.trackList, a.pageScroll, a.scrolled = ui.ListState{}, ui.ScrollState{}, a.route
+		ensureScroll(&a.trackListScroll).ScrollTo(0, 0)
+		ensureScroll(&a.pageScroll).ScrollTo(0, 0)
+		a.scrolled = a.route
 	}
-	// 页面滚动时标记内容边界。
-	a.underTop, a.underBottom = false, false
 	switch a.route.page {
 	case pageHome:
-		a.homePage(c)
+		a.homePage()
 	case pagePlaylist:
-		a.playlistPage(c)
+		a.playlistPage()
 	case pageSearch:
-		a.searchPage(c)
+		a.searchPage()
 	case pageStations:
-		a.stationsPage(c)
+		a.stationsPage()
 	case pageArtist:
-		a.artistPage(c)
+		a.artistPage()
 	case pageAlbum:
-		a.albumPage(c)
+		a.albumPage()
 	case pageShow:
-		a.showPage(c)
+		a.showPage()
 	case pageShows:
-		a.showsPage(c)
+		a.showsPage()
 	case pageLiked:
-		a.likedPage(c)
+		a.likedPage()
 	case pageSavedAlbums:
-		a.savedAlbumsPage(c)
+		a.savedAlbumsPage()
 	case pagePurchasedAlbums:
-		a.purchasedAlbumsPage(c)
+		a.purchasedAlbumsPage()
 	case pageBrowse:
-		a.browsePage(c)
+		a.browsePage()
 	case pageSection:
-		a.sectionPage(c)
+		a.sectionPage()
 	}
 }
 
 // centered 显示加载错误和重试入口；需要登录或设置时提供对应恢复操作。
-func (a *app) centered(c *ui.Context, err string, retry func()) {
-	top, bottom := a.insets(c)
-	ui.Column(c).Grow(1).Padding(top, 0, bottom, 0).Center().Gap(12).Children(func() {
-		ui.Text(c, err).TextColor(a.pal.muted).FontSize(13).TextAlign(ui.Center).MaxWidth(520)
-		ui.Row(c).Gap(10).Children(func() {
-			a.remedy(c)
-			if retry != nil && ui.Button(c.Key("retry"), T("Retry")).Clicked() {
-				retry()
+func (a *app) centered(err string, retry func()) {
+	top, bottom := a.insets()
+	ui.Column().Style(s.Grow(1), s.Padding(top, 0, bottom, 0), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
+		ui.Text(err).Style(s.TextColor(a.pal.muted), s.FontSize(13), s.TextAlign(s.Center), s.MaxWidth(520))
+		ui.Row().Style(s.Gap(10)).Children(func() {
+			a.remedy()
+			if retry != nil {
+				ui.Button(T("Retry")).Key("retry").OnClick(func() {
+					retry()
+				})
 			}
 		})
 	})
 }
 
 // remedy 按音源错误提供可修复问题的操作入口。
-func (a *app) remedy(c *ui.Context) {
+func (a *app) remedy() {
 	lib := a.library
 	switch {
 	case lib.needsSignIn && lib.signedOut():
-		if ui.PrimaryButton(c.Key("sign-in"), T("Sign In")).Clicked() {
+		ui.PrimaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
 			a.promptSignIn(lib)
-		}
+		})
 	case lib.needsSetup:
-		if ui.PrimaryButton(c.Key("setup"), T("Music Sources")).Clicked() {
+		ui.PrimaryButton(T("Music Sources")).Key("setup").OnClick(func() {
 			a.openSourceSettings()
-		}
+		})
 	}
 }
 
@@ -584,6 +926,7 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 		}
 		if thenPlay {
 			a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+			a.playChanged()
 		}
 		if !lib.freshPl[id] && time.Since(lib.plAt[id]) > listsFresh {
 			a.freshenPlaylist(lib, id)
@@ -648,6 +991,7 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 			recordPageLoad("playlist", lib.id, id, "ready", at)
 			if play && a.pl.QueueGeneration() == queueGeneration && a.pl.Current() == current {
 				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))
+				a.playChanged()
 			}
 		})
 	}()
@@ -764,50 +1108,71 @@ func (a *app) builtinTitle(name string) string {
 }
 
 // sourceSwitcher 在有多个音源时显示，占用窗口按钮旁空位或侧栏顶部一行，展开后标记当前音源。
-func (a *app) sourceSwitcher(c *ui.Context) {
+func (a *app) sourceSwitcher() {
+	c := ui.Current()
 	if len(a.libs) < 2 {
 		return
 	}
 	p := a.pal
 	const height = 24
-	chosen := a.library.id
-	sel := ui.SelectBase(c.Key("source"), &chosen)
-	b := sel.Trigger.Height(height).PaddingX(7).Gap(4).Radius(7).AlignItems(ui.Center).
-		FocusRing(false).Label(T("Music Source"))
-	if left := c.TitleBar().Left; left > 0 {
-		b.Absolute().Top((topBar(c) - height) / 2).Left(left + 12).MaxWidth(sidebarWidth - left - 22)
+	chosen := ui.NewSignal(a.library.id)
+	ui.Watch(chosen.Get, func(next, prev string) {
+		if next != prev && next != a.library.id {
+			a.switchSource(next)
+		}
+	})
+	sel := ui.SelectBase(chosen)
+	left := ui.Untrack(func() float32 { return c.TitleBar().Get().Left })
+	triggerAttrs := []s.Attr{
+		s.Height(height), s.Padding(0, 7), s.Gap(4), s.Radius(7), s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			if sel.Open() {
+				return s.Background(p.hover)
+			}
+			return s.Background(s.Transparent)
+		}),
+		s.Hover(s.Background(p.hover)),
+	}
+	if left > 0 {
+		triggerAttrs = append(triggerAttrs, s.Position(s.Absolute), s.Top(func() s.Length { return s.Px((topBar() - height) / 2) }), s.Left(left+12), s.MaxWidth(sidebarWidth-left-22))
 	} else {
-		b.AlignSelf(ui.Start).Margin(0, 0, 4, -7).MaxWidth(sidebarWidth - 28)
+		triggerAttrs = append(triggerAttrs, s.AlignSelf(s.Start), s.Margin(0, 0, 4, -7), s.MaxWidth(sidebarWidth-28))
 	}
-	color := p.muted
-	if b.Hovered() || sel.Open() {
-		b.Background(p.hover)
-		color = p.text
-	}
-	b.Children(func() {
-		ui.Text(c, a.name()).FontSize(12.5).FontWeight(600).TextColor(color).SingleLine().Shrink(1).MinWidth(0)
-		ui.Icon(c, iconUpDown).Size(11, 11).TextColor(p.faint)
+	sel.Trigger.Key("source").Label(T("Music Source")).FocusRing(false).Style(triggerAttrs...).Children(func() {
+		ui.Text(a.name()).Style(
+			s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
+			s.TextColor(func() s.Color {
+				if sel.Open() {
+					return p.text
+				}
+				return p.muted
+			}),
+		)
+		ui.Icon(iconUpDown).Style(s.Width(11), s.Height(11), s.TextColor(p.faint))
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
-		panel.Margin(6, 0, 0, 0).Padding(5).Gap(1).MinWidth(180).MaxWidth(sidebarWidth+60).
-			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2))
+		panel.Style(
+			s.Margin(6, 0, 0, 0), s.Padding(5), s.Gap(1), s.MinWidth(180), s.MaxWidth(sidebarWidth+60),
+			s.Radius(12), s.Background(pop.fill), s.BorderWidth(0.5), s.BorderColor(pop.edge),
+			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}),
+		)
 		for _, lib := range a.libs {
 			name := lib.name()
-			item := sel.Item(lib.id).Label(name).Height(30).PaddingX(8).Gap(8).Radius(7).AlignItems(ui.Center)
-			if item.Highlighted() {
-				item.Background(p.press)
-			}
+			isCur := lib == a.library
+			item := sel.Item(lib.id).Label(name).Style(
+				s.Height(30), s.Padding(0, 8), s.Gap(8), s.Radius(7), s.Align(s.Center),
+				s.Focused(s.Background(p.press)),
+				s.Hover(s.Background(p.hover)),
+			)
 			item.Children(func() {
-				check := ui.Icon(c, iconCheck).Size(14, 14).TextColor(p.text).Shrink(0)
-				if lib != a.library {
-					check.Opacity(0)
+				checkOp := float32(1)
+				if !isCur {
+					checkOp = 0
 				}
-				ui.Text(c, name).FontSize(13).TextColor(p.text).SingleLine().Shrink(1).MinWidth(0)
+				ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(p.text), s.NoShrink(true), s.Opacity(checkOp))
+				ui.Text(name).Style(s.FontSize(13), s.TextColor(p.text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 			})
 		}
 	})
-	if b.Changed() {
-		a.switchSource(chosen)
-	}
 }

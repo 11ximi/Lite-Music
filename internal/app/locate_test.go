@@ -32,14 +32,14 @@ func TestLocateCurrentList(t *testing.T) {
 	a.pl.Jump(60)
 	a.pl.Hold(37 * time.Second)
 	current, queue := a.pl.Current(), a.pl.Queue()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	button, ok := tt.Find("Locate Current Song")
 	if !ok || button.X < 1000 || button.Y+button.H > 800-playerBarHeight {
 		t.Fatalf("定位键未处于列表右下角：%+v，存在 %v", button, ok)
 	}
 	for range 2 {
-		tt.Scroll(800, 400, 0, -100000)
+		tt.Scroll(ui.Point{X: 800, Y: 400}, 0, -100000)
 		settled(tt)
 		if err := tt.Click("Locate Current Song"); err != nil {
 			t.Fatal(err)
@@ -66,7 +66,7 @@ func TestLocateFrames(t *testing.T) {
 			a.open(r)
 			a.pl.Cue(a.playlists[r.id].Tracks)
 			a.pl.Jump(60)
-			tt := ui.NewTesterWith(a.view, width, 800, ui.TesterOptions{Dark: dark})
+			tt := newTesterWith(t, a.view, float32(width), 800, ui.TesterOptions{Dark: dark})
 			settled(tt)
 			saveFrame(t, dir, fmt.Sprintf("locate-%v-%d.png", dark, width), tt.Image())
 		}
@@ -89,7 +89,7 @@ func TestLocateOnBrowsePage(t *testing.T) {
 	a.pl.Cue(tracks)
 	a.pl.Jump(45)
 	current := a.pl.Current()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if _, ok := tt.Find("Locate Current Song"); !ok {
 		t.Fatal("浏览页没有定位键")
@@ -121,7 +121,7 @@ func TestLocateHiddenOutsideCurrentList(t *testing.T) {
 				}
 				a.pl.Cue([]music.Track{tr})
 			}
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			settled(tt)
 			if _, ok := tt.Find("Locate Current Song"); ok {
 				t.Fatal("不匹配的列表仍显示定位键")

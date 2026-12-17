@@ -18,17 +18,18 @@ Lite 是一个原生桌面音乐播放器，使用 Go 与 [MyGo](https://github.
 
 ## 平台支持与发布
 
-- **已实机验证**：Windows 11（单屏 96 DPI）本地构建的播放、音量、快捷键与语音转写并发场景。
-- **首次发布候选**：`0.3.0-rc.1`。GitHub 草稿安装包需下载并完成安装冒烟后才公开；本地构建验证不等同于 GitHub 产物验收。
-- **CI 构建・实验性**：Windows 10、Windows arm64、macOS（当前未公证，首次打开需手动放行）与 Linux 尚未完成全量实机验收。
-- 版本规则、准入门禁与发版流程见 [RELEASING.md](RELEASING.md)。
+- **当前公开版本**：`0.3.1`，详见 GitHub Releases；`CHANGELOG.md` 的 `Unreleased` 是尚未发版的后续改动。
+- **已实机验证范围**：Windows 11（单屏 96 DPI）上 `0.3.1` 本地构建的播放、音量、快捷键与语音转写并发场景。当前 MyGo 1.0 迁移与自动更新通过了 Linux 全量测试、六平台交叉编译与无头界面测试，**尚未完成 Windows 实机验收**。
+- **CI 构建・实验性**：Windows 10、Windows arm64、macOS（未配置 Developer ID 与公证时为 ad-hoc，首次打开需手动放行）与 Linux 尚未完成全量实机验收；Windows 安装包暂无代码签名。
+- 发版 tag 只生成 Draft Release，下载产物并完成真机冒烟后才由维护者手动公开；当前未配置代码签名，macOS 为 ad-hoc 未公证构建、Windows 安装包未签名，配置签名与更新密钥后将自动启用。版本规则、门禁与流程见 [RELEASING.md](RELEASING.md)。
 
 ## 构建
 
-```bash
+```sh
 go tool mygo dev
-go tool mygo build
-go test ./internal/...
+make check
+CGO_ENABLED=0 go test -count=1 ./...
+make build
 ```
 
 ## 音源

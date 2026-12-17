@@ -2,6 +2,24 @@
 
 Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semver.org)。
 
+## [Unreleased]
+
+### Added
+
+- 自动更新：启动片刻后与每六小时在后台检查 GitHub 上的稳定版，发现新版本就下载并验签、就地安装，下次打开 Lite 生效；播放不中断，也不会自动重启。设置「更新」卡片只有开关和一行状态，等待重启时给出「重启」按钮；「检查更新…」放在 Lite 菜单。
+- 设置「更新」卡片在下载中显示进度、失败时可就地重试、版本启动失败回退后给出说明；开发版与包管理器安装的版本不显示更新卡片与菜单入口。
+
+### Changed
+
+- 界面层升级到 MyGo 1.0 保留式 UI：依赖从 `v0.11.1` 升到 `v1.0.0-beta.13`，`internal/app` 视图改用信号、`ui.Watch` 与 `ui.For` 重构，`go tool mygo vet .` 零问题，官方 `plugins/glass` 提供窗口玻璃材质。
+- 全部 64 个界面测试文件在结束时断言 `tt.Untracked()`、`tt.OwnedWrites()` 与 `tt.StaticEffects()` 为空，确保迁移后的视图没有只运行一次的读取、视图体内的信号写入或静态副作用。
+- 设置页底部为视口提示留出空位，滚到底时最后一张卡片不会被提示盖住。
+
+### Notes
+
+- 更新包由 `MYGO_UPDATER_PRIVATE_KEY` 签名；未配置该 Secret 的构建只产出安装包，不产出更新清单，已安装应用不会自动更新。公开密钥与发布仓库写在 `mygo.json` 的 `updates` 段。
+- 本轮通过 Linux 上的全量测试、静态检查、四平台交叉编译与 `go tool mygo vet .`；Windows 实机界面、托盘、全局快捷键、桌面歌词与运行期更新流程尚未实机验证。
+
 ## [0.3.1] - 2026-12-13
 
 ### Changed

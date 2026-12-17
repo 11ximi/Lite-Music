@@ -19,7 +19,7 @@ func TestPodcastVirtualEpisodes(t *testing.T) {
 	}
 	a.shows["show"] = d
 	a.open(route{page: pageShow, id: "show"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if _, ok := tt.Find("Episode 200"); ok {
 		t.Fatal("built an episode far outside the viewport")
@@ -27,7 +27,7 @@ func TestPodcastVirtualEpisodes(t *testing.T) {
 	if a.underTop || !a.underBottom {
 		t.Fatalf("initial edges: top %v bottom %v", a.underTop, a.underBottom)
 	}
-	tt.Scroll(800, 400, 0, 100000)
+	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()
@@ -66,12 +66,12 @@ func TestPodcastVirtualPagination(t *testing.T) {
 		return &music.ShowPage{Show: *d.show, Episodes: []music.Track{{ID: "next", Name: "Next episode", ShowID: "show"}}}, nil
 	}
 	a.open(route{page: pageShow, id: "show"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if d.page.loading {
 		t.Fatal("requested the next page while its footer was far outside the viewport")
 	}
-	tt.Scroll(800, 400, 0, 100000)
+	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()
@@ -83,7 +83,7 @@ func TestPodcastVirtualPagination(t *testing.T) {
 	if len(d.episodes) != 101 || d.page.more || d.page.loading {
 		t.Fatalf("episodes %d, page %+v", len(d.episodes), d.page)
 	}
-	tt.Scroll(800, 400, 0, 100000)
+	tt.Scroll(ui.Point{X: 800, Y: 400}, 0, 100000)
 	tt.Advance(time.Second)
 	tt.Frame()
 	tt.Frame()

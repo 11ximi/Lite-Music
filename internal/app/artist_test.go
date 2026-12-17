@@ -20,8 +20,9 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 		Artist: music.Artist{ID: "12", Name: "乙"},
 		Tracks: []music.Track{{ID: "2", Name: "起风了", Artists: []music.Artist{{ID: "13", Name: "丙"}}, Duration: 200000}},
 	}}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	a.nowPlaying = true
+	a.modelChanged()
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -40,7 +41,7 @@ func TestArtistNameOpensTheirPage(t *testing.T) {
 	if !ok {
 		t.Fatal("no artist in the row")
 	}
-	tt.ClickAt(r.X+4, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
 	tt.Frame()
 	if a.route != (route{page: pageArtist, src: "fake", id: "13"}) {
 		t.Fatalf("a row's artist opened %+v", a.route)
@@ -66,7 +67,7 @@ func TestArtistAlbums(t *testing.T) {
 		Albums: []music.Album{{ID: "8", Name: "迷跡波"}},
 	}}
 	a.open(route{page: pageArtist, id: "12"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if _, ok := tt.Find("迷跡波"); ok {
 		t.Fatal("the albums show before their tab is chosen")
@@ -98,7 +99,7 @@ func TestFollowArtist(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.artists["12"] = &artistData{page: &music.ArtistPage{Artist: music.Artist{ID: "12", Name: "乙"}}}
 	a.open(route{page: pageArtist, id: "12"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Follow"); err != nil {
 		t.Fatal(err)

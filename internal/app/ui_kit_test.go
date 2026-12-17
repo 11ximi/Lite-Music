@@ -41,7 +41,7 @@ func TestToastFrames(t *testing.T) {
 	a1 := newTestApp()
 	a1.settingsPage = "shortcuts"
 	a1.showSettingsToast("Use Ctrl, Alt or Command with a key, or use a function key", true)
-	tt1 := ui.NewTesterWith(a1.settingsView, 780, 640, ui.TesterOptions{Dark: true})
+	tt1 := newTesterWith(t, a1.settingsView, 780, 640, ui.TesterOptions{Dark: true})
 	settled(tt1)
 	saveFrame(t, dir, "toast-settings-dark-error.png", tt1.Image())
 
@@ -49,7 +49,7 @@ func TestToastFrames(t *testing.T) {
 	a2 := newTestApp()
 	a2.settingsPage = "shortcuts"
 	a2.showSettingsToast("Use Ctrl, Alt or Command with a key, or use a function key", true)
-	tt2 := ui.NewTesterWith(a2.settingsView, 780, 640, ui.TesterOptions{Dark: false})
+	tt2 := newTesterWith(t, a2.settingsView, 780, 640, ui.TesterOptions{Dark: false})
 	settled(tt2)
 	saveFrame(t, dir, "toast-settings-light-error.png", tt2.Image())
 
@@ -59,14 +59,14 @@ func TestToastFrames(t *testing.T) {
 	a3 := newTestApp()
 	a3.settingsPage = "shortcuts"
 	a3.showSettingsToast(T("Recording stopped because another window took focus"), false)
-	tt3 := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
+	tt3 := newTesterWith(t, a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
 	settled(tt3)
 	saveFrame(t, dir, "toast-settings-dark-info.png", tt3.Image())
 
 	// 4. 主窗口 · 深色主题（避开底部播放栏与左侧栏分割线）
 	a4 := newTestApp()
 	a4.showToast(T("Added to the playlist"), false)
-	tt4 := ui.NewTesterWith(a4.view, 1180, 780, ui.TesterOptions{Dark: true})
+	tt4 := newTesterWith(t, a4.view, 1180, 780, ui.TesterOptions{Dark: true})
 	settled(tt4)
 	saveFrame(t, dir, "toast-main-dark-info.png", tt4.Image())
 }

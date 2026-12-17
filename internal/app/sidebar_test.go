@@ -22,7 +22,7 @@ func TestSidebarPlaylistCollapse(t *testing.T) {
 			a.playlists[tc.playlist] = &music.Playlist{ID: tc.playlist, Name: tc.row}
 			a.pl.Cue(a.playlists["10"].Tracks)
 			before := a.route
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			tt.Frame()
 
 			if err := tt.Click(tc.header); err != nil {
@@ -55,7 +55,7 @@ func TestSidebarPlaylistCollapse(t *testing.T) {
 // 两个分区均折叠时，加号仍打开命名框且不展开分区。
 func TestNewPlaylistInCollapsedSidebar(t *testing.T) {
 	a := editTestApp()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	for _, header := range []string{"My Playlists", "Saved Playlists"} {
 		if err := tt.Click(header); err != nil {

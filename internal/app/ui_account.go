@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
@@ -114,6 +115,7 @@ func (a *app) startSignIn() {
 	d.waiting, d.err, d.last = true, "", d.err
 	d.prompt, d.qr = music.SignInPrompt{}, nil
 	d.asked = time.Time{}
+	a.modelChanged()
 	gen := d.gen
 	if a.signInOver != nil {
 		owner := a.win
@@ -175,6 +177,7 @@ func (a *app) signInPrompted(prompt music.SignInPrompt) {
 func (a *app) signOut(lib *library) {
 	lib.account = nil
 	a.afterAccount(lib)
+	a.modelChanged()
 	go func() {
 		if err := lib.src.SignOut(); err != nil {
 			a.post(func() { a.actionFailed(lib, err, T("Couldn't sign out")) })
@@ -183,61 +186,144 @@ func (a *app) signOut(lib *library) {
 }
 
 // signInDialog 显示正在登录的音源及等待状态。
-func (a *app) signInDialog(c *ui.Context, p palette) {
-	d := &a.signIn
-	ui.DialogBase(c.Key("sign-in"), &d.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.35))
-		// 内容高度变化立即跟随；此前弹簧动画会让错误文字持续半秒在亚像素位置移动。
-		panel.Width(360).Padding(24).Radius(18).Gap(10).
-			Background(p.bg).Border(1, p.hairline).Shadow(0, 24, 60, -12, ui.RGBA(0, 0, 0, 0.4)).
-			Transition(ui.ElementTransition{Animation: &ui.Snappy, Colors: true, Enter: &ui.Motion{Scale: 0.94}, Exit: &ui.Motion{Scale: 0.96}})
-		name := ""
-		if d.lib != nil {
-			name = d.lib.name()
+func (a *app) signInDialog(p palette) {
+	c := ui.Current()
+	open := ui.NewSignal(a.signIn.open)
+	ui.Watch(func() bool {
+		a.watchModel()
+		return a.signIn.open
+	}, func(next, _ bool) {
+		if open.Peek() != next {
+			open.Set(next)
 		}
-		ui.Text(c, Tf("Sign in to %s", name)).FontSize(17).FontWeight(700)
-		waiting := d.waiting
-		if waiting && d.prompt.Text == "" && d.qr == nil {
+	})
+	ui.Watch(open.Get, func(next, prev bool) {
+		if next != prev && a.signIn.open != next {
+			a.signIn.open = next
+			a.modelChanged()
+		}
+	})
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
+		// 内容高度变化立即跟随；此前弹簧动画会让错误文字持续半秒在亚像素位置移动。
+		panel.Key("sign-in").Style(
+			style.Width(360), style.Padding(24), style.Radius(18), style.Gap(10),
+			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline),
+			style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)}),
+			ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}),
+			style.Enter(style.Opacity(0), style.Scale(0.94)),
+			style.Exit(style.Opacity(0), style.Scale(0.96)),
+		)
+		var settleCancel func()
+		cancelSettle := func() {
+			if settleCancel != nil {
+				settleCancel()
+				settleCancel = nil
+			}
+		}
+		ui.OnCleanup(cancelSettle)
+
+		effWaiting := func() bool {
+			a.watchModel()
+			d := &a.signIn
+			if !d.waiting {
+				return false
+			}
+			if d.prompt.Text != "" || d.qr != nil {
+				return true
+			}
 			if d.asked.IsZero() {
 				d.asked = c.Now()
 			}
-			if left := signInSettle - c.Now().Sub(d.asked); left > 0 {
-				waiting = false
-				c.After(left)
+			if signInSettle-c.Now().Sub(d.asked) > 0 {
+				return false
 			}
+			return true
 		}
-		text := T("Use your music service's app to scan the sign-in QR code.")
-		switch {
-		case d.err != "":
-			text = d.err
-		case waiting && d.prompt.Text != "":
-			text = d.prompt.Text
-		case waiting && d.lib != nil && a.signInPages[d.lib.id] != nil:
-			text = T("Continue in the window that opened.")
-		case waiting:
-			text = T("Waiting for you to finish signing in…")
-		case d.last != "":
-			text = d.last
-		}
-		ui.Text(c, text).FontSize(13).TextColor(p.muted).LineHeight(1.45)
-		if code := d.qr; code != nil && waiting && d.err == "" {
+
+		ui.Effect(func() {
+			a.watchModel()
+			d := &a.signIn
+			if d.waiting && d.prompt.Text == "" && d.qr == nil {
+				if d.asked.IsZero() {
+					d.asked = c.Now()
+				}
+				if left := signInSettle - c.Now().Sub(d.asked); left > 0 {
+					if settleCancel == nil {
+						settleCancel = c.After(left, func() {
+							settleCancel = nil
+							a.modelChanged()
+						})
+					}
+					return
+				}
+			}
+			cancelSettle()
+		})
+
+		ui.Text(func() string {
+			a.watchModel()
+			name := ""
+			if a.signIn.lib != nil {
+				name = a.signIn.lib.name()
+			}
+			return Tf("Sign in to %s", name)
+		}).Style(style.FontSize(17), style.FontWeight(700))
+
+		ui.Text(func() string {
+			a.watchModel()
+			d := &a.signIn
+			waiting := effWaiting()
+			switch {
+			case d.err != "":
+				return d.err
+			case waiting && d.prompt.Text != "":
+				return d.prompt.Text
+			case waiting && d.lib != nil && a.signInPages[d.lib.id] != nil:
+				return T("Continue in the window that opened.")
+			case waiting:
+				return T("Waiting for you to finish signing in…")
+			case d.last != "":
+				return d.last
+			default:
+				return T("Use your music service's app to scan the sign-in QR code.")
+			}
+		}).Style(style.FontSize(13), style.TextColor(p.muted), style.LineHeight(1.45))
+
+		ui.DynamicOn(func() *qr.Code {
+			a.watchModel()
+			d := &a.signIn
+			if d.qr != nil && effWaiting() && d.err == "" {
+				return d.qr
+			}
+			return nil
+		}, func(code *qr.Code) {
+			if code == nil {
+				return
+			}
 			// 无论主题都使用白底，便于相机识别。
-			ui.Row(c).Justify(ui.Center).Margin(6, 0, 2, 0).Children(func() {
-				ui.Box(c).Size(208, 208).Radius(12).Background(ui.Hex("#ffffff")).
+			ui.Row().Style(style.Justify(style.Center), style.Margin(6, 0, 2, 0)).Children(func() {
+				ui.Box().Style(style.Width(208), style.Height(208), style.Radius(12), style.Background(style.Hex("#ffffff"))).
 					Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
 			})
-		}
-		ui.Row(c).Gap(10).Justify(ui.End).Margin(8, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("cancel"), nil, T("Cancel"), p.hover.Over(p.bg), p.text).Clicked() {
+		})
+
+		ui.Row().Style(style.Gap(10), style.Justify(style.End), style.Margin(8, 0, 0, 0)).Children(func() {
+			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+				d := &a.signIn
 				d.open = false
+				open.Set(false)
 				// 主动结束登录时也关闭网页；仅收起对话框时保留网页以完成登录。
 				if d.lib != nil {
 					a.closeSignInPage(d.lib.id)
 				}
-			}
-			if !waiting && pillButton(c.Key("ok"), nil, T("Sign In"), p.accent, p.onAccent).Clicked() {
-				a.startSignIn()
-			}
+				a.modelChanged()
+			})
+			ui.Show(func() bool { return !effWaiting() }, func() {
+				pillButton(nil, T("Sign In"), p.accent, p.onAccent).OnClick(func() {
+					a.startSignIn()
+				})
+			})
 		})
 	})
 }
@@ -248,7 +334,7 @@ func drawQR(p *ui.Painter, r ui.Rect, code *qr.Code, pad float32) {
 	cell := (min(r.W, r.H) - 2*pad) / float32(n)
 	x0 := r.X + (r.W-cell*float32(n))/2
 	y0 := r.Y + (r.H-cell*float32(n))/2
-	ink := ui.Hex("#141416")
+	ink := style.Hex("#141416")
 	for y := range n {
 		for x := range n {
 			if code.Black(x, y) {
@@ -260,142 +346,182 @@ func drawQR(p *ui.Painter, r ui.Rect, code *qr.Code, pad float32) {
 }
 
 // accountRow 在侧栏底部显示账号菜单、登录入口或设置入口。
-func (a *app) accountRow(c *ui.Context) {
+func (a *app) accountRow() {
 	p := a.pal
 	lib := a.library
 	// 账号未确认时保持行高，避免向可能已登录的用户显示登录入口。
 	if lib.account == nil && lib.accountUnknown() {
-		s := a.pageShimmer(c)
-		ui.Row(c.Key("account-unknown")).Height(40).PaddingX(8).Gap(10).AlignItems(ui.Center).Children(func() {
-			s.bone(c, 13).Size(26, 26)
-			s.text(c, 13, 1.3).Width(96)
+		s := a.pageShimmer()
+		ui.Row().Key("account-unknown").Style(style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Align(style.Center)).Children(func() {
+			s.bone(13).Style(style.Width(26), style.Height(26))
+			s.text(13, 1.3).Style(style.Width(96))
 		})
 		return
-	}
-	b := ui.ButtonBase(c.Key("account")).Height(40).PaddingX(8).Gap(10).Radius(10).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	if b.Hovered() || a.accountOpen && lib.account != nil {
-		b.Background(p.hover)
 	}
 	if lib.account == nil {
 		a.accountOpen = false
+		b := ui.ButtonBase().Key("account").Style(
+			style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10),
+			style.Align(style.Center), style.Justify(style.Start),
+			style.Hover(style.Background(p.hover)),
+		).FocusRing(false)
 		if lib.can("signIn") {
 			label := Tf("Sign in to %s", lib.name())
 			b.Label(label).Children(func() {
-				ui.Box(c).Size(26, 26).Radius(13).Background(p.press).Center().Children(func() {
-					ui.Icon(c, iconUser).Size(14, 14).TextColor(p.muted)
+				ui.Box().Style(style.Width(26), style.Height(26), style.Radius(13), style.Background(p.press), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconUser).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
 				})
-				ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(p.muted).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
-			if b.Clicked() {
+			b.OnClick(func() {
 				a.promptSignIn(lib)
-			}
+			})
 			return
 		}
 		b.Label(T("Settings")).Children(func() {
-			ui.Box(c).Size(26, 26).Center().Children(func() {
-				ui.Icon(c, iconSettings).Size(15, 15).TextColor(p.muted)
+			ui.Box().Style(style.Width(26), style.Height(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(iconSettings).Style(style.Width(15), style.Height(15), style.TextColor(p.muted))
 			})
-			ui.Text(c, T("Settings")).FontSize(13).FontWeight(500).TextColor(p.muted)
+			ui.Text(T("Settings")).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.muted))
 		})
-		if b.Clicked() {
+		b.OnClick(func() {
 			a.openSettings()
-		}
+		})
 		return
 	}
-	acc := lib.account
-	b.Label(acc.Name).Expanded(a.accountOpen).Children(func() {
-		a.avatar(c, acc.ImageURL, 26, p.press)
-		ui.Text(c, acc.Name).FontSize(13).FontWeight(600).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-		ui.Icon(c, iconUpDown).Size(13, 13).TextColor(p.faint)
+	open := ui.NewSignal(a.accountOpen)
+	ui.Watch(func() bool {
+		a.watchModel()
+		return a.accountOpen
+	}, func(next, _ bool) {
+		if open.Peek() != next {
+			open.Set(next)
+		}
 	})
-	if b.Clicked() {
-		a.accountOpen = !a.accountOpen
-	}
-	a.accountMenu(c, b)
+	ui.Watch(open.Get, func(next, prev bool) {
+		if next != prev && a.accountOpen != next {
+			a.accountOpen = next
+			a.modelChanged()
+		}
+	})
+	acc := lib.account
+	b := ui.ButtonBase().Key("account").Style(
+		style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10),
+		style.Align(style.Center), style.Justify(style.Start),
+		style.Dynamic(func() style.Attr {
+			if open.Get() {
+				return style.Background(p.hover)
+			}
+			return style.Background(style.Transparent)
+		}),
+		style.Hover(style.Background(p.hover)),
+	).FocusRing(false)
+	b.Label(acc.Name).Expanded(open).Children(func() {
+		a.avatar(acc.ImageURL, 26, p.press)
+		ui.Text(acc.Name).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+		ui.Icon(iconUpDown).Style(style.Width(13), style.Height(13), style.TextColor(p.faint))
+	})
+	b.OnClick(func() {
+		next := !a.accountOpen
+		a.accountOpen = next
+		open.Set(next)
+		a.modelChanged()
+	})
+	a.accountMenu(b, open)
 }
 
 // accountMenu 从账号行向上展开，与该行等宽，提供设置和退出登录。
-func (a *app) accountMenu(c *ui.Context, row ui.Element) {
+func (a *app) accountMenu(row ui.Element, open *ui.Signal[bool]) {
 	pop := popoverColors(a.pal.dark)
-	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
-		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, 6, 0).Padding(5).Gap(1).
-			Radius(12).Background(pop.fill).Border(0.5, pop.edge).Shadow(0, 8, 24, -4, ui.RGBA(0, 0, 0, 0.2)).
-			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(T("Account"))
-		if w := row.Bounds().W; w > 0 {
-			panel.Width(w)
-		}
+	ui.PopoverBase(row, open, func(panel ui.Element) {
+		panel.Key("account-menu").Style(
+			style.Padding(5), style.Gap(1), style.Radius(12),
+			style.Background(pop.fill), style.BorderWidth(0.5), style.BorderColor(pop.edge),
+			style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: style.RGBA(0, 0, 0, 0.2)}),
+		).Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(T("Account"))
 		shortcut := "Ctrl+,"
 		if runtime.GOOS == "darwin" {
 			shortcut = "⌘,"
 		}
-		settings := a.menuItem(c, iconSettings, T("Settings…"), shortcut).AutoFocus()
-		if settings.Clicked() {
+		settings := a.menuItem(iconSettings, T("Settings…"), shortcut).AutoFocus()
+		settings.OnClick(func() {
 			a.accountOpen = false
+			open.Set(false)
+			a.modelChanged()
 			a.openSettings()
-		}
-		ui.Box(c).Height(0.5).Margin(4, 8).Background(pop.edge)
-		if a.menuItem(c, iconSignOut, T("Sign Out"), "").Clicked() {
+		})
+		ui.Box().Style(style.Height(0.5), style.Margin(4, 8), style.Background(pop.edge))
+		a.menuItem(iconSignOut, T("Sign Out"), "").OnClick(func() {
 			a.accountOpen = false
+			open.Set(false)
+			a.modelChanged()
 			a.signOut(a.library)
-		}
-	})
+		})
+	}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 6, MatchWidth: true})
 }
 
-func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.Element {
+func (a *app) menuItem(icon *ui.SVG, label, shortcut string) ui.Element {
 	p := a.pal
-	b := ui.ButtonBase(c.Key(label)).Role(ui.RoleMenuItem).Label(label).Height(30).PaddingX(8).Gap(9).Radius(7).
-		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false)
-	if b.Hovered() || b.FocusVisible() {
-		b.Background(p.press)
-	}
+	b := ui.ButtonBase().Key(label).Role(ui.RoleMenuItem).Label(label).Style(
+		style.Height(30), style.Padding(0, 8, 0, 8), style.Gap(9), style.Radius(7),
+		style.Align(style.Center), style.Justify(style.Start),
+		style.Hover(style.Background(p.press)),
+		style.FocusVisible(style.Background(p.press)),
+	).FocusRing(false)
 	b.Children(func() {
-		ui.Icon(c, icon).Size(15, 15).TextColor(p.muted)
-		ui.Text(c, label).FontSize(13).Grow(1)
+		ui.Icon(icon).Style(style.Width(15), style.Height(15), style.TextColor(p.muted))
+		ui.Text(label).Style(style.FontSize(13), style.Grow(1))
 		if shortcut != "" {
-			ui.Text(c, shortcut).FontSize(12).TextColor(p.faint)
+			ui.Text(shortcut).Style(style.FontSize(12), style.TextColor(p.faint))
 		}
 	})
 	return b
 }
 
 // avatar 显示圆形头像，加载期间保留空占位。
-func (a *app) avatar(c *ui.Context, url string, size float32, empty ui.Color) {
+func (a *app) avatar(url string, size float32, empty style.Color) {
 	bmp := bitmap(a.art.get(sized(url, int(size*3)), false))
-	box := ui.Box(c).Size(size, size).Radius(size / 2).Shrink(0)
-	in := artIn(box, bmp)
-	if in < 1 {
-		box.Background(empty)
+	attrs := []style.Attr{style.Width(size), style.Height(size), style.Radius(size / 2), style.NoShrink(true)}
+	if bmp == nil {
+		attrs = append(attrs, style.Background(empty))
 	}
-	box.Children(func() { artImage(c, bmp, size/2, in) })
+	box := ui.Box().Style(attrs...)
+	box.Children(func() {
+		if bmp != nil {
+			artImage(bmp, size/2, 1)
+		}
+	})
 }
 
 // myPlaylists 按折叠分区显示自建和收藏歌单，自建歌单提供创建、重命名和删除。
-func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, mine bool, collapsed *bool) {
+func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, collapsed *bool) {
 	canCreate := mine && a.can("createPlaylist")
 	if len(lists) == 0 && !canCreate {
 		return
 	}
 	p := a.pal
-	ui.Row(c.Key(fmt.Sprint("lists-", mine))).AlignItems(ui.Center).Margin(18, 4, 6, 6).Children(func() {
-		b := ui.ButtonBase(c.Key("toggle")).Grow(1).Height(26).PaddingX(4).Gap(6).Radius(6).
-			AlignItems(ui.Center).Justify(ui.Start).Role(ui.RoleDisclosure).Label(title)
-		if b.Clicked() {
+	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.Margin(18, 4, 6, 6)).Children(func() {
+		b := ui.ButtonBase().Key("toggle").Style(
+			style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6),
+			style.Align(style.Center), style.Justify(style.Start),
+			style.Hover(style.Background(p.hover)),
+		).Role(ui.RoleDisclosure).Label(title).Expanded(!*collapsed)
+		b.OnClick(func() {
 			*collapsed = !*collapsed
-		}
-		b.Expanded(!*collapsed)
-		if b.Hovered() {
-			b.Background(p.hover)
-		}
+			a.modelChanged()
+		})
 		b.Children(func() {
-			ui.Text(c, title).FontSize(11.5).FontWeight(600).TextColor(p.faint).Grow(1)
+			ui.Text(title).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(p.faint), style.Grow(1))
 			arrow := iconDown
 			if *collapsed {
 				arrow = iconForward
 			}
-			ui.Icon(c, arrow).Size(12, 12).TextColor(p.faint)
+			ui.Icon(arrow).Style(style.Width(12), style.Height(12), style.TextColor(p.faint))
 		})
-		if canCreate && iconButton(c.Key("new"), iconPlus, 13, p.faint, T("New Playlist")).Size(26, 26).Radius(6).Clicked() {
-			a.newPlaylist(nil)
+		if canCreate {
+			iconButton(iconPlus, 13, p.faint, T("New Playlist")).Key("new-playlist").Style(style.Width(26), style.Height(26), style.Radius(6)).OnClick(func() {
+				a.newPlaylist(nil)
+			})
 		}
 	})
 	if *collapsed {
@@ -403,40 +529,48 @@ func (a *app) myPlaylists(c *ui.Context, title string, lists []music.Playlist, m
 	}
 	for i := range lists {
 		pl := &lists[i]
-		selected := a.route.page == pagePlaylist && a.route.id == pl.ID && !a.nowPlaying
-		b := ui.ButtonBase(c.Key(pl.ID)).Height(34).PaddingX(8).Gap(10).Radius(8).AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).Label(pl.Name)
-		switch {
-		case selected:
-			b.Background(p.press)
-		case b.Hovered():
-			b.Background(p.hover)
+		id := pl.ID
+		selected := a.route.page == pagePlaylist && a.route.id == id && !a.nowPlaying
+		bg := style.Transparent
+		hoverBg := p.hover
+		if selected {
+			bg = p.press
+			hoverBg = p.press
 		}
+		b := ui.ButtonBase().Key(id).Style(
+			style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(8),
+			style.Align(style.Center), style.Justify(style.Start),
+			style.Background(bg),
+			style.Hover(style.Background(hoverBg)),
+		).FocusRing(false).Label(pl.Name)
 		b.Children(func() {
-			a.cover(c, pl.ImageURL, 80, 22, 5)
-			ui.Text(c, pl.Name).FontSize(13).SingleLine().Shrink(1).MinWidth(0)
+			a.cover(pl.ImageURL, 80, 22, 5)
+			ui.Text(pl.Name).Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 		})
 		switch {
 		case mine && pl.Fixed:
 		case mine && (a.can("renamePlaylist") || a.can("deletePlaylist")):
 			b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
 		}
-		if b.Clicked() {
-			a.open(route{page: pagePlaylist, id: pl.ID})
-		}
+		b.OnClick(func() {
+			a.open(route{page: pagePlaylist, id: id})
+		})
 	}
 }
 
 // playlistMenu 按音源能力提供歌单操作。
 func (a *app) playlistMenu(m *ui.Menu, pl *music.Playlist) {
-	if a.can("renamePlaylist") && m.Item(T("Rename…")).Chosen() {
-		a.startRename(pl)
+	if a.can("renamePlaylist") {
+		m.Item(T("Rename…")).OnClick(func() {
+			a.startRename(pl)
+		})
 	}
 	if a.can("deletePlaylist") {
 		if a.can("renamePlaylist") {
 			m.Separator()
 		}
-		if m.Item(T("Delete Playlist…")).Chosen() {
+		m.Item(T("Delete Playlist…")).OnClick(func() {
 			a.confirmDelete(pl)
-		}
+		})
 	}
 }

@@ -22,7 +22,7 @@ func featureApp(more string) *app {
 // 推荐卡片打开分区全部歌曲或音源指定的完整页面，返回后回到首页。
 func TestFeatureCardOpens(t *testing.T) {
 	a := featureApp("")
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("For You"); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestFeatureCardOpens(t *testing.T) {
 	}
 
 	a = featureApp("more")
-	tt = ui.NewTester(a.view, 1200, 800)
+	tt = newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("For You"); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func TestFeatureCardOpens(t *testing.T) {
 // 推荐卡片的播放按钮不打开页面，播放后再次点击会暂停。
 func TestFeatureCardPlays(t *testing.T) {
 	a := featureApp("")
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Play"); err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestFeatureCardPlays(t *testing.T) {
 // 宽页面中点击推荐歌曲从该曲开始播放。
 func TestFeatureCardPicks(t *testing.T) {
 	a := featureApp("")
-	tt := ui.NewTester(a.view, 1500, 800)
+	tt := newTester(t, a.view, 1500, 800)
 	tt.Frame()
 	if err := tt.Click("二"); err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func TestFeatureCardPicks(t *testing.T) {
 func TestFeatureCardKeepsItsSectionOff(t *testing.T) {
 	a := featureApp("")
 	a.home.Sections[0].Playlists = []music.Playlist{{ID: "p1", Name: "Coding BGM"}}
-	tt := ui.NewTester(a.view, 1200, 900)
+	tt := newTester(t, a.view, 1200, 900)
 	settled(tt)
 	card, ok := tt.Find("For You")
 	list, ok2 := tt.Find("Coding BGM")
