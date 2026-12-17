@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -25,7 +26,7 @@ func TestLikeFromPlayerBar(t *testing.T) {
 	a.account = &music.Account{ID: "1", Name: "小明"}
 	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 
@@ -57,7 +58,7 @@ func TestNoLikeForEpisodeSourceCantLike(t *testing.T) {
 	fake(a).like = func(string, bool) error { t.Error("liked the episode as a song"); return nil }
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{{ID: "13", Name: "第一期", ShowID: "5", Duration: 600000}})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Like"); err == nil {
@@ -145,7 +146,7 @@ func TestLikeGoesBack(t *testing.T) {
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	a.pl.SetLyrics(nil)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
@@ -189,7 +190,7 @@ func TestLikedPagePaging(t *testing.T) {
 		return &music.Page{Tracks: []music.Track{song("4", "四")}}, nil
 	}
 	a.account = &music.Account{ID: "1"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("Liked Songs"); err != nil {
 		t.Fatal(err)
@@ -231,7 +232,7 @@ func TestLikeBurstFrames(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1"}
 	a.pl.Cue([]music.Track{song("7", "宝船")})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.SetDark(true)
 	tt.Advance(time.Second)
 	tt.Frame()
@@ -289,7 +290,7 @@ func stageFrames(t *testing.T, style, path string) {
 		{Start: 30560, End: 37140, Text: "曾经的那些发生过的开心和难过", Translation: "The joy and sorrow that once happened"},
 	}}))
 	a.nowPlaying, a.npPane = true, paneStage
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.SetDark(true)
 	tt.Advance(time.Second)
 	moments := []time.Duration{12900, 13300, 13800, 14600, 15900, 17300, 17900, 18500, 26000}
@@ -316,7 +317,7 @@ func stageFrames(t *testing.T, style, path string) {
 func coveredSong(a *app) music.Track {
 	tr := song("7", "Northern Lights", "Solveig")
 	tr.Album = music.Album{ID: "8", Name: "Polar Night", ImageURL: "cover:polar"}
-	giveCover(a, tr.Album.ImageURL, coverImage(ui.RGB(40, 90, 170), ui.RGB(220, 120, 160)))
+	giveCover(a, tr.Album.ImageURL, coverImage(mygostyle.RGB(40, 90, 170), mygostyle.RGB(220, 120, 160)))
 	return tr
 }
 
@@ -332,7 +333,7 @@ func TestBackdropFrame(t *testing.T) {
 		"[00:15.00]天边泛起了绿光\n[00:20.00]所有人都停下来看\n[00:25.00]没有人说话\n[00:30.00]也不需要说话"))
 	a.pl.Seek(2500 * time.Millisecond)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1000, 680)
+	tt := newTester(t, a.view, 1000, 680)
 	tt.SetDark(true)
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -352,7 +353,7 @@ func TestSmokeFrames(t *testing.T) {
 	a.pl.Hold(75 * time.Second)
 	a.settings.Smoke = true
 	shots := func(name string, dark bool) {
-		tt := ui.NewTester(a.view, 1000, 680)
+		tt := newTester(t, a.view, 1000, 680)
 		tt.SetDark(dark)
 		tt.Advance(2 * time.Second)
 		tt.Frame()
@@ -394,7 +395,7 @@ func TestPlayerBarWidths(t *testing.T) {
 	var strip *image.RGBA
 	y := 0
 	for i, w := range widths {
-		tt := ui.NewTester(a.view, w, 600)
+		tt := newTester(t, a.view, float32(w), 600)
 		tt.Frame()
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / float32(w)
@@ -424,14 +425,14 @@ func TestVolumePopoverFrames(t *testing.T) {
 			a := newTestApp()
 			a.pl.Cue([]music.Track{song("7", "迷星叫", "MyGO!!!!!")})
 			a.setVolume(0.63)
-			tt := ui.NewTester(a.view, size[0], size[1])
+			tt := newTester(t, a.view, float32(size[0]), float32(size[1]))
 			tt.SetDark(dark)
 			tt.Frame()
 			r, ok := tt.Find("Mute")
 			if !ok {
 				t.Fatal("no volume button")
 			}
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			tt.Advance(time.Second)
 			tt.Frame()
 			if !a.volumeOpen || !tt.HasText("63%") {
@@ -475,7 +476,7 @@ func TestSegmentedFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.settings.Appearance = "light"
-		tt := ui.NewTester(a.settingsView, 760, 1200)
+		tt := newTester(t, a.settingsView, 760, 1200)
 		tt.SetScale(2)
 		tt.SetDark(dark)
 		tt.Frame()

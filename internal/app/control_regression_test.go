@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -11,12 +12,12 @@ import (
 func TestVolumeWheelToZeroRestoresLoadedValue(t *testing.T) {
 	a := newTestApp()
 	a.volume = 0.01
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Center().Children(func() { a.volumeButton(c, white) })
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { a.volumeButton(white) })
 	}, 300, 500)
 	r, _ := tt.Find("Mute")
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
-	tt.Wheel(r.X+r.W/2, r.Y+r.H/2, 0, 99)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	tt.Wheel(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 99, false, 0)
 	if a.volume != 0 {
 		t.Fatalf("wheel to zero: %v", a.volume)
 	}
@@ -32,24 +33,26 @@ func TestVolumeWheelToZeroRestoresLoadedValue(t *testing.T) {
 func TestVolumeDragOutsideKeepsPopover(t *testing.T) {
 	a := newTestApp()
 	a.setVolume(0.5)
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Center().Children(func() { a.volumeButton(c, white) }) }, 300, 500)
+	tt := newTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { a.volumeButton(white) })
+	}, 300, 500)
 	r, _ := tt.Find("Mute")
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Frame()
 	panel, ok := tt.Find("Volume")
 	if !ok {
 		t.Fatal("missing panel")
 	}
 	x, y := panel.X+panel.W/2, panel.Y+panel.H/2
-	tt.Press(x, y)
-	tt.Move(5, 5)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
 	tt.Frame()
 	tt.Frame()
 	if !a.volumeOpen {
 		t.Fatal("popover closed during drag")
 	}
-	tt.Move(x, y+30)
-	tt.Release(x, y+30)
+	tt.MoveTo(ui.Point{X: x, Y: y + 30})
+	tt.Release(ui.Point{X: x, Y: y + 30})
 	tt.Frame()
 	if a.volume >= 0.5 {
 		t.Fatalf("drag did not lower volume: %v", a.volume)
@@ -61,8 +64,8 @@ func TestShortcutTabsRemainReachableAfterScroll(t *testing.T) {
 	fakeGlobalShortcuts(t)
 	a := newTestApp()
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 780, 640)
-	tt.Scroll(600, 320, 0, 10000)
+	tt := newTester(t, a.settingsView, 780, 640)
+	tt.Scroll(ui.Point{X: 600, Y: 320}, 0, 10000)
 	settled(tt)
 	if err := tt.Click("Global Shortcuts"); err != nil {
 		t.Fatal(err)

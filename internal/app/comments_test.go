@@ -11,7 +11,7 @@ import (
 )
 
 // commentsApp 创建含一条评论的播放页并收集主线程任务，避开心形动画对点赞按钮的遮挡。
-func commentsApp() (*app, *ui.Tester, chan func()) {
+func commentsApp(t *testing.T) (*app, *ui.Tester, chan func()) {
 	a := newTestApp()
 	ch := posts(a)
 	without(a, "like", "isLiked")
@@ -20,7 +20,7 @@ func commentsApp() (*app, *ui.Tester, chan func()) {
 	a.pl.SetLyrics(nil)
 	a.comments = commentState{track: "\x002", lib: a.library, id: "2", loaded: true, total: 1, list: []music.Comment{{ID: "9", Text: "好听", Likes: 41}}}
 	a.nowPlaying, a.npPane = true, paneComments
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 	return a, tt, ch
@@ -30,20 +30,26 @@ func commentsApp() (*app, *ui.Tester, chan func()) {
 func TestCommentCountHoldsWhileLoading(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.comments = commentState{track: "\x002", lib: a.library, id: "2", loaded: true, total: 128}
+	a.modelChanged()
 	tt.Frame()
 	a.pl.Next()
 	a.comments = commentState{track: "\x003", lib: a.library, id: "3", loading: true}
+	a.playChanged()
+	a.modelChanged()
 	tt.Frame()
 	if a.tabCount.n != 128 {
 		t.Fatalf("the count went to %d as the next song's loads", a.tabCount.n)
 	}
 	a.comments.loading, a.comments.loaded, a.comments.total = false, true, 96
+	a.modelChanged()
 	tt.Frame()
 	if a.tabCount.n != 96 {
 		t.Errorf("the count is %d once loaded", a.tabCount.n)
 	}
 	a.pl.Next()
 	a.comments = commentState{track: "\x001", lib: a.library, id: "1", loaded: true}
+	a.playChanged()
+	a.modelChanged()
 	tt.Advance(time.Second)
 	tt.Frame()
 	if a.tabCount.n != 0 {
@@ -62,7 +68,7 @@ func TestEpisodeComments(t *testing.T) {
 	a.pl.Cue([]music.Track{{ID: "13", Name: "第一期", ShowID: "5", Duration: 600000}})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 	if track := wait(t, asked, "the comments"); track != "13" {
@@ -88,7 +94,7 @@ func TestLikeComment(t *testing.T) {
 		like      bool
 	}
 	calls := make(chan call, 4)
-	a, tt, _ := commentsApp()
+	a, tt, _ := commentsApp(t)
 	fake(a).likeComment = func(track, id string, like bool) error { calls <- call{track, id, like}; return nil }
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
@@ -113,7 +119,7 @@ func TestLikeComment(t *testing.T) {
 
 // 音源拒绝点赞时回滚并提示。
 func TestLikeCommentGoesBack(t *testing.T) {
-	a, tt, ch := commentsApp()
+	a, tt, ch := commentsApp(t)
 	fake(a).likeComment = func(string, string, bool) error { return errors.New("offline") }
 	if err := tt.Click("Like"); err != nil {
 		t.Fatal(err)
@@ -143,7 +149,7 @@ func TestCommentPagesOverlap(t *testing.T) {
 	a.pl.Cue([]music.Track{song("7", "宝船")})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying, a.npPane = true, paneComments
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if got := wait(t, asked, "the first page"); got != 0 {
 		t.Fatalf("asked from %d", got)

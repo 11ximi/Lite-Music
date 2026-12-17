@@ -250,7 +250,7 @@ func (s picky) Stream(id, _ string) (*music.Stream, error) {
 		return nil, music.ErrUnavailable
 	}
 	path, err := filepath.Abs("testdata/seek.mp3")
-	return &music.Stream{URL: "file://" + filepath.ToSlash(path), Type: "mp3"}, err
+	return &music.Stream{URL: music.FileURL(path), Type: "mp3"}, err
 }
 
 // pickyQueue 包含 a、b、c，其中 b 无法播放。

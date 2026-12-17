@@ -3,8 +3,6 @@ package app
 import (
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
@@ -60,7 +58,7 @@ func TestProgressivePlaylistAllowsTrackBeforePrivileges(t *testing.T) {
 	if got := a.playlists["list"]; got == nil || !got.PermissionsPending || len(got.Tracks) != 2 {
 		t.Fatal("辅助请求未完成时没有完整歌曲")
 	}
-	tt := ui.NewTester(a.playlistPage, 880, 580)
+	tt := newTester(t, a.playlistPage, 880, 580)
 	tt.Frame()
 	before := a.pl.QueueGeneration()
 	_ = tt.Click(T("Play"))

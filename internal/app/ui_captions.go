@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
@@ -12,108 +13,135 @@ import (
 )
 
 // captionsPane 以歌词形式显示本机转写的节目字幕，未安装模型时提供下载入口。
-func (a *app) captionsPane(c *ui.Context, tr *music.Track, h float32) {
+func (a *app) captionsPane(tr *music.Track, _ float32) {
+	c := ui.Current()
 	pl := a.pl
 	cs := &a.captions
-	if !a.modelReady() {
-		a.modelCard(c)
-		return
+
+	type captionsViewKey struct {
+		model uint64
+		play  uint64
+		h     float32
 	}
-	if !a.settings.Captions {
-		a.captionsNote(c, T("Captions are off"), T("Turn On Captions"), func() {
-			a.settings.Captions = true
-			a.settings.save()
-			a.syncCaptions()
+	ui.DynamicOn(func() captionsViewKey {
+		return captionsViewKey{
+			model: a.watchModel(),
+			play:  a.watchPlay(),
+			h:     c.Size().Get().Height,
+		}
+	}, func(k captionsViewKey) {
+		if !a.modelReady() {
+			a.modelCard()
+			return
+		}
+		if !a.settings.Captions {
+			a.captionsNote(T("Captions are off"), T("Turn On Captions"), func() {
+				a.settings.Captions = true
+				a.settings.save()
+				a.syncCaptions()
+				a.modelChanged()
+			})
+			return
+		}
+		// 播放器尚未通知节目切换时，应用持有的仍是上一集状态，不能显示。
+		var lines []lyrics.Line
+		if cs.program == captionKey(tr) {
+			lines = cs.lines
+		}
+		pos := pl.Position()
+		if len(lines) == 0 {
+			switch {
+			case cs.program != captionKey(tr):
+				a.captionsNote(T("Recognizing…"), "", nil)
+			case cs.failed == cs.program:
+				a.captionsNote(T("Couldn't make captions"), "", nil)
+			case a.captionsWritten():
+				a.captionsNote(T("No speech found in this episode"), "", nil)
+			default:
+				a.captionsNote(T("Recognizing…"), "", nil)
+			}
+			return
+		}
+		cur := lyrics.Index(lines, pos)
+		// 暂停时保留当前行高亮，但跳转到尚未转写区域后不能沿用旧行。
+		if cur >= 0 && pos >= lines[cur].End && a.captionsWriting(pos) {
+			cur = -1
+		}
+		if pl.Playing() {
+			if i := lyrics.Index(lines, pos); i+1 < len(lines) {
+				cancel := c.After(lines[i+1].At-pos+20*time.Millisecond, func() {
+					a.playChanged()
+					a.modelChanged()
+				})
+				ui.OnCleanup(cancel)
+			}
+		}
+		if a.lyricTrack != tr.ID {
+			a.lyricTrack, a.lyricAt = tr.ID, -2
+			a.lyricScroll, a.lyricGlide = ui.NewScrollState(), lyricGlide{}
+		}
+		lyricScroll := ensureScroll(&a.lyricScroll)
+		lag := a.lyricGlide.step(lyricScroll)
+		scroll := ui.ScrollView().Key("captions").Style(style.Grow(1), style.Padding(0, 8, k.h*0.5, 0)).TrackScroll(lyricScroll)
+		a.timedLines(scroll, lines, pos, cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
+			if cs.work != nil {
+				ui.Text(T("Recognizing…")).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(white.Alpha(0.35)), style.Padding(16, 12))
+			}
 		})
-		return
-	}
-	// 播放器尚未通知节目切换时，应用持有的仍是上一集状态，不能显示。
-	var lines []lyrics.Line
-	if cs.program == captionKey(tr) {
-		lines = cs.lines
-	}
-	pos := pl.Position()
-	if len(lines) == 0 {
-		switch {
-		case cs.program != captionKey(tr):
-			a.captionsNote(c, T("Recognizing…"), "", nil)
-		case cs.failed == cs.program:
-			a.captionsNote(c, T("Couldn't make captions"), "", nil)
-		case a.captionsWritten():
-			a.captionsNote(c, T("No speech found in this episode"), "", nil)
-		default:
-			a.captionsNote(c, T("Recognizing…"), "", nil)
-		}
-		return
-	}
-	cur := lyrics.Index(lines, pos)
-	// 暂停时保留当前行高亮，但跳转到尚未转写区域后不能沿用旧行。
-	if cur >= 0 && pos >= lines[cur].End && a.captionsWriting(pos) {
-		cur = -1
-	}
-	if pl.Playing() {
-		if i := lyrics.Index(lines, pos); i+1 < len(lines) {
-			c.After(lines[i+1].At - pos + 20*time.Millisecond)
-		}
-	}
-	if a.lyricTrack != tr.ID {
-		a.lyricTrack, a.lyricAt = tr.ID, -2
-		a.lyricScroll, a.lyricGlide = ui.ScrollState{}, lyricGlide{}
-	}
-	lag := a.lyricGlide.step(c, &a.lyricScroll)
-	scroll := ui.Scroll(c.Key("captions")).Grow(1).TrackScroll(&a.lyricScroll).Padding(0, 8, h*0.5, 0)
-	a.timedLines(c, scroll, lines, pos, cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
-		if cs.work != nil {
-			ui.Text(c, T("Recognizing…")).FontSize(14).FontWeight(600).TextColor(white.Alpha(0.35)).Padding(16, 12)
-		}
 	})
 }
 
 // captionsNote 在面板中央显示状态，并按需提供操作按钮。
-func (a *app) captionsNote(c *ui.Context, text, button string, act func()) {
-	ui.Column(c).Grow(1).Center().Gap(18).Children(func() {
-		ui.Text(c, text).FontSize(22).FontWeight(700).TextColor(white.Alpha(0.4))
-		if button != "" && pillButton(c.Key("act"), nil, button, white.Alpha(0.14), white).Clicked() {
-			act()
+func (a *app) captionsNote(text, button string, act func()) {
+	ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(18)).Children(func() {
+		ui.Text(text).Style(style.FontSize(22), style.FontWeight(700), style.TextColor(white.Alpha(0.4)))
+		if button != "" {
+			pillButton(nil, button, white.Alpha(0.14), white).OnClick(func() {
+				if act != nil {
+					act()
+				}
+			})
 		}
 	})
 }
 
 // modelCard 提供模型下载并显示进度。
-func (a *app) modelCard(c *ui.Context) {
+func (a *app) modelCard() {
 	m := &a.captions.model
-	ui.Column(c).Grow(1).Justify(ui.Center).Gap(14).Padding(0, 12, 48, 12).MaxWidth(440).Children(func() {
-		ui.Text(c, T("Captions for Podcasts")).FontSize(24).FontWeight(800).LetterSpacing(-0.3)
-		ui.Text(c, Tf("Download the speech recognition model, about %s, and episodes are written down on this device as they play, scrolling like lyrics. Click a line to go there. The audio is never uploaded.", megabytes(speech.ModelSize()))).
-			FontSize(14).LineHeight(1.6).TextColor(white.Alpha(0.6))
+	ui.Column().Style(style.Grow(1), style.Justify(style.Center), style.Gap(14), style.Padding(0, 12, 48, 12), style.MaxWidth(440)).Children(func() {
+		ui.Text(T("Captions for Podcasts")).Style(style.FontSize(24), style.FontWeight(800), style.LetterSpacing(-0.3))
+		ui.Text(Tf("Download the speech recognition model, about %s, and episodes are written down on this device as they play, scrolling like lyrics. Click a line to go there. The audio is never uploaded.", megabytes(speech.ModelSize()))).
+			Style(style.FontSize(14), style.LineHeight(1.6), style.TextColor(white.Alpha(0.6)))
 		if m.downloading {
 			share := float32(0)
 			if m.total > 0 {
 				share = float32(m.done) / float32(m.total)
 			}
-			ui.Box(c).Height(6).Radius(3).Background(white.Alpha(0.14)).Margin(6, 0, 0, 0).Children(func() {
-				ui.Box(c).Height(6).Radius(3).WidthPercent(share * 100).Background(white.Alpha(0.85))
+			ui.Box().Style(style.Height(6), style.Radius(3), style.Background(white.Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
+				ui.Box().Style(style.Height(6), style.Radius(3), style.Width(style.Percent(share*100)), style.Background(white.Alpha(0.85)))
 			})
-			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, Tf("Downloading %s / %s", megabytes(m.done), megabytes(m.total))).FontSize(12.5).FontFeatures("tnum").TextColor(white.Alpha(0.5))
-				ui.Spacer(c)
-				if pillButton(c.Key("cancel"), nil, T("Cancel"), white.Alpha(0.14), white).Clicked() {
+			ui.Row().Style(style.Align(style.Center)).Children(func() {
+				ui.Text(Tf("Downloading %s / %s", megabytes(m.done), megabytes(m.total))).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+				ui.Spacer()
+				pillButton(nil, T("Cancel"), white.Alpha(0.14), white).OnClick(func() {
 					a.cancelModelDownload()
-				}
+					a.modelChanged()
+				})
 			})
 			return
 		}
 		if m.err != "" {
-			ui.Text(c, m.err).FontSize(13).TextColor(ui.Hex("#ff8a80"))
+			ui.Text(m.err).Style(style.FontSize(13), style.TextColor(style.Hex("#ff8a80")))
 		}
 		label := T("Download Model")
 		if m.err != "" {
 			label = T("Retry")
 		}
-		ui.Row(c).Margin(6, 0, 0, 0).Children(func() {
-			if pillButton(c.Key("download"), nil, label, white, ui.Hex("#141416")).Clicked() {
+		ui.Row().Style(style.Margin(6, 0, 0, 0)).Children(func() {
+			pillButton(nil, label, white, style.Hex("#141416")).OnClick(func() {
 				a.startModelDownload()
-			}
+				a.modelChanged()
+			})
 		})
 	})
 }
@@ -126,14 +154,28 @@ func megabytes(n int64) string {
 	return fmt.Sprintf("%d MB", n>>20)
 }
 
-func (a *app) captionSettings(row func(label, desc string, control func()), c *ui.Context) {
+func (a *app) captionSettings(row func(label, desc string, control func())) {
 	m := &a.captions.model
 	s := &a.settings
 	row(T("Podcast Captions"), T("Writes down episodes on this device as they play, into captions that scroll. Uses a little more power."), func() {
-		if ui.Switch(c.Key("captions"), &s.Captions).Label(T("Podcast Captions")).Disabled(!a.modelReady()).Changed() {
+		on := ui.NewSignal(s.Captions)
+		ui.Watch(func() bool {
+			a.watchModel()
+			return s.Captions
+		}, func(next, _ bool) {
+			if on.Peek() != next {
+				on.Set(next)
+			}
+		})
+		ui.Switch(on, "").Key("captions").Label(T("Podcast Captions")).Disabled(func() bool {
+			a.watchModel()
+			return !a.modelReady()
+		}).OnChange(func() {
+			s.Captions = on.Peek()
 			a.changed()
 			a.syncCaptions()
-		}
+			a.modelChanged()
+		})
 	})
 	var desc string
 	switch {
@@ -147,17 +189,20 @@ func (a *app) captionSettings(row func(label, desc string, control func()), c *u
 	row(T("Speech Recognition Model"), desc, func() {
 		switch {
 		case m.downloading:
-			if ui.Button(c.Key("model"), T("Cancel")).Clicked() {
+			ui.Button(T("Cancel")).Key("model").OnClick(func() {
 				a.cancelModelDownload()
-			}
+				a.modelChanged()
+			})
 		case a.modelReady():
-			if ui.Button(c.Key("model"), T("Delete")).Clicked() {
+			ui.Button(T("Delete")).Key("model").OnClick(func() {
 				a.deleteModel()
-			}
+				a.modelChanged()
+			})
 		default:
-			if ui.Button(c.Key("model"), T("Download")).Clicked() {
+			ui.Button(T("Download")).Key("model").OnClick(func() {
 				a.startModelDownload()
-			}
+				a.modelChanged()
+			})
 		}
 	})
 }

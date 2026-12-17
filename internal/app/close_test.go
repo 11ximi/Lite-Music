@@ -17,7 +17,7 @@ func TestMainCloseAskEveryTime(t *testing.T) {
 	defer func() { quitApplication, hideMainToTray = oldQuit, oldHide }()
 	quitApplication = func() { quit++ }
 	hideMainToTray = func(*app) bool { hide++; return true }
-	tt := ui.NewTester(func(c *ui.Context) { a.closeMainDialog(c, a.pal) }, 900, 600)
+	tt := newTester(t, func() { a.closeMainDialog(a.pal) }, 900, 600)
 	for _, label := range []string{"Quit", "Minimize to Tray"} {
 		a.requestMainClose()
 		settled(tt)
@@ -63,7 +63,7 @@ func TestMainCloseRememberChoice(t *testing.T) {
 			quitApplication = func() { quit++ }
 			hideMainToTray = func(*app) bool { hide++; return true }
 			a.requestMainClose()
-			tt := ui.NewTester(func(c *ui.Context) { a.closeMainDialog(c, a.pal) }, 900, 600)
+			tt := newTester(t, func() { a.closeMainDialog(a.pal) }, 900, 600)
 			settled(tt)
 			if err := tt.Click("Remember My Choice"); err != nil {
 				t.Fatal(err)
@@ -112,7 +112,7 @@ func TestMainCloseTrayUnavailable(t *testing.T) {
 func TestSettingsCloseAction(t *testing.T) {
 	a := newTestApp()
 	a.settingsQuery = "When Closing the Main Window"
-	tt := ui.NewTester(a.settingsView, 900, 700)
+	tt := newTester(t, a.settingsView, 900, 700)
 	settled(tt)
 	selected := "Ask Every Time"
 	for _, action := range []struct{ id, label string }{{"tray", "Minimize to Tray"}, {"quit", "Quit"}, {"ask", "Ask Every Time"}} {

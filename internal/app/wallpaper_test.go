@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,15 +32,15 @@ func wallpaperFile(t *testing.T, width, height int) string {
 func TestWallpaperFrames(t *testing.T) {
 	dir := framesDir(t)
 	a := newTestApp()
-	a.wallpaper.bmp = ui.NewBitmap(coverImage(ui.RGB(15, 90, 160), ui.RGB(230, 130, 70)))
+	a.wallpaper.bmp = ui.NewBitmap(coverImage(s.RGB(15, 90, 160), s.RGB(230, 130, 70)))
 	a.settings.Wallpaper = "preview.jpg"
-	tt := ui.NewTester(a.view, 880, 580)
+	tt := newTester(t, a.view, 880, 580)
 	settled(tt)
 	saveFrame(t, dir, "wallpaper-main.png", tt.Image())
 	a.requestMainClose()
 	settled(tt)
 	saveFrame(t, dir, "close-main.png", tt.Image())
-	settings := ui.NewTester(a.settingsView, 640, 640)
+	settings := newTester(t, a.settingsView, 640, 640)
 	settled(settings)
 	saveFrame(t, dir, "wallpaper-settings.png", settings.Image())
 }
@@ -53,7 +54,7 @@ func TestWallpaperChooseAndRemove(t *testing.T) {
 	defer func() { pickWallpaper = real }()
 	pickWallpaper = func(_ *app, got func(string)) { got(path) }
 	a.settingsQuery = "Wallpaper"
-	tt := ui.NewTester(a.settingsView, 1100, 780)
+	tt := newTester(t, a.settingsView, 1100, 780)
 	settled(tt)
 	if err := tt.Click("Choose Wallpaper"); err != nil {
 		t.Fatal(err)
@@ -97,7 +98,7 @@ func TestWallpaperVisibilityInput(t *testing.T) {
 	a.settings.Wallpaper = "wallpaper.jpg"
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settingsQuery = "Wallpaper Visibility"
-	tt := ui.NewTester(a.settingsView, 900, 700)
+	tt := newTester(t, a.settingsView, 900, 700)
 	settled(tt)
 	if err := tt.Click("Adjust Wallpaper Visibility"); err != nil {
 		t.Fatal(err)

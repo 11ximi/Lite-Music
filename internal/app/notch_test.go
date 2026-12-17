@@ -9,7 +9,6 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
-	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
@@ -34,7 +33,7 @@ func TestNotchGreetsOnce(t *testing.T) {
 		t.Fatal("did not greet as the song played")
 	}
 
-	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
+	tt := newTester(t, n.view, float32(n.winW), float32(n.winH))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Turn On the Notch Player"); err != nil {
@@ -77,7 +76,7 @@ func TestNotchGreetingKeptUnderPointer(t *testing.T) {
 		t.Fatal("opened the player over the greeting")
 	}
 
-	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
+	tt := newTester(t, n.view, float32(n.winW), float32(n.winH))
 	tt.Advance(time.Second)
 	tt.Frame()
 	if err := tt.Click("Turn On the Notch Player"); err != nil {
@@ -98,9 +97,9 @@ func TestFirstUseFrames(t *testing.T) {
 	n := &notch{a: a, real: true, w0: 185, h0: 32, winW: notchOpenW + 60, winH: 240}
 	a.notch = n
 	a.pl.Cue([]music.Track{{ID: "7", Name: "NAINAINAI", Artists: []music.Artist{{Name: "ATARASHII GAKKO!"}}, Duration: 193877}})
-	main := ui.NewTester(a.view, 1200, 800) // 用于取得应用配色
+	main := newTester(t, a.view, 1200, 800) // 用于取得应用配色
 	main.Frame()
-	tt := ui.NewTester(n.view, int(n.winW), int(n.winH))
+	tt := newTester(t, n.view, float32(n.winW), float32(n.winH))
 	tt.Frame()
 	n.greet()
 	for _, ms := range []int{120, 600} {

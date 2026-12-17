@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
-
 	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
@@ -57,7 +55,7 @@ func TestSkeletonFrames(t *testing.T) {
 	for _, s := range skeletonScenes {
 		for _, dark := range []bool{false, true} {
 			a := skeletonApp(s.set)
-			tt := ui.NewTester(a.view, 1200, 800)
+			tt := newTester(t, a.view, 1200, 800)
 			tt.SetDark(dark)
 			tt.Advance(450 * time.Millisecond)
 			tt.Frame()

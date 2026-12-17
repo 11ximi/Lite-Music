@@ -27,7 +27,7 @@ func TestSongMenuCopies(t *testing.T) {
 	a.pl.Cue([]music.Track{tr})
 	a.pl.SetLyrics(nil)
 	a.nowPlaying = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
 	tt.Frame()
 
@@ -61,7 +61,7 @@ func TestSongMenuOnRightClick(t *testing.T) {
 	linked.URL = "https://example.com/song/2"
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{song("1", "一张相片", "林宥嘉"), linked}}
 	a.route = route{page: pagePlaylist, src: "fake", id: "42"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	if err := tt.RightClick("一张相片"); err != nil {
@@ -93,7 +93,7 @@ func TestSongMenuGoesToPages(t *testing.T) {
 	tr := music.Track{ID: "1", Name: "宝船", Artists: []music.Artist{{ID: "12", Name: "DOUDOU"}}, Album: music.Album{ID: "8", Name: "迷跡波"}, Duration: 200000}
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{tr}}
 	a.route = route{page: pagePlaylist, src: "fake", id: "42"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	if err := tt.RightClick("宝船"); err != nil {
@@ -141,7 +141,7 @@ func TestSongMenuDownloads(t *testing.T) {
 	}
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{song("1", "Back in Black", "AC/DC")}}
 	a.route = route{page: pagePlaylist, src: "fake", id: "42"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	if err := tt.RightClick("Back in Black"); err != nil {
@@ -165,7 +165,7 @@ func TestSongMenuDownloadsOnlyWhatStreams(t *testing.T) {
 	delete(a.libs[0].caps, "stream")
 	a.playlists["42"] = &music.Playlist{ID: "42", Name: "飙升榜", Tracks: []music.Track{song("1", "宝船", "DOUDOU")}}
 	a.route = route{page: pagePlaylist, src: "fake", id: "42"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 
 	if err := tt.RightClick("宝船"); err != nil {

@@ -57,6 +57,12 @@ func TestDesktopLyricsRestore(t *testing.T) {
 
 // 快捷键解锁后注销按键并清理提示计时器，避免提前解锁后仍保留延迟任务。
 func TestDesktopLyricsLockShortcut(t *testing.T) {
+	watch, clear := desktopLyricsWatchNoticeClick, desktopLyricsClearNoticeClick
+	desktopLyricsWatchNoticeClick = func(func()) {}
+	desktopLyricsClearNoticeClick = func() {}
+	t.Cleanup(func() {
+		desktopLyricsWatchNoticeClick, desktopLyricsClearNoticeClick = watch, clear
+	})
 	registered, unregistered := fakeGlobalShortcuts(t)
 	a := newTestApp()
 	a.setDesktopLyricsLocked(true)

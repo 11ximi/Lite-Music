@@ -19,7 +19,7 @@ func TestShortcutRecordAndPersist(t *testing.T) {
 	a := newTestApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 1000, 1200)
+	tt := newTester(t, a.settingsView, 1000, 1200)
 	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestShortcutRecordAndPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.settings = restored
-	main := ui.NewTester(a.view, 1200, 800)
+	main := newTester(t, a.view, 1200, 800)
 	main.Key(ui.Cmd|ui.Shift, ui.KeyS)
 	main.Frame()
 	if !a.pl.Shuffle() {
@@ -54,7 +54,7 @@ func TestShortcutRecordAndPersist(t *testing.T) {
 func TestShortcutConflictAndCancel(t *testing.T) {
 	a := newTestApp()
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 1000, 1200)
+	tt := newTester(t, a.settingsView, 1000, 1200)
 	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
 		t.Fatal(err)
 	}
@@ -85,13 +85,13 @@ func TestShortcutRebindDisableAndReset(t *testing.T) {
 	a.pl.Attach(out)
 	defer out.Close()
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 1000, 1200)
+	tt := newTester(t, a.settingsView, 1000, 1200)
 	if err := tt.Click("Change shortcut for Play/Pause"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
 	tt.Frame()
-	main := ui.NewTester(a.view, 1200, 800)
+	main := newTester(t, a.view, 1200, 800)
 	main.Key(0, ui.KeySpace)
 	main.Frame()
 	if !a.pl.Playing() {
@@ -147,10 +147,11 @@ func TestShortcutDoesNotInterruptSearch(t *testing.T) {
 	out.Play()
 	a.pl.Attach(out)
 	defer out.Close()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Frame()
-	tt.TypeKey(0, ui.KeySpace, " ")
+	tt.Key(0, ui.KeySpace)
+	tt.Type(" ")
 	tt.Frame()
 	if !a.pl.Playing() {
 		t.Fatal("typing Space in search paused playback")
@@ -188,7 +189,7 @@ func TestGlobalShortcutRegistersAndFires(t *testing.T) {
 	a.pl.Attach(out)
 	defer out.Close()
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 1000, 1200)
+	tt := newTester(t, a.settingsView, 1000, 1200)
 	settled(tt)
 	if err := tt.Click("Global Shortcuts"); err != nil {
 		t.Fatal(err)
@@ -270,7 +271,7 @@ func TestShortcutRecordingSuspendsAndResumesGlobalHotkeys(t *testing.T) {
 	}
 
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 1000, 1200)
+	tt := newTester(t, a.settingsView, 1000, 1200)
 	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestShortcutRecordingIMEAndPhysicalKey(t *testing.T) {
 		t.Fatal("intercepted unknown key did not report a hint")
 	}
 	// 非拉丁布局带修饰键时回退到物理键位。
-	a.handleShortcutKey(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUnknown, PhysicalKey: ui.KeyS, Mods: ui.Cmd | ui.Shift}, "shuffle", false)
+	a.handleShortcutKey(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyUnknown, Physical: ui.KeyS, Mods: ui.Cmd | ui.Shift}, "shuffle", false)
 	if a.shortcutError != "" || a.settings.shortcut("shuffle") != (keyBinding{"S", ui.Cmd | ui.Shift}) {
 		t.Fatalf("physical key fallback failed: err=%q, got=%+v", a.shortcutError, a.settings.shortcut("shuffle"))
 	}
@@ -366,7 +367,7 @@ func TestShortcutRetryRecoversOccupiedGlobalHotkey(t *testing.T) {
 	}
 
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 780, 1200)
+	tt := newTester(t, a.settingsView, 780, 1200)
 	settled(tt)
 	occupied = false
 	if err := tt.Click("Retry global shortcuts"); err != nil {
@@ -395,7 +396,7 @@ func TestShortcutFrames(t *testing.T) {
 		// 应用内与全局各一屏，两种主题都不需要滚动即可看到分组。
 		a := newTestApp()
 		a.settingsPage = "shortcuts"
-		tt := ui.NewTesterWith(a.settingsView, 780, 640, ui.TesterOptions{Dark: dark})
+		tt := newTesterWith(t, a.settingsView, 780, 640, ui.TesterOptions{Dark: dark})
 		settled(tt)
 		saveFrame(t, dir, "shortcuts-app-"+theme+"-780x640.png", tt.Image())
 		if err := tt.Click("Global Shortcuts"); err != nil {
@@ -410,7 +411,7 @@ func TestShortcutFrames(t *testing.T) {
 	a3.settings.GlobalShortcuts = map[string]keyBinding{"play": {"P", ui.Ctrl | ui.Alt}}
 	a3.applyGlobalShortcuts()
 	a3.settingsPage = "shortcuts"
-	tt3 := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
+	tt3 := newTesterWith(t, a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
 	settled(tt3)
 	if err := tt3.Click("Global Shortcuts"); err != nil {
 		t.Fatal(err)
@@ -425,13 +426,13 @@ func TestShortcutFrames(t *testing.T) {
 	saveFrame(t, dir, "shortcuts-global-error-780x640.png", tt3.Image())
 
 	// 浅色错误态：行内 accent 文字在近白底上的对比。
-	tt3Light := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: false})
+	tt3Light := newTesterWith(t, a3.settingsView, 780, 640, ui.TesterOptions{Dark: false})
 	settled(tt3Light)
 	saveFrame(t, dir, "shortcuts-global-error-light-780x640.png", tt3Light.Image())
 
 	// 搜索态不显示标签，同时列出应用内与全局结果。
 	a3.settingsQuery = "play"
-	tt3Search := ui.NewTesterWith(a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
+	tt3Search := newTesterWith(t, a3.settingsView, 780, 640, ui.TesterOptions{Dark: true})
 	settled(tt3Search)
 	saveFrame(t, dir, "shortcuts-search-play-780x640.png", tt3Search.Image())
 
@@ -448,7 +449,7 @@ func TestShortcutFrames(t *testing.T) {
 		{"shortcuts-global-occupied-780x640.png", 780, 640},
 		{"shortcuts-global-occupied-640x420.png", 640, 420},
 	} {
-		tt4 := ui.NewTesterWith(a4.settingsView, sz.w, sz.h, ui.TesterOptions{Dark: true})
+		tt4 := newTesterWith(t, a4.settingsView, float32(sz.w), float32(sz.h), ui.TesterOptions{Dark: true})
 		settled(tt4)
 		saveFrame(t, dir, sz.name, tt4.Image())
 	}
@@ -496,7 +497,7 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 		t.Fatalf("failed to set global shortcut: %s", a.globalShortcutError)
 	}
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 780, 640)
+	tt := newTester(t, a.settingsView, 780, 640)
 	settled(tt)
 
 	// 1. 窗口失焦时自动取消录入、恢复已暂停的全局热键并给出提示。
@@ -518,7 +519,7 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	if err := tt.Click("Change shortcut for Shuffle"); err != nil {
 		t.Fatal(err)
 	}
-	tt.ClickAt(320, 40)
+	tt.ClickAt(ui.Point{X: 320, Y: 40})
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if a.shortcutRecording() {
@@ -529,7 +530,7 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	if err := tt.Click("Change shortcut for Play/Pause"); err != nil {
 		t.Fatal(err)
 	}
-	tt.ClickAt(320, 40)
+	tt.ClickAt(ui.Point{X: 320, Y: 40})
 	tt.Key(0, ui.KeyBackspace)
 	tt.Frame()
 	if a.shortcutRecording() || a.settings.shortcut("play").Key != "" {
@@ -559,7 +560,7 @@ func TestShortcutDoesNotInterruptPlaylistDialog(t *testing.T) {
 	defer out.Close()
 
 	a.naming.open = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	settled(tt)
 	tt.Key(0, ui.KeySpace)
 	tt.Frame()
@@ -577,7 +578,7 @@ func TestShortcutTabDefaultsToFailuresAndRemembers(t *testing.T) {
 	a.settings.GlobalShortcuts = map[string]keyBinding{"play": {"P", ui.Ctrl | ui.Alt}}
 	a.applyGlobalShortcuts()
 	a.settingsPage = "shortcuts"
-	tt := ui.NewTester(a.settingsView, 780, 640)
+	tt := newTester(t, a.settingsView, 780, 640)
 	settled(tt)
 	if a.settingsShortcutTab != 1 {
 		t.Fatal("有全局失败时没有默认显示全局分组")

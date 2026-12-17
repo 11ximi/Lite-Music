@@ -31,7 +31,7 @@ func BenchmarkListFrame(b *testing.B) {
 				}
 				a.pl.Cue(tracks)
 				a.pl.Jump(n - 1)
-				tt := ui.NewTester(a.view, 1180, 780)
+				tt := newTester(b, a.view, 1180, 780)
 				settled(tt)
 				b.ReportAllocs()
 				b.ResetTimer()
@@ -59,7 +59,7 @@ func BenchmarkListScroll(b *testing.B) {
 			a.open(route{page: pagePlaylist, id: "bench"})
 			a.pl.Cue(tracks)
 			a.pl.Jump(n / 2)
-			tt := ui.NewTester(a.view, 1180, 780)
+			tt := newTester(b, a.view, 1180, 780)
 			settled(tt)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -69,7 +69,7 @@ func BenchmarkListScroll(b *testing.B) {
 				if i%2 == 1 {
 					dy = -120
 				}
-				tt.Scroll(700, 430, 0, dy)
+				tt.Scroll(ui.Point{X: 700, Y: 430}, 0, dy)
 				tt.Frame()
 			}
 		})

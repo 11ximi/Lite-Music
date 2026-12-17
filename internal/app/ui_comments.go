@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
@@ -21,7 +22,7 @@ type commentState struct {
 	loaded  bool
 	loading bool
 	err     string
-	scroll  ui.ScrollState
+	scroll  *ui.ScrollState
 }
 
 // commentsFor 在曲目变化后加载首批评论，播放页显示时调用以获取标签计数。
@@ -43,6 +44,7 @@ func (a *app) loadComments() {
 	}
 	lib, track, id, offset := cs.lib, cs.track, cs.id, len(cs.list)
 	cs.loading, cs.err = true, ""
+	a.modelChanged()
 	go func() {
 		page, err := answered(lib.src.Comments(id, offset))
 		a.post(func() {
@@ -98,49 +100,81 @@ func (a *app) commentCount() int {
 
 // rollState 保存数字滚动前后的值。
 type rollState struct {
-	n    int
-	up   bool       // 上次变化时是否增大
-	exit *ui.Motion // 变化时显示字符的退出方向
+	n  int
+	up bool // 上次变化时是否增大
 }
 
 // rollLine 是单字符滚动距离，约等于标签行高。
 const rollLine = 16
 
 // rollCount 按位滚动变化的数字，增大向上、减小向下，未变化的位保持不动。
-func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
-	if n != st.n {
-		st.up = n > st.n
-		dir := float32(1)
-		if !st.up {
-			dir = -1
+func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
+	textMemo := ui.NewMemo(func() string {
+		n := countFn()
+		if n != st.n {
+			st.up = n > st.n
+			st.n = n
 		}
-		if st.exit != nil {
-			// 本帧首次确定方向，从当前显示字符开始退出。
-			st.exit.Y = -dir * rollLine
+		if n <= 0 {
+			return ""
 		}
-		st.n, st.exit = n, &ui.Motion{}
-	}
-	dir := float32(1)
-	if !st.up {
-		dir = -1
-	}
-	chars := []rune(text)
-	// 按行裁剪，使滚出的字符不可见。
-	ui.Row(c).ClipY().Children(func() {
-		for i, ch := range chars {
+		return " " + count(n)
+	})
+	slotsMemo := ui.NewMemoFunc(func() []int {
+		n := len([]rune(textMemo.Get()))
+		out := make([]int, n)
+		for i := range n {
 			// 按从右向左的位置标识字符槽，保持个位始终在末尾。
-			k := len(chars) - 1 - i
-			roll := ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.15}, Delay: time.Duration(k) * 30 * time.Millisecond}
-			slot := ui.Box(c.Key(k)).Transition(ui.ElementTransition{
-				Animation: &roll, Size: true,
-				Enter: &ui.Motion{Y: dir * rollLine, Collapse: true},
-				Exit:  &ui.Motion{Collapse: true},
-			})
-			slot.Children(func() {
-				ui.Text(c.Key(ch), string(ch)).FontSize(13).FontWeight(600).FontFeatures("tnum").TextColor(fg).
-					Transition(ui.ElementTransition{Animation: &roll, Colors: true, Enter: &ui.Motion{Y: dir * rollLine}, Exit: st.exit})
-			})
+			out[i] = n - 1 - i
 		}
+		return out
+	}, slices.Equal)
+	// 按行裁剪，使滚出的字符不可见。
+	ui.Row().Style(style.Overflow(style.ClipY)).Children(func() {
+		ui.For(slotsMemo, func(k int) int { return k }, func(k int) {
+			roll := ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.15}, Delay: time.Duration(k) * 30 * time.Millisecond}
+			dir := float32(1)
+			if !st.up {
+				dir = -1
+			}
+			slot := ui.Box().Key(k).Style(
+				ui.Animate(&ui.Transition{Animation: roll, Size: true, Pose: true, Opacity: true}),
+				style.Enter(style.Y(dir*rollLine), style.Collapse(true), style.Opacity(0)),
+				style.Exit(style.Collapse(true), style.Opacity(0)),
+			).ChildExit(style.Dynamic(func() style.Attr {
+				textMemo.Get()
+				d := float32(1)
+				if !st.up {
+					d = -1
+				}
+				return style.Of(style.Y(-d*rollLine), style.Opacity(0))
+			}))
+			slot.Children(func() {
+				ui.DynamicOn(func() rune {
+					chars := []rune(textMemo.Get())
+					idx := len(chars) - 1 - k
+					if idx < 0 || idx >= len(chars) {
+						return 0
+					}
+					return chars[idx]
+				}, func(ch rune) {
+					if ch == 0 {
+						return
+					}
+					d := float32(1)
+					if !st.up {
+						d = -1
+					}
+					ui.Text(string(ch)).Key(ch).Style(
+						style.FontSize(13), style.FontWeight(600), style.FontFeatures("tnum"),
+						style.TextColor(fgFn),
+						ui.Animate(&ui.Transition{Animation: roll, Colors: true, Pose: true, Opacity: true}),
+						style.Enter(style.Y(d*rollLine), style.Opacity(0)),
+						style.Exit(style.Y(-d*rollLine), style.Opacity(0)),
+					)
+				})
+			})
+		})
 	})
 }
 
@@ -148,111 +182,172 @@ func rollCount(c *ui.Context, st *rollState, n int, text string, fg ui.Color) {
 func count(n int) string { return i18n.Count(n) }
 
 // commentsPane 滚动加载评论，音源支持时提供输入框。
-func (a *app) commentsPane(c *ui.Context, tr *music.Track) {
+func (a *app) commentsPane(tr *music.Track) {
+	c := ui.Current()
 	cs := a.commentsFor(tr)
-	if len(cs.list) == 0 {
-		if cs.loading || !cs.loaded && cs.err == "" {
-			ui.Column(c).Grow(1).Padding(4, 8, 0, 0).Gap(2).Children(func() {
-				s := npShimmer(c)
-				s.text(c, 13, 1.3).Width(56).Margin(18, 12, 6, 12)
-				commentSkeleton(c, s, 6)
+	ui.DynamicOn(func() bool {
+		a.watchModel()
+		return len(cs.list) > 0
+	}, func(hasList bool) {
+		if !hasList {
+			ui.DynamicOn(func() uint64 {
+				return a.watchModel()
+			}, func(uint64) {
+				if cs.loading || !cs.loaded && cs.err == "" {
+					ui.Column().Style(style.Grow(1), style.Padding(4, 8, 0, 0), style.Gap(2)).Children(func() {
+						s := npShimmer()
+						s.text(13, 1.3).Style(style.Width(56), style.Margin(18, 12, 6, 12))
+						commentSkeleton(s, 6)
+					})
+					return
+				}
+				ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(14)).Children(func() {
+					switch {
+					case cs.err != "":
+						ui.Text(cs.err).Style(style.FontSize(15), style.TextColor(white.Alpha(0.5)))
+						pillButton(iconComment, T("Retry"), white.Alpha(0.14), white).Key("retry").OnClick(func() {
+							a.loadComments()
+						})
+					default:
+						ui.Icon(iconComment).Style(style.Width(40), style.Height(40), style.TextColor(white.Alpha(0.3)))
+						ui.Text(T("No comments yet")).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(white.Alpha(0.45)))
+					}
+				})
 			})
 			return
 		}
-		ui.Column(c).Grow(1).Center().Gap(14).Children(func() {
-			switch {
-			case cs.err != "":
-				ui.Text(c, cs.err).FontSize(15).TextColor(white.Alpha(0.5))
-				if pillButton(c.Key("retry"), iconComment, T("Retry"), white.Alpha(0.14), white).Clicked() {
-					a.loadComments()
-				}
-			default:
-				ui.Icon(c, iconComment).Size(40, 40).TextColor(white.Alpha(0.3))
-				ui.Text(c, T("No comments yet")).FontSize(17).FontWeight(600).TextColor(white.Alpha(0.45))
+		scrollState := ensureScroll(&cs.scroll)
+		scroll := ui.ScrollView().Key("comments").Style(style.Grow(1), style.Padding(4, 8, 48, 0)).TrackScroll(scrollState)
+		var endBox ui.Element
+		scroll.Children(func() {
+			ui.Column().Style(style.Gap(2)).Children(func() {
+				ui.DynamicOn(func() uint64 {
+					return a.watchModel()
+				}, func(uint64) {
+					now := c.Now()
+					for i := range cs.list {
+						a.commentRow(&cs.list[i], now)
+					}
+					if cs.loading {
+						commentSkeleton(npShimmer(), 2)
+					}
+					ui.Row().Key("foot").Style(style.Height(56), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						switch {
+						case cs.loading:
+						case cs.err != "":
+							retry := ui.ButtonBase().Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(white.Alpha(0.1))).Label(T("Retry"))
+							retry.Children(func() {
+								ui.Text(T("Couldn't load. Click to try again.")).Style(style.FontSize(12.5), style.TextColor(white.Alpha(0.7)))
+							})
+							retry.OnClick(func() {
+								a.loadComments()
+							})
+						case !cs.more:
+							ui.Text(T("That's all the comments")).Style(style.FontSize(12), style.TextColor(white.Alpha(0.35)))
+						}
+					})
+				})
+				endBox = ui.Box().Key("end").Style(style.Width(style.Fill), style.Height(0))
+			})
+		})
+		// 列表底部距视口一屏以内时预载下一页。
+		var checkCancel func()
+		ui.OnCleanup(func() {
+			if checkCancel != nil {
+				checkCancel()
+				checkCancel = nil
 			}
 		})
-		return
-	}
-	now := c.Now()
-	scroll := ui.Scroll(c.Key("comments")).Grow(1).TrackScroll(&cs.scroll).Padding(4, 8, 48, 0)
-	var end ui.Rect
-	scroll.Children(func() {
-		ui.Column(c).Gap(2).Children(func() {
-			for i := range cs.list {
-				a.commentRow(c.Key(cs.list[i].ID), &cs.list[i], now)
+		checkMore := func() {
+			if !cs.more || cs.loading || cs.err != "" {
+				return
 			}
-			if cs.loading {
-				commentSkeleton(c.Key("more"), npShimmer(c), 2)
+			box := scroll.Bounds()
+			end := endBox.Bounds()
+			if end.W > 0 && box.H > 0 && end.Y < box.Y+box.H*2 {
+				a.loadComments()
 			}
-			ui.Row(c.Key("foot")).Height(56).Center().Children(func() {
-				switch {
-				case cs.loading:
-				case cs.err != "":
-					retry := ui.ButtonBase(c.Key("retry")).Padding(6, 14).Radius(999).Background(white.Alpha(0.1)).Label(T("Retry"))
-					retry.Children(func() {
-						ui.Text(c, T("Couldn't load. Click to try again.")).FontSize(12.5).TextColor(white.Alpha(0.7))
-					})
-					if retry.Clicked() {
-						a.loadComments()
-					}
-				case !cs.more:
-					ui.Text(c, T("That's all the comments")).FontSize(12).TextColor(white.Alpha(0.35))
+		}
+		var scheduleCheck func(retries int)
+		scheduleCheck = func(retries int) {
+			if !cs.more || cs.loading || cs.err != "" {
+				return
+			}
+			checkMore()
+			if cs.more && !cs.loading && cs.err == "" && retries > 0 && (endBox.Bounds().W == 0 || scroll.Bounds().H == 0) {
+				if checkCancel != nil {
+					checkCancel()
 				}
-			})
-			end = ui.Box(c.Key("end")).Height(0).Bounds()
+				checkCancel = c.After(time.Millisecond, func() {
+					checkCancel = nil
+					scheduleCheck(retries - 1)
+				})
+			}
+		}
+		untrack(func() { scheduleCheck(4) })
+		type checkKey struct {
+			rev uint64
+			sz  ui.Size
+			y   float32
+		}
+		ui.Watch(func() checkKey {
+			return checkKey{rev: a.watchModel(), sz: c.Size().Get(), y: scrollState.Y()}
+		}, func(_, _ checkKey) {
+			scheduleCheck(4)
 		})
 	})
-	// 列表底部距视口一屏以内时预载下一页。
-	if box := scroll.Bounds(); cs.more && !cs.loading && cs.err == "" && end.W > 0 && end.Y < box.Y+box.H*2 {
-		a.loadComments()
-	}
 }
 
-func (a *app) commentRow(c *ui.Context, cm *music.Comment, now time.Time) {
-	ui.Row(c).Padding(12).Gap(12).Radius(12).AlignItems(ui.Start).Children(func() {
-		a.avatar(c, cm.AvatarURL, 34, white.Alpha(0.1))
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(6).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, cm.Author).FontSize(13).FontWeight(600).TextColor(white.Alpha(0.6)).SingleLine().Shrink(1).MinWidth(0)
-				ui.Spacer(c)
-				a.commentLike(c.Key("like"), cm)
+func (a *app) commentRow(cm *music.Comment, now time.Time) {
+	ui.Row().Key(cm.ID).Style(style.Padding(12), style.Gap(12), style.Radius(12), style.Align(style.Start)).Children(func() {
+		a.avatar(cm.AvatarURL, 34, white.Alpha(0.1))
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(cm.Author).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(white.Alpha(0.6)), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Spacer()
+				a.commentLike(cm)
 			})
-			ui.Text(c, cm.Text).FontSize(15).LineHeight(1.55).TextColor(white.Alpha(0.92))
+			ui.Text(cm.Text).Style(style.FontSize(15), style.LineHeight(1.55), style.TextColor(white.Alpha(0.92)))
 			if cm.Time > 0 {
-				ui.Text(c, i18n.Ago(time.UnixMilli(cm.Time), now)).FontSize(11.5).TextColor(white.Alpha(0.38))
+				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(style.FontSize(11.5), style.TextColor(white.Alpha(0.38)))
 			}
 		})
 	})
 }
 
 // commentLike 按音源能力显示点赞按钮与计数，已点赞显示红色。
-func (a *app) commentLike(c *ui.Context, cm *music.Comment) {
+func (a *app) commentLike(cm *music.Comment) {
 	can := a.comments.lib.can("likeComment")
 	if !can && cm.Likes == 0 {
 		return
 	}
 	label, fg := T("Like"), white.Alpha(0.42)
+	hoverFg := white.Alpha(0.75)
 	if cm.Liked {
-		label, fg = T("Unlike"), a.pal.accent
+		label, fg, hoverFg = T("Unlike"), a.pal.accent, a.pal.accent
+	} else if !can {
+		hoverFg = fg
 	}
-	b := ui.ButtonBase(c).Gap(4).Padding(3, 6).Margin(-3, -6).Radius(999).AlignItems(ui.Center).FocusRing(false).Label(label).Disabled(!can)
-	if b.Hovered() && !cm.Liked && can {
-		fg = white.Alpha(0.75)
-	}
-	b.TextColor(b.AnimateColor("fg", fg, ui.Animation{Duration: 120 * time.Millisecond}))
+	b := ui.ButtonBase().Key("like").Style(
+		style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(999), style.Align(style.Center),
+		style.TextColor(fg),
+		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
+		style.Hover(style.TextColor(hoverFg)),
+	).FocusRing(false).Label(label).Disabled(!can)
 	b.Children(func() {
 		icon := iconThumb
 		if cm.Liked {
 			icon = iconThumbFill
 		}
-		ui.Icon(c, icon).Size(13, 13)
+		ui.Icon(icon).Style(style.Width(13), style.Height(13))
 		if cm.Likes > 0 {
-			ui.Text(c, count(cm.Likes)).FontSize(12).FontFeatures("tnum")
+			ui.Text(count(cm.Likes)).Style(style.FontSize(12), style.FontFeatures("tnum"))
 		}
 	})
-	if b.Clicked() {
-		a.toggleCommentLike(cm.ID)
-	}
+	id := cm.ID
+	b.OnClick(func() {
+		a.toggleCommentLike(id)
+	})
 }
 
 // toggleCommentLike 立即切换点赞和计数，失败回滚，未登录则提示登录。
@@ -268,6 +363,7 @@ func (a *app) toggleCommentLike(id string) {
 		like = !cm.Liked
 	}
 	cs.setLiked(id, like)
+	a.modelChanged()
 	go func() {
 		err := lib.src.LikeComment(trackID, id, like)
 		a.post(func() {

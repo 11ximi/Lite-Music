@@ -34,7 +34,7 @@ func TestAddSongToPlaylist(t *testing.T) {
 	calls := make(chan add, 1)
 	a := editTestApp()
 	fake(a).addTo = func(pid string, songs []string) error { calls <- add{pid, songs[0]}; return nil }
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestRemoveSongFromPlaylist(t *testing.T) {
 	fake(a).removeFrom = func(pid string, songs []string) error { calls <- del{pid, songs[0]}; return nil }
 	// 删除歌单条目不影响播放队列。
 	a.pl.Cue(a.playlists["10"].Tracks)
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestNoRemovingFromSavedPlaylist(t *testing.T) {
 	a := editTestApp()
 	a.playlists["20"] = &music.Playlist{ID: "20", Name: "飙升榜", Tracks: a.playlists["10"].Tracks}
 	a.route = route{page: pagePlaylist, src: "fake", id: "20"}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -102,7 +102,7 @@ func TestCreatePlaylist(t *testing.T) {
 		names <- name
 		return &music.Playlist{ID: "12", Name: name}, nil
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("New Playlist"); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestCreatePlaylistForSong(t *testing.T) {
 	without(a, "isLiked")
 	fake(a).create = func(name string) (*music.Playlist, error) { return &music.Playlist{ID: "12", Name: name}, nil }
 	fake(a).addTo = func(pid string, songs []string) error { added <- pid + ":" + songs[0]; return nil }
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestRenamePlaylist(t *testing.T) {
 	fake(a).rename = func(id, name string) error { calls <- rename{id, name}; return nil }
 	a.route = route{page: pageHome, src: "fake"}
 	a.homeLoading = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
@@ -192,7 +192,7 @@ func TestDeletePlaylist(t *testing.T) {
 	a.homeLoading = true
 	a.route = route{page: pageHome, src: "fake"}
 	a.open(route{page: pagePlaylist, id: "10"})
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.Click("More"); err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestCancelDeletingPlaylist(t *testing.T) {
 	fake(a).remove = func(string) error { t.Error("deleted the playlist"); return nil }
 	a.route = route{page: pageHome, src: "fake"}
 	a.homeLoading = true
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("睡前"); err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestMoveSongInPlaylist(t *testing.T) {
 	calls := make(chan move, 2)
 	a := editTestApp()
 	fake(a).move = func(id string, from, to int) error { calls <- move{id, from, to}; return nil }
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	first := func() string { return a.playlists["10"].Tracks[0].ID }
 
@@ -301,7 +301,7 @@ func TestMoveSongGoesBack(t *testing.T) {
 	ch := posts(a)
 	without(a, "isLiked")
 	fake(a).move = func(string, int, int) error { return errors.New("offline") }
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -368,7 +368,7 @@ func TestPlaylistEditFrames(t *testing.T) {
 		t.Skip()
 	}
 	a := editTestApp()
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	save := func(name string) {
 		tt.Advance(400 * time.Millisecond)
 		tt.Frame()
@@ -403,7 +403,7 @@ func TestFixedPlaylist(t *testing.T) {
 	if a.editable("5") != nil {
 		t.Error("the fixed playlist is editable")
 	}
-	tt := ui.NewTester(a.view, 1200, 800)
+	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
 	if err := tt.RightClick("宝船"); err != nil {
 		t.Fatal(err)
@@ -420,6 +420,7 @@ func TestFixedPlaylist(t *testing.T) {
 	}
 	tt.Frame()
 	a.route = route{page: pagePlaylist, src: "fake", id: "5"}
+	a.modelChanged()
 	tt.Frame()
 	if err := tt.RightClick("晴天"); err != nil {
 		t.Fatal(err)
