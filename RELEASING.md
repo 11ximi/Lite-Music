@@ -12,10 +12,16 @@ Lite 使用统一工作流 [`.github/workflows/build.yml`](.github/workflows/bui
 
 ## 日常开发与 PR 流程
 
-1. 基于 `origin/main` 切出新分支（`feat/...`、`fix/...`、`chore/...`、`docs/...`）。
+1. 稳定版开发基于 `origin/main` 切出新分支（`feat/...`、`fix/...`、`chore/...`、`docs/...`）。Arc 2.0 改造基于 `origin/dev/2.0` 派生功能分支，PR 目标为 `dev/2.0`；分期和稳定版修复同步见 [Arc 2.0 开发计划](docs/arc-2.0.md)。
 2. 提交前在本地跑通 `make check`（覆盖 `gofmt --check`、`tools/ci version`、`go mod verify`、`go vet`、`go tool mygo vet .`、全量测试与六平台交叉编译）。
 3. 推送分支并创建 PR。CI 自动运行 `Check and test`、Windows / macOS 平台测试与六平台打包；**PR 阶段即可从 Actions Artifacts 下载安装包（保留 14 天）做真机冒烟**。未配置签名 Secrets 时，PR 安装包会明确标记为 ad-hoc / 未签名构建，仅用于测试。
-4. 审阅通过后以 squash 合入 `main`。`main` 的必需检查至少包含 `Check and test`、`Package darwin-arm64` 与 `Package windows-amd64`。
+4. 审阅通过后，功能 PR 以 squash 合入其目标分支（稳定版为 `main`，Arc 改造为 `dev/2.0`）；`main` 同步到 `dev/2.0` 的专用 PR 用 merge commit 保留祖先关系。两分支的必需检查至少包含 `Check and test`、`Package darwin-arm64` 与 `Package windows-amd64`。
+
+## Arc 2.0 集成与发布边界
+
+`main` 保持默认分支；`dev/2.0` 通过功能 PR 积累改造，push 和 PR 都执行相同的 CI 与六平台打包。开发测试包从 Actions Artifacts 获取，不为每次集成创建 tag 或 Release。
+
+“2.0”为开发代号，本阶段保持当前包版本；期间稳定版发补丁后，通过同步 PR 带回版本与日志。界面和平台验收完成后，以单独总 PR 将 `dev/2.0` 合入 `main`，随后再用独立 Release Prep PR 确定版本。发版 tag 必须指向已经合入 `origin/main` 的提交，CI 检查祖先关系以阻止未集成的开发提交直接产出 Release 草稿。
 
 ## Tag 发版流程
 

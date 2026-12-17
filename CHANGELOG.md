@@ -11,6 +11,7 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 
 ### Changed
 
+- Arc 风格改造首阶段启用暖玫瑰灰与中性纸面的浅深主题、系统界面字体及统一的按钮/浮层样式；首页、歌单标题与封面更紧凑，最小窗口播放控制保留可见入口，壁纸错误在预留位置显示。完整外壳与其他页面布局仍分阶段改造，Windows 真机观感尚待验收。
 - 界面层升级到 MyGo 1.0 保留式 UI：依赖从 `v0.11.1` 升到 `v1.0.0-beta.13`，`internal/app` 视图改用信号、`ui.Watch` 与 `ui.For` 重构，`go tool mygo vet .` 零问题，官方 `plugins/glass` 提供窗口玻璃材质。
 - 全部 64 个界面测试文件在结束时断言 `tt.Untracked()`、`tt.OwnedWrites()` 与 `tt.StaticEffects()` 为空，确保迁移后的视图没有只运行一次的读取、视图体内的信号写入或静态副作用。
 - 设置页底部为视口提示留出空位，滚到底时最后一张卡片不会被提示盖住。

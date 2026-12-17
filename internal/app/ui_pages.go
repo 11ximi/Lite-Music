@@ -14,27 +14,25 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
-const pagePad = 40
-
 // columns 计算页面可容纳的最少 min 逻辑像素宽卡片列数。
 func (a *app) columns(min float32) int {
 	c := ui.Current()
 	w := c.Size().Get().Width
-	inner := w - sidebarWidth - 2*pagePad
+	inner := w - sidebarWidth - 2*pagePadding(c)
 	return max(2, int((inner+20)/(min+20)))
 }
 
 func (a *app) heading(title, sub string) {
-	ui.Column().Style(style.Gap(4), style.Margin(0, 0, 18, 0)).Children(func() {
+	ui.Column().Style(style.Gap(4), style.Margin(0, 0, 16, 0)).Children(func() {
 		if sub != "" {
 			ui.Text(sub).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(a.pal.muted), style.LetterSpacing(0.4))
 		}
-		ui.Text(title).Style(style.FontSize(30), style.FontWeight(700), style.LetterSpacing(-0.6))
+		ui.Text(title).Style(style.FontSize(uiTitleSize), style.FontWeight(600), style.LineHeight(1.28), style.LetterSpacing(-0.3))
 	})
 }
 
 func (a *app) section(title string) ui.Element {
-	return ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3), style.Margin(34, 0, 14, 0))
+	return ui.Text(title).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.LineHeight(1.375), style.Margin(uiGroupGap, 0, 12, 0))
 }
 
 func (a *app) homeHello(now time.Time) {
@@ -70,7 +68,9 @@ func (a *app) homePage() {
 	}
 	top, bottom := a.insets()
 	a.underTop, a.underBottom = false, false
-	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+48, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
+	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(style.Grow(1), style.Padding(func() style.Edges {
+		return style.Pad(top+pageGap, pagePadding(c)-12, bottom+48, pagePadding(c)-12)
+	})).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
 		a.startMark()
 		defer a.endMark()
 		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.homeHello(now) })
@@ -128,7 +128,7 @@ func (a *app) emptyHome() {
 	lib := a.library
 	top, bottom := a.insets()
 	a.underTop, a.underBottom = false, false
-	ui.Column().Key("empty-home").Style(style.Grow(1), style.Padding(top, 40, bottom, 40), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
+	ui.Column().Key("empty-home").Style(style.Grow(1), style.Padding(top, pagePad, bottom, pagePad), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
 		ui.Box().Style(style.Width(72), style.Height(72), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Background(p.hover), style.Margin(0, 0, 8, 0)).Children(func() {
 			icon := iconNote
 			if lib.id == local.ID {
@@ -260,7 +260,7 @@ func (a *app) coverPlayButton(shown *ui.Signal[bool], play func()) {
 		style.Position(style.Absolute), style.Bottom(10), style.Right(10),
 		style.Width(38), style.Height(38), style.Radius(999),
 		style.Align(style.Center), style.Justify(style.Center),
-		style.Background(a.pal.accent), style.TextColor(style.RGB(255, 255, 255)),
+		style.Background(a.pal.accent), style.TextColor(a.pal.onAccent),
 		style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)}),
 		ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true, Opacity: true}),
 		style.Dynamic(func() style.Attr {
@@ -272,7 +272,7 @@ func (a *app) coverPlayButton(shown *ui.Signal[bool], play func()) {
 			}
 			return style.Of(style.Opacity(0), style.Scale(0.8), style.Y(6))
 		}),
-	).Label(T("Play")).FocusRing(false)
+	).Label(T("Play"))
 	b.OnHover(btnHovered.Set)
 	b.Children(func() { ui.Icon(iconPlay).Style(style.Width(15), style.Height(15), style.Margin(0, 0, 0, 2)) })
 	b.OnClick(func() {
@@ -300,13 +300,15 @@ func (a *app) playlistPage() {
 
 func (a *app) playlistHeader(pl *music.Playlist) {
 	p := a.pal
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
-		ui.Box().Style(style.Width(212), style.Height(212), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
-			a.coverFill(pl.ImageURL, 600, 14)
+	c := ui.Current()
+	size := func() style.Length { return style.Px(detailCoverSize(c)) }
+	ui.Row().Style(style.Gap(uiGroupGap), style.Align(style.End), style.Padding(0, 0, 24, 0)).Children(func() {
+		ui.Box().Style(style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(uiPanelRadius), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 20, Spread: -6, Color: p.cardShade})).Children(func() {
+			a.coverFill(pl.ImageURL, 600, uiPanelRadius)
 		})
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
 			ui.Text(T("Playlist")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-			ui.Text(pl.Name).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
+			ui.Text(pl.Name).Style(style.FontSize(uiTitleSize), style.FontWeight(600), style.LetterSpacing(-0.3), style.MaxLines(2), style.LineHeight(1.28))
 			var meta []string
 			if pl.Owner != "" {
 				meta = append(meta, pl.Owner)
@@ -453,6 +455,7 @@ func (a *app) freshenLiked(lib *library) {
 
 // trackRows 让页头与歌曲一同滚动，点击从指定歌曲开始播放列表。
 func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer ...func()) {
+	c := ui.Current()
 	// 歌曲菜单可从当前歌单移除该曲。
 	var pid string
 	if a.route.page == pagePlaylist {
@@ -467,7 +470,7 @@ func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer
 	}
 	list := ui.List(indices, func(i int) int { return i }, func(i int, _ ui.ListRow) {
 		if i == 0 {
-			ui.Column().Children(func() {
+			ui.Column().Style(style.Padding(0, 12)).Children(func() {
 				a.startMark()
 				header()
 			})
@@ -483,7 +486,9 @@ func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer
 		a.trackRow(tracks, i-1, covers, pid)
 	})
 	list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
-		Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).
+		Style(style.Grow(1), style.Padding(func() style.Edges {
+			return style.Pad(top+pageGap, pagePadding(c)-12, bottom+32, pagePadding(c)-12)
+		})).
 		ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 	// 第零行是页头，歌曲行比曲目下标多一；只滚动当前列表，不改变页面或播放状态。
 	at := a.locateCache.track(tracks, a.pl.Current())
@@ -541,7 +546,7 @@ func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
 		bg, hoverBg = p.accent.Alpha(0.09), p.accent.Alpha(0.09)
 	}
 	rowAttrs := []style.Attr{
-		style.Height(54), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(10), style.Align(style.Center),
+		style.Height(54), style.Padding(0, 12), style.Gap(14), style.Radius(uiControlRadius), style.Align(style.Center),
 		style.Background(bg),
 		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 100 * time.Millisecond}, Colors: true}),
 		style.Hover(style.Background(hoverBg)),
@@ -549,7 +554,7 @@ func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
 	if tr.Unavailable {
 		rowAttrs = append(rowAttrs, style.Opacity(0.42))
 	}
-	row := ui.ButtonBase().Key(tr.ID).Style(rowAttrs...).FocusRing(false).Label(tr.Name).
+	row := ui.ButtonBase().Key(tr.ID).Style(rowAttrs...).Label(tr.Name).
 		ContextMenu(a.songItems(tr, pid))
 	row.OnHover(hovered.Set)
 	a.wantLike(tr)
