@@ -633,8 +633,14 @@ const playerBarHeight = 84
 const pageGap = 8
 
 // insets 返回上下浮栏占用高度，页面留出内边距后仍可滚动到栏下方。
+// 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
 func (a *app) insets() (top, bottom float32) {
-	return a.insetsOf(ui.Current())
+	top = topBarOfSnapshot(ui.Current())
+	if runtime.GOOS == "darwin" {
+		// 边缘略低于交通灯按钮区域。
+		top += topEdgePad
+	}
+	return top, playerBarHeight
 }
 
 func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
@@ -664,7 +670,18 @@ func topBarOf(c *ui.Context) float32 {
 	if runtime.GOOS != "darwin" {
 		return buttonsHeight
 	}
-	return max(c.TitleBar().Get().Height, topBarHeight)
+	return titleBarTop(c.TitleBar().Get())
+}
+
+func topBarOfSnapshot(c *ui.Context) float32 {
+	if runtime.GOOS != "darwin" {
+		return buttonsHeight
+	}
+	return titleBarTop(c.TitleBar().Peek())
+}
+
+func titleBarTop(bar ui.TitleBar) float32 {
+	return max(bar.Height, topBarHeight)
 }
 
 const topBarHeight = 36
@@ -1117,7 +1134,7 @@ func (a *app) sourceSwitcher() {
 		s.Hover(s.Background(p.hover)),
 	}
 	if left > 0 {
-		triggerAttrs = append(triggerAttrs, s.Position(s.Absolute), s.Top((topBar()-height)/2), s.Left(left+12), s.MaxWidth(sidebarWidth-left-22))
+		triggerAttrs = append(triggerAttrs, s.Position(s.Absolute), s.Top(func() s.Length { return s.Px((topBar() - height) / 2) }), s.Left(left+12), s.MaxWidth(sidebarWidth-left-22))
 	} else {
 		triggerAttrs = append(triggerAttrs, s.AlignSelf(s.Start), s.Margin(0, 0, 4, -7), s.MaxWidth(sidebarWidth-28))
 	}

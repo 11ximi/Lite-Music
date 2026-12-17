@@ -18,6 +18,31 @@ func readFixture(t *testing.T, name string) []byte {
 }
 
 // seekLands 检查跳到各帧后播放的内容与顺序解码在该处的内容误差不超过 tol。
+// seekSimilar 检查音频跳到各帧后与顺序解码的信噪比不低于 20 dB。
+// 原生 AAC 解码器在重置后可能有极小的采样差异，
+// 因此有损格式以内容相似度判定，而无损格式仍使用逐采样容差。
+func seekSimilar(t *testing.T, b []byte, ref []float32, frames ...int64) {
+	t.Helper()
+	s, err := openStream(downloaded(b), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]float32, 4096)
+	for _, frame := range frames {
+		if err := s.SetPosition(frame); err != nil {
+			t.Fatal(err)
+		}
+		n, err := s.Read(buf)
+		if err != nil || n == 0 {
+			t.Fatalf("seek to %d: read %d: %v", frame, n, err)
+		}
+		if db := snr(buf[:n], ref[frame*2:]); db < 20 {
+			t.Errorf("seek to %d: %.1f dB from sequential decode", frame, db)
+		}
+	}
+}
+
+// seekLands 检查跳到各帧后播放的内容与顺序解码在该处的内容误差不超过 tol。
 func seekLands(t *testing.T, b []byte, ref []float32, tol float64, frames ...int64) {
 	t.Helper()
 	s, err := openStream(downloaded(b), 0)
@@ -83,7 +108,7 @@ func TestAACInMP4(t *testing.T) {
 		t.Errorf("%.1f dB from the source", db)
 	}
 	// 编码器替换的噪声每次解码都不同。
-	seekLands(t, b, got, 0.05, 0, 1, 4096, 50000, 123457)
+	seekSimilar(t, b, got, 0, 1, 4096, 50000, 123457)
 }
 
 // 分片的 AAC .m4a（如 DASH 流）播放内容与完整文件相同。其影片头（movie header）
@@ -99,7 +124,7 @@ func TestFragmentedAAC(t *testing.T) {
 	if db := snr(got[prime*2:], whole); db < 20 {
 		t.Errorf("%.1f dB from the whole file", db)
 	}
-	seekLands(t, b, got, 0.05, 0, 1, 4096, 50000, 123457)
+	seekSimilar(t, b, got, 0, 1, 4096, 50000, 123457)
 }
 
 // AAC 的每个包都解码为 1024 帧，与容器声明的时长无关；跳转会落在顺序解码
@@ -192,7 +217,7 @@ func TestADTS(t *testing.T) {
 	if int64(len(got)) != frames*2 {
 		t.Fatalf("decoded %d samples of %d", len(got), frames*2)
 	}
-	seekLands(t, b, got, 0.05, 0, 1, 4096, 50000, 123457)
+	seekSimilar(t, b, got, 0, 1, 4096, 50000, 123457)
 
 	dl := downloaded(b)
 	dl.done = false

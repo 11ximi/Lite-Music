@@ -26,7 +26,7 @@ func desktopLyricsPickColorAsync(done func(color s.Color, ok bool)) {
 func desktopLyricsCancelPickColor() {}
 
 // desktopLyricsWatchNoticeClick 在其他平台没有全局鼠标钩子，提示只按时自动收起。
-func desktopLyricsWatchNoticeClick(dismiss func()) {}
+var desktopLyricsWatchNoticeClick = func(dismiss func()) {}
 
 // desktopLyricsClearNoticeClick 在其他平台没有需要释放的钩子。
-func desktopLyricsClearNoticeClick() {}
+var desktopLyricsClearNoticeClick = func() {}
