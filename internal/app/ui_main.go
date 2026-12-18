@@ -61,25 +61,30 @@ func (a *app) view() {
 
 	// 同步主题、材质、背景色、待发提示与窗口状态。
 	type mainChromeKey struct {
-		rev          uint64
-		play         uint64
-		dark         bool
-		vibrancy     bool
-		highContrast bool
-		textScale    float32
-		size         ui.Size
+		rev                uint64
+		play               uint64
+		dark               bool
+		vibrancy           bool
+		highContrast       bool
+		reduceTransparency bool
+		textScale          float32
+		size               ui.Size
 	}
 	ui.Watch(func() mainChromeKey {
 		return mainChromeKey{
-			rev:          a.watchModel(),
-			play:         a.watchPlay(),
-			dark:         c.Theme().Dark,
-			vibrancy:     c.Vibrancy().Get(),
-			highContrast: c.Preferences().HighContrast,
-			textScale:    c.Preferences().TextScale,
-			size:         c.Size().Get(),
+			rev:                a.watchModel(),
+			play:               a.watchPlay(),
+			dark:               c.Theme().Dark,
+			vibrancy:           c.Vibrancy().Get(),
+			highContrast:       c.Preferences().HighContrast,
+			reduceTransparency: c.Preferences().ReduceTransparency,
+			textScale:          c.Preferences().TextScale,
+			size:               c.Size().Get(),
 		}
-	}, func(_, _ mainChromeKey) {
+	}, func(next, prev mainChromeKey) {
+		if prev.size.Width > 0 && next.size != prev.size {
+			a.npFrom = ui.Rect{}
+		}
 		npOpen, npSettled := a.npState()
 		wallpaper := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
 		nextTheme, p := a.computeThemeOf(c, c.Theme(), wallpaper)
@@ -89,7 +94,7 @@ func (a *app) view() {
 		if a.settings.translucentOf(c) && !wallpaper {
 			c.Root().Style(s.Background(s.Transparent))
 		} else {
-			c.Root().Style(s.Background(p.bg))
+			c.Root().Style(s.Background(p.sidebar))
 		}
 		if a.toast != "" {
 			c.Post(func() {
@@ -129,7 +134,7 @@ func (a *app) view() {
 	if ui.Untrack(func() bool { return a.settings.translucent() && !initWall }) {
 		c.Root().Style(s.Background(s.Transparent))
 	} else {
-		c.Root().Style(s.Background(initPal.bg))
+		c.Root().Style(s.Background(initPal.sidebar))
 	}
 
 	ui.Themed(chrome).Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Transparent)).Children(func() {
@@ -173,75 +178,7 @@ func (a *app) view() {
 				}
 			})
 
-			// 页面定位铺满，绘制在壁纸之上。
-			page := ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Stretch))
-			page.Children(func() {
-				ui.DynamicOn(func() bool {
-					a.watchModel()
-					npOpen, npSettled := a.npState()
-					return npOpen && npSettled
-				}, func(covered bool) {
-					if covered {
-						return
-					}
-					side := ui.Column().Style(
-						s.Width(sidebarWidth),
-						s.Dynamic(func() s.Attr {
-							a.watchModel()
-							c.Theme()
-							c.Vibrancy().Get()
-							npOpen, npSettled := a.npState()
-							wall := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
-							if a.glass {
-								return s.Attr{}
-							}
-							if wall {
-								return s.Background(a.pal.sidebar.Alpha(0.15))
-							}
-							return s.Background(a.pal.sidebar)
-						}),
-					)
-					ui.Effect(func() {
-						a.watchModel()
-						c.Theme()
-						c.Vibrancy().Get()
-						npOpen, npSettled := a.npState()
-						wall := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
-						if a.glass {
-							side.Material(sidebarGlass(a.pal, wall, a.settings))
-						} else {
-							side.Material(nil)
-						}
-					})
-					side.Children(func() { a.sidebar() })
-
-					// 固定内容容器键，避免侧栏弹窗开关重建页面并重置边缘淡入。
-					ui.Box().Key("main").Style(
-						s.Grow(1),
-						s.Dynamic(func() s.Attr {
-							a.watchModel()
-							c.Theme()
-							c.Vibrancy().Get()
-							npOpen, npSettled := a.npState()
-							wall := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
-							if wall {
-								return s.Background(s.Transparent)
-							}
-							return s.Background(a.pal.bg)
-						}),
-					).Children(func() {
-						ui.DynamicOn(func() uint64 {
-							a.watchModel()
-							c.Theme()
-							return a.ensureModelRev().Peek()
-						}, func(uint64) {
-							a.content()
-						})
-						a.pageTop()
-						a.playerBar()
-					})
-				})
-			})
+			a.libraryShell(c)
 
 			a.nowPlayingLayer(initNP, initSettled)
 		})
@@ -276,14 +213,21 @@ func (a *app) view() {
 				if a.nowPlaying {
 					return 0
 				}
-				return float32(sidebarWidth)
+				return mainContentLeft()
+			},
+			func() float32 {
+				a.watchModel()
+				if a.nowPlaying {
+					return 0
+				}
+				return shellInset
 			},
 			func() float32 {
 				a.watchModel()
 				if a.nowPlaying {
 					return 28
 				}
-				return float32(playerBarHeight + 14)
+				return float32(playerBarHeight + shellInset + 14)
 			},
 			420,
 		)
@@ -481,11 +425,7 @@ func (a *app) sidebar() {
 	ui.Column().Style(
 		s.Width(s.Fill), s.Height(s.Fill), s.Gap(4),
 		s.Dynamic(func() s.Attr {
-			top := float32(14)
-			if c.TitleBar().Get().Left > 0 {
-				top = topBarOf(c) + 4
-			}
-			return s.Padding(top, 14, 14, 14)
+			return s.Padding(mainSidebarTop(c.TitleBar().Get()), 14, 14, 14)
 		}),
 	).DragWindow().Children(func() {
 		ui.DynamicOn(func() uint64 {
@@ -648,20 +588,12 @@ const playerBarHeight = 84
 // insets 返回上下浮栏占用高度，页面留出内边距后仍可滚动到栏下方。
 // 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
 func (a *app) insets() (top, bottom float32) {
-	top = topBarOfSnapshot(ui.Current())
-	if runtime.GOOS == "darwin" {
-		// 边缘略低于交通灯按钮区域。
-		top += topEdgePad
-	}
+	top = mainHeaderHeight(ui.Current().TitleBar().Peek())
 	return top, playerBarHeight
 }
 
 func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
-	top = topBarOf(c)
-	if runtime.GOOS == "darwin" {
-		// 边缘略低于交通灯按钮区域。
-		top += topEdgePad
-	}
+	top = mainHeaderHeight(c.TitleBar().Get())
 	return top, playerBarHeight
 }
 
@@ -680,21 +612,15 @@ func topBar() float32 {
 }
 
 func topBarOf(c *ui.Context) float32 {
-	if runtime.GOOS != "darwin" {
-		return buttonsHeight
-	}
 	return titleBarTop(c.TitleBar().Get())
 }
 
 func topBarOfSnapshot(c *ui.Context) float32 {
-	if runtime.GOOS != "darwin" {
-		return buttonsHeight
-	}
 	return titleBarTop(c.TitleBar().Peek())
 }
 
 func titleBarTop(bar ui.TitleBar) float32 {
-	return max(bar.Height, topBarHeight)
+	return max(bar.Height, bar.Bottom+4, topBarHeight)
 }
 
 const topBarHeight = 36
@@ -724,6 +650,11 @@ func (a *app) isUnderBottom() bool {
 // pageTop 提供可拖动窗口的顶部磨砂边缘，并按历史显示返回按钮。
 func (a *app) pageTop() {
 	c := ui.Current()
+	// 边缘遮罩隐藏时仍保留空白拖动带，不让下面的虚拟列表接走窗口拖动。
+	ui.Box().Key("titlebar-drag").Style(
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0),
+		s.Height(func() s.Length { return s.Px(mainHeaderHeight(c.TitleBar().Get())) }),
+	).DragWindow()
 	edgeOp := ui.AnimateTo(func() float32 {
 		a.watchModel()
 		if a.isUnderTop() {
@@ -760,8 +691,10 @@ func (a *app) pageTop() {
 			return
 		}
 		ui.Row().Style(
-			s.Position(s.Absolute), s.Top(0), s.Left(20),
-			s.Height(func() s.Length { return s.Px(topBarOf(c)) }),
+			s.Position(s.Absolute), s.Top(0),
+			s.Left(func() s.Length { return s.Px(max(20, c.TitleBar().Get().Left+4-mainContentLeft())) }),
+			s.Right(func() s.Length { return s.Px(max(0, c.TitleBar().Get().Right+4-shellInset)) }),
+			s.Height(func() s.Length { return s.Px(mainHeaderHeight(c.TitleBar().Get())) }),
 			s.Align(s.Center),
 		).Children(func() {
 			back := iconButton(iconBack, 18, a.pal.muted, T("Back")).Key("back").Disabled(!k.back)
@@ -1120,9 +1053,8 @@ func (a *app) builtinTitle(name string) string {
 	return T(builtinPages[name].label)
 }
 
-// sourceSwitcher 在有多个音源时显示，占用窗口按钮旁空位或侧栏顶部一行，展开后标记当前音源。
+// sourceSwitcher 在多个音源之间切换，统一放在侧栏安全区下方，避免挤入系统按钮之间。
 func (a *app) sourceSwitcher() {
-	c := ui.Current()
 	if len(a.libs) < 2 {
 		return
 	}
@@ -1135,7 +1067,6 @@ func (a *app) sourceSwitcher() {
 		}
 	})
 	sel := ui.SelectBase(chosen)
-	left := ui.Untrack(func() float32 { return c.TitleBar().Get().Left })
 	triggerAttrs := []s.Attr{
 		s.Height(height), s.Padding(0, 7), s.Gap(4), s.Radius(7), s.Align(s.Center),
 		s.Dynamic(func() s.Attr {
@@ -1146,11 +1077,7 @@ func (a *app) sourceSwitcher() {
 		}),
 		s.Hover(s.Background(p.hover)),
 	}
-	if left > 0 {
-		triggerAttrs = append(triggerAttrs, s.Position(s.Absolute), s.Top(func() s.Length { return s.Px((topBar() - height) / 2) }), s.Left(left+12), s.MaxWidth(sidebarWidth-left-22))
-	} else {
-		triggerAttrs = append(triggerAttrs, s.AlignSelf(s.Start), s.Margin(0, 0, 4, -7), s.MaxWidth(sidebarWidth-28))
-	}
+	triggerAttrs = append(triggerAttrs, s.AlignSelf(s.Start), s.Margin(0, 0, 4, -7), s.MaxWidth(sidebarWidth-28))
 	sel.Trigger.Key("source").Label(T("Music Source")).Style(triggerAttrs...).Children(func() {
 		ui.Text(a.name()).Style(
 			s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0),

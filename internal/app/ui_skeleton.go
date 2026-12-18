@@ -136,7 +136,7 @@ func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 		ui.Box().Style(style.Padding(0, 12)).Children(header)
 		ui.DynamicOn(func() layoutKey {
 			sz := c.Size().Get()
-			return layoutKey{rows: max(8, int(sz.Height/54)), wide: sz.Width-sidebarWidth > 820}
+			return layoutKey{rows: max(8, int(sz.Height/54)), wide: mainContentWidth(c) > 820}
 		}, func(k layoutKey) {
 			for i := range k.rows {
 				ui.Row().Key(i).Style(style.Height(54), style.NoShrink(true), style.Padding(0, 12, 0, 12), style.Gap(14), style.Align(style.Center)).Children(func() {
@@ -154,7 +154,7 @@ func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 						})
 					}
 					ui.Box().Style(style.Width(32), style.Height(32))
-					ui.Row().Style(style.Width(44), style.Justify(style.End)).Children(func() { s.text(12.5, 1.3).Style(style.Width(30)) })
+					ui.Row().Style(style.Width(52), style.NoShrink(true), style.Justify(style.End)).Children(func() { s.text(12.5, 1.3).Style(style.Width(30)) })
 				})
 			}
 		})

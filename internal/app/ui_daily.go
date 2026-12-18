@@ -23,7 +23,7 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 	if len(songs) == 0 {
 		return
 	}
-	innerWidth := func() float32 { return c.Size().Get().Width - sidebarWidth - 2*pagePad }
+	innerWidth := func() float32 { return mainContentWidth(c) - 2*pagePadding(c) }
 	showStack := ui.NewMemo(func() bool { return innerWidth() >= 620 })
 	showPicks := ui.NewMemo(func() bool { return innerWidth() >= 1040 })
 	showDay := ui.NewMemo(func() bool { return innerWidth() >= 900 })

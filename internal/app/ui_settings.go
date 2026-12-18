@@ -241,19 +241,21 @@ func (a *app) settingsView() {
 	}
 
 	type settingsChromeKey struct {
-		rev          uint64
-		dark         bool
-		vibrancy     bool
-		highContrast bool
-		textScale    float32
+		rev                uint64
+		dark               bool
+		vibrancy           bool
+		highContrast       bool
+		reduceTransparency bool
+		textScale          float32
 	}
 	ui.Watch(func() settingsChromeKey {
 		return settingsChromeKey{
-			rev:          a.watchModel(),
-			dark:         c.Theme().Dark,
-			vibrancy:     c.Vibrancy().Get(),
-			highContrast: c.Preferences().HighContrast,
-			textScale:    c.Preferences().TextScale,
+			rev:                a.watchModel(),
+			dark:               c.Theme().Dark,
+			vibrancy:           c.Vibrancy().Get(),
+			highContrast:       c.Preferences().HighContrast,
+			reduceTransparency: c.Preferences().ReduceTransparency,
+			textScale:          c.Preferences().TextScale,
 		}
 	}, func(_, _ settingsChromeKey) {
 		nextTheme, p := a.computeThemeOf(c, c.Theme(), false)
@@ -576,6 +578,7 @@ func (a *app) settingsView() {
 		appToastViewport(
 			func() palette { return palSig.Peek() },
 			func() float32 { return settingsSidebarWidth + 1 },
+			func() float32 { return 0 },
 			func() float32 { return 16 },
 			380,
 		)

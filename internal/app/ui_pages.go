@@ -17,8 +17,7 @@ import (
 // columns 计算页面可容纳的最少 min 逻辑像素宽卡片列数。
 func (a *app) columns(min float32) int {
 	c := ui.Current()
-	w := c.Size().Get().Width
-	inner := w - sidebarWidth - 2*pagePadding(c)
+	inner := mainContentWidth(c) - 2*pagePadding(c)
 	return max(2, int((inner+20)/(min+20)))
 }
 
@@ -537,7 +536,7 @@ func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
 	tr := &tracks[i]
 	// 专辑页不重复显示专辑列。
 	wide := ui.NewMemo(func() bool {
-		return c.Size().Get().Width-sidebarWidth > 820 && a.route.page != pageAlbum
+		return mainContentWidth(c) > 820 && a.route.page != pageAlbum
 	})
 	playing := sameTrack(a.pl.Current(), tr)
 	hovered := ui.NewSignal(false)
@@ -605,7 +604,7 @@ func (a *app) trackRow(tracks []music.Track, i int, covers bool, pid string) {
 				})
 			}
 		})
-		ui.Text(clock(tr.Length())).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(44), style.TextAlign(style.End))
+		ui.Text(clock(tr.Length())).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(52), style.NoShrink(true), style.SingleLine(true), style.TextAlign(style.End))
 	})
 	row.OnClick(func() {
 		if !tr.Unavailable {

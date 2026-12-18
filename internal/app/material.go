@@ -87,6 +87,10 @@ func (s settings) materialOpacity(wallpaper bool) (bg, sidebar float32) {
 }
 
 func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return 1, 1
+	}
 	v := float32(s.materialOpacityValue())
 	switch s.WindowMaterial {
 	case "glass":
@@ -126,6 +130,10 @@ func (s settings) translucent() bool {
 }
 
 func (s settings) translucentOf(c *ui.Context) bool {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return false
+	}
 	switch s.WindowMaterial {
 	case "glass":
 		return c.Vibrancy().Get()
@@ -150,5 +158,5 @@ func materialDescription() string {
 	if !windowMaterialAvailable {
 		return T("Glass requires system support; otherwise an opaque background is used")
 	}
-	return T("Changes apply immediately; text and controls stay opaque")
+	return T("Adjust the window shell opacity; music content stays opaque")
 }

@@ -17,16 +17,21 @@ const (
 	// 原生窗口启动与材质回退也使用同一内容底色，避免首帧显示旧主题。
 	materialBackground = "light-dark(" + contentBackgroundLight + ", " + contentBackgroundDark + ")"
 
-	pagePad         = 24
-	pageGap         = 8
-	uiTitleSize     = 22
-	uiSectionSize   = 16
-	uiBodySize      = 14
-	uiCaptionSize   = 12
-	uiControlHeight = 36
-	uiControlRadius = 8
-	uiPanelRadius   = 14
-	uiGroupGap      = 20
+	pagePad            = 24
+	pageGap            = 8
+	uiTitleSize        = 22
+	uiSectionSize      = 16
+	uiBodySize         = 14
+	uiCaptionSize      = 12
+	uiControlHeight    = 36
+	uiControlRadius    = 8
+	uiPanelRadius      = 14
+	uiGroupGap         = 20
+	shellInset         = 8
+	shellGap           = 8
+	shellBorder        = 1
+	playerClockWidth   = 52
+	shellWallpaperTint = 0.8
 )
 
 type palette struct {
@@ -50,6 +55,28 @@ type palette struct {
 	warning       style.Color
 	success       style.Color
 	cardShade     style.Color
+}
+
+// paper 恢复内容纸面的不透明度；材质调节后的 bg 只供旧窗口表面兼容使用。
+func (p palette) paper() style.Color {
+	paper := p.bg
+	paper.A = 255
+	return paper
+}
+
+func (p palette) solidShell() style.Color {
+	shell := p.sidebar
+	shell.A = 255
+	return shell
+}
+
+// wallpaperWash 在浅色照片上提亮、深色照片上压暗，让次级文字保持对比度。
+func (p palette) wallpaperWash() style.Color {
+	wash := p.solidShell()
+	if !p.dark {
+		wash = wash.Mix(p.raised, 0.4)
+	}
+	return wash
 }
 
 // applyTheme 将框架控件也接入应用颜色，避免 Select、Button 和浮层各用一套配色。
@@ -502,12 +529,13 @@ func (a *app) showSettingsToast(msg string, isErr bool) {
 
 // appToastViewport 按 Lite-Music 深浅主题统一渲染浮层提示，避免默认反色白块，
 // 并按窗口布局锚定在内容区居中、避开侧栏分割线和底部播放栏。
-func appToastViewport(pFn func() palette, leftFn, bottomFn func() float32, maxWidth float32) {
+func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float32, maxWidth float32) {
+	c := ui.Current()
 	ui.ToastViewportBase(func(viewport ui.Element) {
 		viewport.Style(
 			style.Position(style.Absolute),
 			style.Left(func() style.Length { return style.Px(leftFn()) }),
-			style.Right(0),
+			style.Right(func() style.Length { return style.Px(rightFn()) }),
 			style.Bottom(func() style.Length { return style.Px(bottomFn()) }),
 			style.Align(style.Center),
 			style.Gap(8),
@@ -532,7 +560,9 @@ func appToastViewport(pFn func() palette, leftFn, bottomFn func() float32, maxWi
 			style.Gap(8),
 			style.Padding(9, 14),
 			style.Radius(uiPanelRadius),
-			style.MaxWidth(maxWidth),
+			style.MaxWidth(func() style.Length {
+				return style.Px(max(0, min(maxWidth, c.Size().Get().Width-leftFn()-rightFn()-32)))
+			}),
 			style.Background(fill),
 			style.BorderWidth(1),
 			style.BorderColor(border),

@@ -743,13 +743,6 @@ func (a *app) playerBar() {
 								return 1
 							}),
 						)
-						ui.Effect(func() {
-							a.watchModel()
-							c.Size().Get()
-							if b := mini.LayoutBounds(); b.W > 0 {
-								a.npFrom = b
-							}
-						})
 						mini.Children(func() {
 							imgURL := tr.Album.ImageURL
 							ui.DynamicOn(func() *ui.Bitmap {
@@ -801,12 +794,12 @@ func (a *app) playerBar() {
 					ui.Text(func() string {
 						a.watchPlay()
 						return clock(pl.Position())
-					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(34), style.TextAlign(style.End))
+					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(playerClockWidth), style.NoShrink(true), style.SingleLine(true), style.TextAlign(style.End))
 					a.scrubber(&a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Key("bar-scrub").Style(style.Grow(1))
 					ui.Text(func() string {
 						a.watchPlay()
 						return clock(pl.Duration())
-					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(34))
+					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(playerClockWidth), style.NoShrink(true), style.SingleLine(true))
 				})
 			})
 
