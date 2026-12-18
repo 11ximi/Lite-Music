@@ -78,6 +78,7 @@ var zhCN = map[string]string{
 
 	"Couldn't reach this source":                                "无法连接此音源",
 	"Use your music service's app to scan the sign-in QR code.": "请使用音乐服务的手机 App 扫描二维码登录。",
+	"Music Library": "音乐资料库",
 	"Music Source":  "音源",
 	"Music Sources": "音源",
 
@@ -149,6 +150,7 @@ var zhCN = map[string]string{
 	"About %s":                               "关于%s",
 	"About This Episode":                     "节目简介",
 	"Account":                                "账户",
+	"Navigation":                             "导航",
 	"Add":                                    "添加",
 	"Add Folder…":                            "添加文件夹…",
 	"Add a Music Folder":                     "添加音乐文件夹",
@@ -171,6 +173,7 @@ var zhCN = map[string]string{
 	"Glass":       "透明玻璃",
 	"Transparent": "透明",
 	"Opaque":      "不透明",
+	"Adjust the window shell opacity; music content stays opaque":           "调节窗口外壳的不透明度，音乐内容区保持不透明",
 	"Changes apply immediately; text and controls stay opaque":              "立即生效，文字与控件保持清晰",
 	"Glass requires system support; otherwise an opaque background is used": "玻璃材质需要系统支持，否则使用不透明背景",
 	"Artist":             "歌手",
@@ -405,6 +408,7 @@ var zhCN = map[string]string{
 	"Now Playing Style":                                                                 "播放页样式",
 	"Show the song playing as its cover, or as a record or a cassette turning as it plays": "播放页中歌曲的样子：封面，或随播放转动的黑胶唱片、磁带",
 	"Cover":                              "封面",
+	"This playlist is empty":             "此歌单暂无歌曲",
 	"Vinyl":                              "黑胶唱片",
 	"Cassette":                           "磁带",
 	"Stage Style":                        "律动效果",

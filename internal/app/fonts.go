@@ -24,7 +24,7 @@ func registerFonts() {
 		name string
 		data []byte
 	}{{"0xProtoNerdFont-Regular.ttf", fontRegular}, {"0xProtoNerdFont-Bold.ttf", fontBold}, {"0xProtoNerdFont-Italic.ttf", fontItalic}} {
-		if err := ui.RegisterFont(f.data, uiFont); err != nil {
+		if err := ui.RegisterFont(f.data, brandFont); err != nil {
 			log.Printf("lite-music: could not register %s: %v", f.name, err)
 		}
 	}
