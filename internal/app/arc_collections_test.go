@@ -799,6 +799,10 @@ func TestArcRadioBannerThemeControlsAndLimit(t *testing.T) {
 			tt := newTesterWith(t, a.view, 880, 580, ui.TesterOptions{Dark: dark})
 			tt.SetPreferences(ui.Preferences{TextScale: 2})
 			settled(tt)
+			// Windows 字体在 200% 下可能让自然高度横幅超过首屏；滚动后再取承载面像素，
+			// 避免把已裁切的无障碍边界误当卡片下边缘而采到播放按钮。
+			tt.Scroll(ui.Point{X: 700, Y: 300}, 0, 120)
+			settled(tt)
 			info, ok := tt.AccessByRole(ui.RoleRegion, T("Radio"))
 			if !ok || info.Bounds.W <= 0 || info.Bounds.H <= 0 {
 				t.Fatalf("radio banner region missing: %+v", info)

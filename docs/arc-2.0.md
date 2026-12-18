@@ -216,6 +216,8 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 验证：`TestArcCollections*` 与 `TestArcRadioBanner*` 连续 `-count=5` 通过；覆盖九种集合、`1180/880` 两宽、各 1000 项的按视口构建与首末项可达/点击身份、共享左边距、行间距/末行/焦点、分页不重入/失败保留/原 offset 重试/离屏 Toast/追加位置、重分列与历史、空态、歌手切标签回顶、骨架几何与底部逐像素隔离、减少动态效果与空闲帧预算，以及电台主题表面、200% 文本、控制入口和只读隔离。补充的普通历史位置测试亦连续 `-count=5` 通过。最终 `make check` 通过，包含全量纯 Go 测试、Go/MyGo vet 和六平台编译；日志 `/tmp/lite-arc-collections-make-check.log`，退出码记录 `/tmp/lite-arc-collections-make-check.exit` 为 `0`。
 
+Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素断言失败（[日志](https://github.com/11ximi/Lite-Music/actions/runs/50247208599/job/154974343627)），原采样位置落在 200% 文本布局中的播放按钮上。本机 Windows 测试程序复现后，在断言前滚动展示自然高度横幅，保留背景颜色和文字/控件边界断言；修复后 Windows 原生 `internal/app` 全量测试与新增集合测试 `-count=5` 均通过。Windows 测试程序位于 `D:\tmp\LiteArcCollections\collections-after.test.exe`，全量日志 `/tmp/lite-arc-collections-windows-test.log`。这是原生无窗口自动测试，不代表交互界面、DPI 或音频输出已实机验收。
+
 截图：`MM_FRAMES=/tmp/lite-arc-collections-after CGO_ENABLED=0 go test -run '^TestArcCollectionsFrames$' ./internal/app` 生成 123 张，覆盖浅深主题、两种主窗尺寸、长中英文、200% 文本、正常/加载/空/失败/分页错误/Retry 焦点、长集合顶部/中部/末项焦点、电台少量/多台/播放/暂停/缓冲/错误。相同矩阵前图在 `/tmp/lite-arc-collections-before`，由提交 `db900a3` 的隔离工作树及临时截图夹具生成。产品经理逐张检查后结论：“阶段4第三批截图视觉验收通过”，无阻塞；该结论不代表阶段 4 已合入或 Windows 实机验收。
 
 限制与非阻塞观察：重分列不能保留首行被裁掉的精确纵向偏移；卡片仍使用已有基础字号，200% 场景主要验证页头与电台横幅的放大和边界，不据此声称所有共享卡片文字均支持放大。部分骨架与真实卡片行距有 3–5px 微差；电台播放时无封面的叠卡暂为空白，首屏失败保留原居中恢复入口。截图中的少数账号行只有图标与箭头，前图同样存在，尚未定位。Windows DPI、中文字体回退、系统焦点、真实滚动条与悬停仍待实机验证。未改版本号、创建 tag 或发布 Release。
