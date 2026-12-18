@@ -512,3 +512,34 @@ func shrinkRect(r ui.Rect, n float32) ui.Rect {
 func equalTracks(a, b []music.Track) bool {
 	return fmt.Sprint(a) == fmt.Sprint(b)
 }
+
+func TestArcStateNarrowFocusScrollsActionIntoViewport(t *testing.T) {
+	a := newTestApp()
+	a.account = &music.Account{ID: "1"}
+	a.needsSetup = true
+	a.route = route{page: pagePlaylist, src: "fake", id: "bad"}
+	a.plErr["bad"] = "Install ffmpeg to play this source"
+	tt := newTester(t, a.view, 640, 420)
+	tt.SetPreferences(ui.Preferences{TextScale: 2})
+	settled(tt)
+	panel, _ := tt.Find("Music Library")
+	playerTop := panel.Y + panel.H - playerBarHeight
+	if raw, ok := tt.AccessByRole(ui.RoleButton, T("Retry")); ok && raw.Bounds.H > 0 && raw.Bounds.Y+raw.Bounds.H > playerTop+1 {
+		t.Fatalf("initial narrow state action enters player bar: retry=%+v playerTop=%g", raw.Bounds, playerTop)
+	}
+	if err := tt.Focus(T("Music Sources")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused(T("Retry")) {
+		t.Fatal("Tab did not reach Retry in the narrow scrollable state")
+	}
+	settled(tt)
+	retry := stateButton(t, tt, T("Retry"))
+	if retry.Bounds.Y < panel.Y || retry.Bounds.Y+retry.Bounds.H > playerTop {
+		t.Fatalf("focused Retry was not revealed above the player bar: %+v playerTop=%g", retry.Bounds, playerTop)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settled(tt)
+	stateText(t, tt, T("Unable to load"))
+}
