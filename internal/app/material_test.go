@@ -103,7 +103,7 @@ func TestMainBackgroundFallbackCoverage(t *testing.T) {
 	}
 }
 
-// 调整透明玻璃不透明度会立即改变主窗口渲染的半透明程度，切回不透明后恢复完全覆盖。
+// 材质不透明度只改变外壳；主内容纸面的像素和不透明度始终稳定。
 func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	windowMaterialOn(t)
 	a := newTestApp()
@@ -113,21 +113,21 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	tt.SetVibrancy(true)
 	a.modelChanged()
 	settled(tt)
-	_, _, _, lowContent := tt.Image().At(1000, 680).RGBA()
+	lowContent := tt.Image().RGBAAt(1000, 680)
 	_, _, _, lowSide := tt.Image().At(16, 680).RGBA()
 
 	a.settings.MaterialOpacity = materialMaxOpacity
 	a.modelChanged()
 	tt.Frame()
 	settled(tt)
-	_, _, _, highContent := tt.Image().At(1000, 680).RGBA()
+	highContent := tt.Image().RGBAAt(1000, 680)
 	_, _, _, highSide := tt.Image().At(16, 680).RGBA()
 
-	if !(lowContent < highContent && lowSide < highSide) {
-		t.Fatalf("调整不透明度未改变背景 alpha：content %d->%d, side %d->%d", lowContent>>8, highContent>>8, lowSide>>8, highSide>>8)
+	if lowContent != highContent || lowContent.A != 255 {
+		t.Fatalf("调节外壳时内容纸面发生变化：%v -> %v", lowContent, highContent)
 	}
-	if lowContent>>8 < 120 || lowSide>>8 < 110 {
-		t.Fatalf("最低不透明度 alpha 过低，影响可读性：content=%d, side=%d", lowContent>>8, lowSide>>8)
+	if lowSide >= highSide || lowSide>>8 < 110 {
+		t.Fatalf("外壳未在可读范围内响应不透明度：%d -> %d", lowSide>>8, highSide>>8)
 	}
 
 	a.settings.WindowMaterial = "opaque"

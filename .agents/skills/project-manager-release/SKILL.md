@@ -27,7 +27,7 @@ Before invoking `project-manager`, collect live facts:
 
 ## 3. Run Go / No-Go Audit
 
-Pass the live facts and paths to `RELEASING.md`, `CHANGELOG.md`, `mygo.json`, `.github/workflows/build.yml`, `TODO.md`, `README.md`, `Makefile` and `tools/ci/main.go`.
+Pass the live facts and paths to `RELEASING.md`, `CHANGELOG.md`, `mygo.json`, `.github/workflows/build.yml`, `TODO.md`, `README.md`, `Makefile` and `tools/ci/main.go`. For Arc 2.0 milestones also pass `docs/arc-2.0.md`: feature PRs target `dev/2.0`; the final integration PR targets `main`, and the development codename is not a release version.
 
 Require it to verify:
 1. Version continuity (`mygo.json` == top versioned `CHANGELOG.md` heading == Git tag, no arbitrary version jumps or duplicate headings).

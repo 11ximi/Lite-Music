@@ -35,6 +35,16 @@ func (p *Player) Hold(pos time.Duration) {
 	p.playing = true
 }
 
+// Buffer 把播放器设为正在缓冲的状态，不启动真实加载。
+func (p *Player) Buffer() {
+	p.loading, p.playing, p.err = true, true, ""
+}
+
+// Fail 把播放器设为加载失败并停止。
+func (p *Player) Fail(message string) {
+	p.loading, p.playing, p.err = false, false, message
+}
+
 // Attach 把 out 设为当前曲目的音频并标记为播放中。
 func (p *Player) Attach(out *audio.Player) {
 	p.out = out
