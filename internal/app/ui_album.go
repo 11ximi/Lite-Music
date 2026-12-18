@@ -195,44 +195,22 @@ func artistNames(artists []music.Artist) string {
 	return strings.Join(names, ", ")
 }
 
-// albumCard 显示封面、名称和年份，悬停时封面抬升。
+// albumCard 保留专辑名称、艺人与年份，打开动作沿用音源能力检查。
 func (a *app) albumCard(al *music.Album) {
-	p := a.pal
 	id := al.ID
-	hovered := ui.NewSignal(false)
-	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).Label(al.Name)
-	card.OnHover(hovered.Set)
-	card.Children(func() {
-		art := ui.Box().Style(
-			style.AspectRatio(1), style.Radius(10),
-			ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true}),
-			style.Dynamic(func() style.Attr {
-				if hovered.Get() {
-					return style.Of(
-						style.Y(-3),
-						style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}),
-					)
-				}
-				return style.Of(
-					style.Y(0),
-					style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}),
-				)
-			}),
-		)
-		art.Children(func() { a.coverFill(al.ImageURL, 400, 10) })
-		ui.Text(al.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35))
-		var meta []string
-		if a.route.page != pageArtist && len(al.Artists) > 0 {
-			meta = append(meta, artistNames(al.Artists))
-		}
-		if len(al.Released) >= 4 {
-			meta = append(meta, al.Released[:4])
-		}
-		ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0))
-	})
-	card.OnClick(func() {
-		if a.can("album") {
-			a.open(route{page: pageAlbum, id: id})
-		}
+	var meta []string
+	if a.route.page != pageArtist && len(al.Artists) > 0 {
+		meta = append(meta, artistNames(al.Artists))
+	}
+	if len(al.Released) >= 4 {
+		meta = append(meta, al.Released[:4])
+	}
+	a.mediaCard(mediaCardSpec{
+		key: mediaCardKey{"album", id}, title: al.Name, cover: al.ImageURL, meta: strings.Join(meta, " · "),
+		onOpen: func() {
+			if a.can("album") {
+				a.open(route{page: pageAlbum, id: id})
+			}
+		},
 	})
 }

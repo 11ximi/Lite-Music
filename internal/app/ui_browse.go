@@ -259,8 +259,9 @@ func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
 			case rowLinks:
 				l := &sec.Links[i]
 				linkPage := l.Page
-				a.coverCardWith(l.Title, l.ImageURL, navIcon(l.Icon), l.Subtitle, nil).Key(linkPage).OnClick(func() {
-					a.open(route{page: pageBrowse, id: linkPage})
+				a.mediaCard(mediaCardSpec{
+					key: mediaCardKey{"link", linkPage}, title: l.Title, cover: l.ImageURL, meta: l.Subtitle, icon: navIcon(l.Icon),
+					onOpen: func() { a.open(route{page: pageBrowse, id: linkPage}) },
 				})
 			}
 		}

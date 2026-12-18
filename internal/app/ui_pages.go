@@ -102,12 +102,14 @@ func (a *app) emptyHome() {
 	})
 }
 
-// playlistCard 悬停时抬升封面并显示播放按钮。
+// playlistCard 保留歌单打开与独立播放两个入口。
 func (a *app) playlistCard(pl *music.Playlist) {
 	lib := a.library
 	id := pl.ID
-	a.coverCard(pl.Name, pl.ImageURL, playlistLine(pl), func() { a.loadPlaylist(lib, id, true) }).Key(id).OnClick(func() {
-		a.open(route{page: pagePlaylist, id: id})
+	a.mediaCard(mediaCardSpec{
+		key: mediaCardKey{"playlist", id}, title: pl.Name, cover: pl.ImageURL, meta: playlistLine(pl), icon: iconNote,
+		onPlay: func() { a.loadPlaylist(lib, id, true) },
+		onOpen: func() { a.open(route{page: pagePlaylist, id: id}) },
 	})
 }
 
@@ -121,54 +123,6 @@ func playlistLine(pl *music.Playlist) string {
 		meta = append(meta, pl.Owner)
 	}
 	return strings.Join(meta, " · ")
-}
-
-// coverCard 显示封面、标题和副标题，封面按钮单独触发播放，返回卡片元素供绑定点击。
-func (a *app) coverCard(name, cover, sub string, play func()) ui.Element {
-	return a.coverCardWith(name, cover, iconNote, sub, play)
-}
-
-// coverCardWith 在音源未提供封面时显示指定图标。
-func (a *app) coverCardWith(name, cover string, icon *ui.SVG, sub string, play func()) ui.Element {
-	p := a.pal
-	hovered := ui.NewSignal(false)
-	// 同一行卡片会拉伸到最高内容的高度，内容需顶对齐。
-	card := ui.ButtonBase().Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch), style.Justify(style.Start)).Label(name)
-	card.OnHover(hovered.Set)
-	card.Children(func() {
-		art := ui.Box().Style(
-			style.AspectRatio(1), style.Radius(10),
-			ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true, Shadow: true}),
-			style.Dynamic(func() style.Attr {
-				if hovered.Get() {
-					return style.Of(
-						style.Y(-3),
-						style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -6, Color: p.cardShade}),
-					)
-				}
-				return style.Of(
-					style.Y(0),
-					style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -2, Color: p.cardShade}),
-				)
-			}),
-		)
-		art.Children(func() {
-			a.coverFill(cover, 400, 10)
-			if cover == "" {
-				ui.Row().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
-					ui.Icon(icon).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
-				})
-			}
-			if play != nil {
-				a.coverPlayButton(hovered, play)
-			}
-		})
-		ui.Text(name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35))
-		if sub != "" {
-			ui.Text(sub).Style(style.FontSize(12), style.TextColor(p.muted), style.SingleLine(true), style.Margin(-6, 0, 0, 0))
-		}
-	})
-	return card
 }
 
 // coverFill 让图片自行处理圆角；父级裁剪随悬停变换移动时会触发 CPU 绘制。
@@ -188,33 +142,6 @@ func (a *app) coverFill(url string, px int, radius float32) {
 		if bmp != nil {
 			artImage(bmp, radius, 1)
 		}
-	})
-}
-
-// coverPlayButton 从卡片播放歌单或节目，不打开详情页。
-func (a *app) coverPlayButton(shown *ui.Signal[bool], play func()) {
-	btnHovered := ui.NewSignal(false)
-	b := ui.ButtonBase().Key("play").Style(
-		style.Position(style.Absolute), style.Bottom(10), style.Right(10),
-		style.Width(38), style.Height(38), style.Radius(999),
-		style.Align(style.Center), style.Justify(style.Center),
-		style.Background(a.pal.accent), style.TextColor(a.pal.onAccent),
-		style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 12, Spread: 0, Color: style.RGBA(0, 0, 0, 0.3)}),
-		ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true, Opacity: true}),
-		style.Dynamic(func() style.Attr {
-			if btnHovered.Get() {
-				return style.Of(style.Opacity(1), style.Scale(1.05), style.Y(0))
-			}
-			if shown.Get() {
-				return style.Of(style.Opacity(1), style.Scale(1), style.Y(0))
-			}
-			return style.Of(style.Opacity(0), style.Scale(0.8), style.Y(6))
-		}),
-	).Label(T("Play"))
-	b.OnHover(btnHovered.Set)
-	b.Children(func() { ui.Icon(iconPlay).Style(style.Width(15), style.Height(15), style.Margin(0, 0, 0, 2)) })
-	b.OnClick(func() {
-		play()
 	})
 }
 

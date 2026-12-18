@@ -211,8 +211,10 @@ func (a *app) stationSwitch(lib *library) {
 func (a *app) stationCard(st *music.Station) {
 	lib := a.library
 	station := *st
-	a.coverCardWith(station.Name, "", iconRadio, station.Description, func() { a.playStation(lib, &station) }).Key(station.ID).OnClick(func() {
-		a.playStation(lib, &station)
+	a.mediaCard(mediaCardSpec{
+		key: mediaCardKey{"station", station.ID}, title: station.Name, meta: station.Description, icon: iconRadio,
+		onPlay: func() { a.playStation(lib, &station) },
+		onOpen: func() { a.playStation(lib, &station) },
 	})
 }
 

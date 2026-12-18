@@ -256,29 +256,15 @@ func (a *app) searchHeader(d *searchData) {
 	})
 }
 
-// artistCard 点击圆形歌手照片后打开歌手页。
+// artistCard 使用圆形封面和居中标题，保留原有歌手能力与导航。
 func (a *app) artistCard(ar *music.Artist) {
-	p := a.pal
 	id := ar.ID
-	hovered := ui.NewSignal(false)
-	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).Label(ar.Name)
-	card.OnHover(func(in bool) { hovered.Set(in) })
-	card.Children(func() {
-		art := ui.Box().Style(
-			style.AspectRatio(1), style.Radius(999),
-			style.Dynamic(func() style.Attr {
-				if hovered.Get() {
-					return style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 28, Spread: -6, Color: p.cardShade})
-				}
-				return style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: -2, Color: p.cardShade})
-			}),
-		)
-		art.Children(func() { a.coverFill(ar.ImageURL, 400, 999) })
-		ui.Text(ar.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
-	})
-	card.OnClick(func() {
-		if a.can("artist") {
-			a.open(route{page: pageArtist, id: id})
-		}
+	a.mediaCard(mediaCardSpec{
+		key: mediaCardKey{"artist", id}, title: ar.Name, cover: ar.ImageURL, round: true,
+		onOpen: func() {
+			if a.can("artist") {
+				a.open(route{page: pageArtist, id: id})
+			}
+		},
 	})
 }

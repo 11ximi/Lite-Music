@@ -776,7 +776,8 @@ func TestArcCollectionsSkeletonGeometryAndBudget(t *testing.T) {
 	card := collectionCardRect(t, ft, "Collection 0000")
 	panel, _ := ft.Find("Music Library")
 	si := lt.Image()
-	y := int(card.Y + card.H/2)
+	// 歌手卡标题槽随文本缩放增高，圆形边界必须在封面自身的中线采样。
+	y := int(card.Y + card.W/2)
 	skelColor := si.RGBAAt(int(card.X+card.W/2), int(card.Y+20))
 	diffX := -1
 	for x := int(panel.X) + shellBorder; x < int(card.X+card.W/2); x++ {

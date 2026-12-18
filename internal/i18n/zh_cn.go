@@ -301,6 +301,7 @@ var zhCN = map[string]string{
 	"Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power.": "播放页的背景化作封面色调的烟雾，缓缓升起，随低音起伏；仍在打磨，会多用一些电量",
 	"Off":                       "关闭",
 	"Open":                      "打开",
+	"Play %s":                   "播放%s",
 	"Open %s":                   "打开%s",
 	"Open Now Playing":          "打开正在播放",
 	"Paste":                     "粘贴",

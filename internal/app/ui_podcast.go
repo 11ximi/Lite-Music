@@ -255,13 +255,13 @@ func (a *app) showRow(show *music.Show) {
 	p := a.pal
 	id := show.ID
 	row := ui.ButtonBase().Key(id).Style(
-		style.Padding(10, 12), style.Gap(14), style.Radius(10), style.Align(style.Center),
+		style.Padding(10, 12), style.Gap(14), style.Radius(10), style.Align(style.Center), style.MinHeight(84),
 		style.Hover(style.Background(p.hover)),
 	).Label(show.Name)
 	row.Children(func() {
 		a.cover(show.ImageURL, 160, 64, 8)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Text(show.Name).TooltipTruncated().Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(show.Name).TooltipTruncated().Style(style.FontSize(libraryTextSize(14)), style.FontWeight(600), style.MaxLines(2), style.LineHeight(1.35), style.MinWidth(0))
 			var meta []string
 			if show.Publisher != "" {
 				meta = append(meta, show.Publisher)
@@ -269,9 +269,11 @@ func (a *app) showRow(show *music.Show) {
 			if show.EpisodeCount > 0 {
 				meta = append(meta, episodeCount(show.EpisodeCount))
 			}
-			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
+			if len(meta) > 0 {
+				ui.Text(strings.Join(meta, " · ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.SingleLine(true), style.LineHeight(1.3), style.MinWidth(0))
+			}
 			if show.Description != "" {
-				ui.Text(show.Description).Style(style.FontSize(12.5), style.TextColor(p.muted), style.SingleLine(true))
+				ui.Text(show.Description).TooltipTruncated().Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.3), style.MinWidth(0))
 			}
 		})
 	})
@@ -341,7 +343,9 @@ func (a *app) showsPage() {
 func (a *app) showCard(show *music.Show) {
 	id := show.ID
 	lib := a.library
-	a.coverCardWith(show.Name, show.ImageURL, iconPodcast, show.Publisher, func() { a.playShow(lib, id) }).Key(id).OnClick(func() {
-		a.open(route{page: pageShow, id: id})
+	a.mediaCard(mediaCardSpec{
+		key: mediaCardKey{"show", id}, title: show.Name, cover: show.ImageURL, meta: show.Publisher, icon: iconPodcast,
+		onPlay: func() { a.playShow(lib, id) },
+		onOpen: func() { a.open(route{page: pageShow, id: id}) },
 	})
 }

@@ -204,10 +204,7 @@ func (a *app) homePlaylistCardsSkeleton(s shimmer, cols, n int) {
 		for i := range n {
 			ui.Column().Key(i).Style(style.Gap(10), style.Align(style.Stretch)).Children(func() {
 				s.bone(10).Style(style.AspectRatio(1))
-				ui.Column().Style(style.Gap(0)).Children(func() {
-					s.text(13, 1.35).Style(style.Width(style.Percent(92)))
-					s.text(13, 1.35).Style(style.Width(style.Percent(boneWidth(i))))
-				})
+				mediaCaptionSkeleton(s, false, true)
 			})
 		}
 	})
