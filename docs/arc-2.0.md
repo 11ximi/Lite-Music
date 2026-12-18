@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前五批已完成实现、本地检查和截图验收，剩余页面状态与集成验收继续分批。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前六批已完成实现、本地检查和截图验收，页面状态适配已收口；待对应 PR 集成与 Windows 真机验收后整体判断阶段完成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -252,6 +252,21 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 限制与非阻塞观察：640×420@200% 极端兜底中标题仅剩少量文字，是保留操作与完整时长的可接受折中；该尺寸播放栏右端裁切在前图同样存在，属于本批范围外。无头播放态由 `Cue`+`Hold` 模拟且无真实音频，`nowPlayingBars` 仅显示短横线，不能证明实机音频电平动画。骨架为代表行而非预测长内容行数。Windows 真机 DPI、中文字体回退、系统焦点/辅助技术朗读与真实悬停仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
+## 阶段 4 第六批实施记录
+
+实现 PR：[#32](https://github.com/11ximi/Lite-Music/pull/32)（分支 `feat/arc-states`，目标 `dev/2.0`，基于第五批 `c6be1ae`）。本批统一浏览与详情页空态、首载失败、信息与无权限恢复状态，作为阶段 4 页面状态适配的收口批次；不改领域/播放器/队列、已交付卡片/歌曲行、分页协议与 collection footer，不改阶段 5/6。
+
+- 共享组件：新增 `ui_state.go` 的 `pageState` 与动作按钮，支持错误、普通空、信息、登录前置与扫描中，及整页和详情紧凑两种布局。整页 64/16 DIP 图标底、28 图标、标题 20/600、正文 14/1.45、最大宽 `min(520, 可用宽度)`；安全区内居中，外层安全区 Column 约束 ScrollView 裁剪在标题栏与播放栏上沿之间，内容超过视口时可滚动到底并给焦点环留白。紧凑状态 40/10 DIP 图标底、20 图标、标题 14/600、上下 16，位于页头之后且不撑满余高。字号经 `libraryTextSize` 随 TextScale，图标/间距保持 DIP，无卡片边框阴影。
+- 语义与文案：错误态标题 `p.text`（新增通用 `Unable to load`）、完整原错误串仅出现一次且 `p.accent`，图标 `iconX`/`p.selected`；有 Sign In / Music Sources remedy 时其为主操作（`iconUser`/`iconSettings`），否则 Retry 为主操作（`iconRefresh`），次级操作使用主题表面与 `controlBorder`，保留 `sign-in/setup/retry/add-folder` 键与顺序。普通空/信息/登录前置/扫描中分别使用内容图标或 `iconUser`/文件夹图标、中性前景/底与 `p.text` 标题，不把不支持或明确需登录渲染成错误。按钮最小高 36、自然增高、标签可折行，动作行 Wrap 居中，无动作时省略动作区。
+- 调用点：`emptyHome` 的扫描中/无目录/无音乐/云未登录/默认空全部复用整页状态；`centered` 与旧 `empty` 改适配；`purchasedAlbumsPage` 不支持改信息态、明确需登录改登录前置态且不加 Retry；`sectionPage` 缺失分区改信息态。Playlist/Album/Liked/Show 使用紧凑空态，新增 Album `No songs`；liked/show 仅在 loaded 成功终态为空、非 loading、无 err、无 more 时显示空态，其余保留 pageFoot Loading/错误/Retry 互斥不叠高；Artist 双空、搜索与收藏空保持 collection footer。
+- 恢复与状态边界：详情/首页/电台/订阅播客/已购等首载加载器开始时保留旧错误、成功时清理；重试中保留错误正文与状态容器，Retry 显示 `Loading…` 且通过 `AccessDisabled`+0.5 Opacity 与移除 OnClick 阻止重入同时保持焦点，失败后回到 Retry 焦点，成功后不跳侧栏或播放器。已有数据刷新失败继续保留数据与页头。首载失败仍整页展示，不伪造详情页头；扫描中不提前显示无音乐，权限待确认不宣告空歌单；不改现有队列、只读或迟到响应隔离。新增 `No songs`、`Unable to load` 中文并保留所有既有文案。
+
+验证：新增 `TestArcState*` 覆盖整页长标题/无空格长错误/长动作标签在 880×580@200% 换行与滚动底部、主次按钮颜色/顺序、Tab/Shift+Tab、Sign In 弹窗取消后状态/焦点、重试失败/成功/禁用防重入与不跳侧栏播放器、album 空与权限待确认、liked/show footer 互斥、home 各状态、只读/队列不变、静态零帧及 640×420@200% 聚焦动作滚入安全区。非截图测试连续 `-count=5` 通过；Windows amd64 原生目标 `-count=5` 与 Windows 原生 `internal/app` 全量测试通过（`/tmp/lite-arc-states-windows-target.log`、`/tmp/lite-arc-states-windows-app-test.log`）。`make check` 通过（全量纯 Go 测试、Go/MyGo vet、六平台交叉编译；`/tmp/lite-arc-states-make-check.log`，退出码 0）。
+
+截图：前后各 210 张，后图 `/tmp/lite-arc-states/after`，前图 `/tmp/lite-arc-states/before` 由 `c6be1ae` 隔离工作树及同一临时夹具导出。覆盖 11 个整页状态 × `880×580/1180×780` × 浅深 × 100/200%，五种 tone 的 125/150%，playlist/album/liked/show 紧凑空态，artist/search/saved/权限回归，Retry/SignIn/MusicSources/AddFolder 焦点、重试 Loading 与 640×420@200% 动作折行/滚动底部。产品经理首轮抽帧发现 setup-error 640×420@200% 首屏动作进入播放栏，修复为安全区视口裁剪并保留底部滚动/焦点留白；复验八张窄窗首屏/底图及 22 张回归后结论：“阶段 4 第六批验收通过可交付，无剩余必须修复项”。结论仅覆盖本批，不等于阶段 4 整体自动完成或实机验收。
+
+限制与非阻塞观察：setup-error 在 640×420@200% 首屏主按钮需滚动后完整操作，顶部图标滚动离屏可接受；长服务名在部分分数缩放下可能出现单字尾行。Windows 真机 DPI、字体回退、系统焦点/辅助技术朗读及真实滚动行为仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -267,4 +282,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前五批已完成实现、本地检查与截图验收，剩余页面状态适配和阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
