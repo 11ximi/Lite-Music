@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前三批已完成实现、本地检查和截图验收，剩余页面状态与集成验收继续分批。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前四批已完成实现、本地检查和截图验收，剩余页面状态与集成验收继续分批。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -222,6 +222,21 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 限制与非阻塞观察：重分列不能保留首行被裁掉的精确纵向偏移；卡片仍使用已有基础字号，200% 场景主要验证页头与电台横幅的放大和边界，不据此声称所有共享卡片文字均支持放大。部分骨架与真实卡片行距有 3–5px 微差；电台播放时无封面的叠卡暂为空白，首屏失败保留原居中恢复入口。截图中的少数账号行只有图标与箭头，前图同样存在，尚未定位。Windows DPI、中文字体回退、系统焦点、真实滚动条与悬停仍待实机验证。未改版本号、创建 tag 或发布 Release。
 
+## 阶段 4 第四批实施记录
+
+实现 PR：[#30](https://github.com/11ximi/Lite-Music/pull/30)（分支 `feat/arc-media-cards`，目标 `dev/2.0`，基于第三批提交 `42dd725`，依赖 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#29](https://github.com/11ximi/Lite-Music/pull/29)）。本批统一共享媒体卡片及其文字缩放、独立动作与骨架，并处理播客搜索行；阶段 4 仍不整体标记完成，不包含阶段 5 播放页、阶段 6 设置或 `trackRow`。
+
+- 共享媒体卡：新增 `ui_media_card.go`，统一 Playlist、Album/Artist 专辑、Podcast、Radio 与 Browse 链接卡片，删除重复的 `coverCard` / `coverCardWith` / `coverPlayButton`、外层 `.OnClick`、负 margin、封面抬升、大阴影与滑入/缩放过渡。保留各调用方原有打开、播放、登录、能力和队列回调；Album、Artist 与浏览链接仍只有打开动作。
+- 组件与表单状态：基于锁定的 MyGo `v1.0.0-beta.13`，采用非交互 `Box.Group()` 稳定键容器，背景兄弟 `ButtonBase` 打开，独立兄弟 `ButtonBase` 播放；视觉内容 `PassThrough`，保留截断 Tooltip 与辅助技术子内容。打开按钮名称为完整标题，播放按钮名称为 `Play %s` 并配置 `Play` Tooltip 与简体中文译文。播放钮固定 38×38 DIP、距封面右/下各 10 DIP；静止隐藏，整卡 hover、`GroupFocusWithin` 或自身 `FocusVisible` 时即时显示，不做透明过渡。Tab 顺序为打开→播放→下一卡，Enter/Space 执行单一动作；指针进入隐藏位置时先揭示播放按钮再处理点击，不误触打开。
+- 文字与几何：方形封面 1:1、10 DIP 圆角（歌手圆形），封面到 caption 10 DIP；标题 13/500、1.35 行高、最多两行并统一预留两行槽高，短标题与长标题均从槽顶对齐；meta 12/1.3 单行、仅在有内容时显示；标题到 meta 4 DIP。尺寸经 `libraryTextSize` 随系统文本缩放，歌手名称水平居中，截断文本保留 `TooltipTruncated`。悬停细轮廓与主题焦点环绘制在卡片内容几何之外，不覆盖底部文字、不改变列宽/列距 20/行距 28 或无障碍边界。
+- 播客搜索行与骨架：`showRow` 标题 14/600、最多两行，meta 单行，描述最多两行，均为主题/系统缩放字号并带截断提示；保留 64 封面、14 间距与 10/12 内边距，行高最小 84 并随实际文字自然增长，无描述时移除描述和间距。网格与首页歌单骨架复用 `mediaCaptionSkeleton` 的两行标题槽、行高与 gap；播客单行骨架使用缩放后的标题/meta/描述几何，底部仍裁切在播放栏上方。
+
+验证：`TestArcMedia*` 在 Linux 连续 `-count=5` 通过，Windows amd64 原生测试程序连续 `-count=5` 与 Windows 原生 `internal/app` 全量通过。新增测试覆盖独立无障碍名称、Tab/Shift+Tab 顺序、Enter/Space 单次动作、隐藏位置指针揭示、悬停/离开显隐、打开/播放焦点与主题环、截断 Tooltip、短/长标题同槽对齐、125%/150%/200% 文本与字形测量、播客行像素边界/自然增高/无描述回收、长中英文及无空格名称、1000 项仅构建首屏，以及只读源写 API 为 0、打开/播放/队列/导航语义。受影响的 `TestArcCollections*` 及既有 Arc 回归测试连续 `-count=5` 通过；歌手骨架像素采样点适配标题槽增高，未放宽几何断言。最终 `make check` 通过（格式、版本、模块校验、Go/MyGo vet、全量测试与六平台交叉编译），日志 `/tmp/lite-arc-media-cards-make-check.log`，退出码文件为 `0`；首次运行的唯一失败为既有间歇性 `internal/player TestNextSongComesInAhead: still loading`，与本次改动无关，重跑通过。Windows 原生测试全量日志 `/tmp/lite-arc-media-cards-windows-app-test.log`，测试程序位于 `D:\tmp\LiteArcMediaCards`。
+
+截图：`MM_FRAMES=/tmp/lite-arc-media-cards/after CGO_ENABLED=0 go test -count=1 -run '^TestArcMediaCardFrames$' ./internal/app` 生成 158 张；相同数据与矩阵的正常/骨架/悬停前图在 `/tmp/lite-arc-media-cards/before` 共 138 张，由 `42dd725` 的隔离工作树及临时截图夹具导出，后图额外的 20 张为此前不存在独立焦点环的打开/播放焦点。Windows 原生无窗口 PNG 158 张位于 `/mnt/d/tmp/LiteArcMediaCards/frames`；首页骨架后图另导出到 `/tmp/lite-arc-media-cards/home`。矩阵覆盖 playlist、album、artist、podcast、station、link、show-row，880×580/1180×780，浅深主题，100%/125%/150%/200%，长中英文、无空格长名称、缺封面、骨架、悬停与打开/播放焦点。产品经理实现前预审并逐张/抽帧检查前后截图，结论为“阶段 4 第四批截图视觉验收通过（无必须修复项）”。
+
+限制与非阻塞观察：本批只覆盖共享媒体卡片、播客搜索行与对应骨架，不改 `trackRow` 或播放页剩余文字；不声称所有内页正文均已支持缩放。`collectionListSkeletonRow` 使用缩放后的三行代表行，200% 长内容实页自然行高可能大于骨架；首页与网格骨架复用实卡标题槽。播客行 200% 下 64 封面和 10/12 内边距保持既定规格；深色 1 DIP 悬停轮廓较淡，播放钮即时揭示为主反馈。人为先滚动再聚焦首行时焦点环上沿可能被视口裁切，属于现有列表可见区行为（前图同样存在）。重分列锚点、分页协议与骨架既有约束继续保留；Windows 真机 DPI、中文字体回退、系统焦点/辅助技术朗读与真实悬停仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -237,4 +252,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前三批已完成实现、本地检查与截图验收，剩余页面状态适配和阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前四批已完成实现、本地检查与截图验收，剩余页面状态适配和阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
