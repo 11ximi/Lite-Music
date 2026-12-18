@@ -78,6 +78,7 @@ var zhCN = map[string]string{
 
 	"Couldn't reach this source":                                "无法连接此音源",
 	"Use your music service's app to scan the sign-in QR code.": "请使用音乐服务的手机 App 扫描二维码登录。",
+	"Music Library": "音乐资料库",
 	"Music Source":  "音源",
 	"Music Sources": "音源",
 
@@ -171,6 +172,7 @@ var zhCN = map[string]string{
 	"Glass":       "透明玻璃",
 	"Transparent": "透明",
 	"Opaque":      "不透明",
+	"Adjust the window shell opacity; music content stays opaque":           "调节窗口外壳的不透明度，音乐内容区保持不透明",
 	"Changes apply immediately; text and controls stay opaque":              "立即生效，文字与控件保持清晰",
 	"Glass requires system support; otherwise an opaque background is used": "玻璃材质需要系统支持，否则使用不透明背景",
 	"Artist":             "歌手",

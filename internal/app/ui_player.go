@@ -369,7 +369,7 @@ func (a *app) volumeButton(color style.Color) {
 			style.Direction(style.Vertical),
 			style.Width(52),
 			style.Padding(11, 0, 12, 0),
-			style.Radius(12),
+			style.Radius(uiPanelRadius),
 			style.Background(pop.fill),
 			style.BorderWidth(0.5),
 			style.BorderColor(pop.edge),
@@ -415,17 +415,6 @@ func (a *app) volumeButton(color style.Color) {
 	}, ui.Placement{Side: ui.SideTop, Align: style.Center})
 }
 
-type popover struct {
-	fill, edge, track, knob style.Color
-}
-
-func popoverColors(dark bool) popover {
-	if dark {
-		return popover{fill: style.Hex("#2b2b2e"), edge: style.RGBA(255, 255, 255, 0.14), track: style.RGBA(255, 255, 255, 0.16), knob: style.Hex("#ececec")}
-	}
-	return popover{fill: style.Hex("#f6f6f6"), edge: style.RGBA(0, 0, 0, 0.12), track: style.RGBA(0, 0, 0, 0.12), knob: style.Hex("#ffffff")}
-}
-
 func (a *app) nativeVolumeSlider(pop popover) ui.Element {
 	const knob, track = 20, 4
 	volSig := ui.NewSignal(a.volume)
@@ -433,7 +422,7 @@ func (a *app) nativeVolumeSlider(pop popover) ui.Element {
 	s := ui.SliderBase(volSig, 0.0, 1.0, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.01}).
 		Key("volume").
 		Style(style.Width(knob+8), style.Height(124), style.Padding(knob/2, 0, knob/2, 0)).
-		FocusRing(false).Label(T("Volume"))
+		Label(T("Volume"))
 	s.OnChange(func() {
 		a.setVolume(volSig.Peek())
 		a.playChanged()
@@ -695,7 +684,7 @@ func (a *app) playerBar() {
 		c.Theme()
 		return a.pal
 	}, func(p palette) {
-		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, 20, 0, 20), style.Gap(20), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, 16), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(150)).Children(func() {
 				type trackKey struct {
 					has     bool
@@ -738,8 +727,9 @@ func (a *app) playerBar() {
 						return
 					}
 					infoHovered := ui.NewSignal(false)
-					info := ui.ButtonBase().Key("info").Style(style.Gap(12), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(T("Open Now Playing"))
+					info := ui.ButtonBase().Key("info").Style(style.Gap(12), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).Label(T("Open Now Playing"))
 					info.OnHover(infoHovered.Set)
+					info.Tooltip(tr.Name)
 					var mini ui.Element
 					info.Children(func() {
 						// 播放页从封面展开时，播放器隐藏自己的封面。
@@ -753,13 +743,6 @@ func (a *app) playerBar() {
 								return 1
 							}),
 						)
-						ui.Effect(func() {
-							a.watchModel()
-							c.Size().Get()
-							if b := mini.LayoutBounds(); b.W > 0 {
-								a.npFrom = b
-							}
-						})
 						mini.Children(func() {
 							imgURL := tr.Album.ImageURL
 							ui.DynamicOn(func() *ui.Bitmap {
@@ -805,18 +788,18 @@ func (a *app) playerBar() {
 				})
 			})
 
-			ui.Column().Style(style.Width(440), style.Shrink(1), style.MinWidth(300), style.Gap(0), style.Align(style.Stretch)).Children(func() {
+			ui.Column().Style(style.Width(440), style.Shrink(1), style.MinWidth(280), style.Gap(0), style.Align(style.Stretch)).Children(func() {
 				a.transport(p.text, p.muted, p.accent, 18)
 				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(-4, 0, 0, 0)).Children(func() {
 					ui.Text(func() string {
 						a.watchPlay()
 						return clock(pl.Position())
-					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(34), style.TextAlign(style.End))
+					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(playerClockWidth), style.NoShrink(true), style.SingleLine(true), style.TextAlign(style.End))
 					a.scrubber(&a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Key("bar-scrub").Style(style.Grow(1))
 					ui.Text(func() string {
 						a.watchPlay()
 						return clock(pl.Duration())
-					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(34))
+					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(playerClockWidth), style.NoShrink(true), style.SingleLine(true))
 				})
 			})
 
