@@ -269,6 +269,28 @@ func (a *app) shortcuts() {
 	})
 }
 
+// entryOfCurrent 把当前页面与它的滚动状态一并保存到历史条目。
+func (a *app) entryOfCurrent() historyEntry {
+	return historyEntry{route: a.route, page: a.pageScroll, list: a.trackListScroll}
+}
+
+// freshScroll 为一次新访问准备独立的滚动状态；历史条目继续保留旧状态。
+func (a *app) freshScroll() {
+	a.pageScroll, a.trackListScroll = ui.NewScrollState(), ui.NewScrollState()
+}
+
+// restoreEntry 复用历史访问自己的滚动状态，重绑容器时由框架恢复位置与虚拟列表行。
+func (a *app) restoreEntry(e historyEntry) {
+	if e.page == nil {
+		e.page = ui.NewScrollState()
+	}
+	if e.list == nil {
+		e.list = ui.NewScrollState()
+	}
+	a.pageScroll, a.trackListScroll = e.page, e.list
+	a.showRoute(e.route)
+}
+
 // open 保存后退历史并打开页面，即使目标已打开也关闭播放页；跨音源页面同时激活该音源。
 func (a *app) open(r route) {
 	a.nowPlaying = false
@@ -279,11 +301,20 @@ func (a *app) open(r route) {
 		a.modelChanged()
 		return
 	}
-	a.history, a.forward = append(a.history, a.route), nil
-	a.show(r)
+	a.history = append(a.history, a.entryOfCurrent())
+	a.forward = nil
+	a.freshScroll()
+	a.showRoute(r)
 }
 
+// show 采用新导航语义：打开页面并从顶部开始。
 func (a *app) show(r route) {
+	a.freshScroll()
+	a.showRoute(r)
+}
+
+// showRoute 切换路由、激活所属音源并加载内容；滚动状态由调用方准备。
+func (a *app) showRoute(r route) {
 	if r.src == "" {
 		r.src = a.route.src
 	}
@@ -292,6 +323,7 @@ func (a *app) show(r route) {
 		// 目标音源已移除，回退到当前音源首页。
 		r = route{page: pageHome, src: a.library.id}
 		lib = a.library
+		a.freshScroll()
 	}
 	a.activate(lib)
 	a.route = r
@@ -401,10 +433,10 @@ func (a *app) back() {
 	if len(a.history) == 0 {
 		return
 	}
-	a.forward = append(a.forward, a.route)
-	r := a.history[len(a.history)-1]
+	a.forward = append(a.forward, a.entryOfCurrent())
+	e := a.history[len(a.history)-1]
 	a.history = a.history[:len(a.history)-1]
-	a.show(r)
+	a.restoreEntry(e)
 }
 
 // goForward 恢复后退时离开的页面。
@@ -412,11 +444,11 @@ func (a *app) goForward() {
 	if len(a.forward) == 0 {
 		return
 	}
-	a.history = append(a.history, a.route)
-	r := a.forward[len(a.forward)-1]
+	a.history = append(a.history, a.entryOfCurrent())
+	e := a.forward[len(a.forward)-1]
 	a.forward = a.forward[:len(a.forward)-1]
 	a.nowPlaying = false
-	a.show(r)
+	a.restoreEntry(e)
 }
 
 func (a *app) sidebar() {
@@ -428,11 +460,27 @@ func (a *app) sidebar() {
 			return s.Padding(mainSidebarTop(c.TitleBar().Get()), 14, 14, 14)
 		}),
 	).DragWindow().Children(func() {
-		ui.DynamicOn(func() uint64 {
+		type sourceKey struct {
+			pal  palette
+			lang string
+			n    int
+			sig  uint64
+		}
+		ui.DynamicOn(func() sourceKey {
 			a.watchModel()
 			c.Theme()
-			return a.ensureModelRev().Peek()
-		}, func(uint64) {
+			k := sourceKey{pal: a.pal, lang: a.settings.Language, n: len(a.libs)}
+			for _, lib := range a.libs {
+				name := lib.name()
+				for i := 0; i < len(lib.id); i++ {
+					k.sig = k.sig*31 + uint64(lib.id[i])
+				}
+				for i := 0; i < len(name); i++ {
+					k.sig = k.sig*31 + uint64(name[i])
+				}
+			}
+			return k
+		}, func(sourceKey) {
 			a.sourceSwitcher()
 		})
 		ui.DynamicOn(func() bool {
@@ -444,7 +492,7 @@ func (a *app) sidebar() {
 			}
 		})
 
-		ui.ScrollView().Key("nav").TrackScroll(ensureScroll(&a.navScroll)).Style(s.Grow(1), s.Margin(0, -6), s.Padding(0, 6), s.Gap(4)).Children(func() {
+		ui.ScrollView().Key("nav").Role(ui.RoleNavigation).Label(T("Navigation")).TrackScroll(ensureScroll(&a.navScroll)).Style(s.Grow(1), s.Margin(0, -6), s.Padding(4, 6), s.Gap(4)).Children(func() {
 			type navKey struct {
 				src       string
 				page      pageKind
@@ -454,8 +502,6 @@ func (a *app) sidebar() {
 				searchSrc string
 				mineN     int
 				savedN    int
-				mineCol   bool
-				savedCol  bool
 				dark      bool
 				lang      string
 				canPl     bool
@@ -510,8 +556,6 @@ func (a *app) sidebar() {
 					searchSrc: a.searched.src,
 					mineN:     len(a.mine),
 					savedN:    len(a.saved),
-					mineCol:   a.mineCollapsed,
-					savedCol:  a.savedCollapsed,
 					dark:      dark,
 					lang:      a.settings.Language,
 					canPl:     a.can("playlists"),
@@ -553,7 +597,7 @@ func (a *app) navItem(icon *ui.SVG, label string, r route) {
 		bg = p.selected
 		hoverBg = p.selected
 	}
-	b := ui.ButtonBase().Key(label).Style(
+	b := ui.ButtonBase().Key(label).Label(label).AccessSelected(selected).Style(
 		s.Height(uiControlHeight), s.Padding(0, 10), s.Gap(10), s.Radius(uiControlRadius),
 		s.Align(s.Center), s.Justify(s.Start),
 		s.Background(bg),
@@ -565,8 +609,8 @@ func (a *app) navItem(icon *ui.SVG, label string, r route) {
 		color = p.accent
 	}
 	b.Children(func() {
-		ui.Icon(icon).Style(s.Width(17), s.Height(17), s.TextColor(color))
-		ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(p.text))
+		ui.Icon(icon).Style(s.Width(17), s.Height(17), s.NoShrink(true), s.TextColor(color))
+		ui.Text(label).TooltipTruncated().Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(p.text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 	})
 	b.OnClick(func() {
 		a.open(r)
@@ -714,12 +758,6 @@ func (a *app) pageTop() {
 }
 
 func (a *app) content() {
-	// 在切换新页面时重置滚动位置（复用同一 *ui.ScrollState 实例，保持外部观察者绑定不断开）。
-	if a.scrolled != a.route {
-		ensureScroll(&a.trackListScroll).ScrollTo(0, 0)
-		ensureScroll(&a.pageScroll).ScrollTo(0, 0)
-		a.scrolled = a.route
-	}
 	switch a.route.page {
 	case pageHome:
 		a.homePage()
@@ -1059,8 +1097,16 @@ func (a *app) sourceSwitcher() {
 		return
 	}
 	p := a.pal
-	const height = 24
+	const height = 36
 	chosen := ui.NewSignal(a.library.id)
+	ui.Watch(func() string {
+		a.watchModel()
+		return a.library.id
+	}, func(next, _ string) {
+		if chosen.Peek() != next {
+			chosen.Set(next)
+		}
+	})
 	ui.Watch(chosen.Get, func(next, prev string) {
 		if next != prev && next != a.library.id {
 			a.switchSource(next)
@@ -1068,7 +1114,8 @@ func (a *app) sourceSwitcher() {
 	})
 	sel := ui.SelectBase(chosen)
 	triggerAttrs := []s.Attr{
-		s.Height(height), s.Padding(0, 7), s.Gap(4), s.Radius(7), s.Align(s.Center),
+		s.Width(s.Fill), s.Height(height), s.Padding(0, 10), s.Gap(8), s.Radius(8),
+		s.Align(s.Center), s.Justify(s.Start), s.NoShrink(true),
 		s.Dynamic(func() s.Attr {
 			if sel.Open() {
 				return s.Background(p.hover)
@@ -1076,24 +1123,25 @@ func (a *app) sourceSwitcher() {
 			return s.Background(s.Transparent)
 		}),
 		s.Hover(s.Background(p.hover)),
+		s.Pressed(s.Background(p.press)),
 	}
-	triggerAttrs = append(triggerAttrs, s.AlignSelf(s.Start), s.Margin(0, 0, 4, -7), s.MaxWidth(sidebarWidth-28))
-	sel.Trigger.Key("source").Label(T("Music Source")).Style(triggerAttrs...).Children(func() {
-		ui.Text(a.name()).Style(
-			s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
-			s.TextColor(func() s.Color {
-				if sel.Open() {
-					return p.text
-				}
-				return p.muted
-			}),
+	sel.Trigger.Key("source").Label(T("Music Source")).Description(func() string {
+		a.watchModel()
+		return a.name()
+	}).Style(triggerAttrs...).Children(func() {
+		ui.Text(func() string {
+			a.watchModel()
+			return a.name()
+		}).TooltipTruncated().Style(
+			s.FontSize(13.5), s.FontWeight(600), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0),
+			s.TextColor(p.text),
 		)
-		ui.Icon(iconUpDown).Style(s.Width(11), s.Height(11), s.TextColor(p.faint))
+		ui.Icon(iconUpDown).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.TextColor(p.muted))
 	})
 	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
 		panel.Style(
-			s.Margin(6, 0, 0, 0), s.Padding(5), s.Gap(1), s.MinWidth(180), s.MaxWidth(sidebarWidth+60),
+			s.Margin(6, 0, 0, 0), s.Padding(5), s.Gap(1), s.MinWidth(sidebarWidth-28), s.MaxWidth(sidebarWidth+60),
 			s.Radius(uiPanelRadius), s.Background(pop.fill), s.BorderWidth(1), s.BorderColor(pop.edge),
 			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}),
 		)

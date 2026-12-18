@@ -26,7 +26,7 @@ func shellTestApp(t *testing.T) *app {
 	tracks[0].Duration = 60_000_000
 	a.playlists["10"] = &music.Playlist{ID: "10", Name: "Evening Walks", Owner: "Alex", ImageURL: "cover:0", Tracks: tracks}
 	a.route = route{page: pagePlaylist, src: "fake", id: "10"}
-	a.history = []route{{page: pageHome, src: "fake"}}
+	a.history = []historyEntry{{route: route{page: pageHome, src: "fake"}}}
 	a.pl.Cue(append([]music.Track(nil), tracks...))
 	a.pl.Hold(5 * time.Minute)
 	return a

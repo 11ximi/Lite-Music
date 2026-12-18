@@ -150,6 +150,7 @@ var zhCN = map[string]string{
 	"About %s":                               "关于%s",
 	"About This Episode":                     "节目简介",
 	"Account":                                "账户",
+	"Navigation":                             "导航",
 	"Add":                                    "添加",
 	"Add Folder…":                            "添加文件夹…",
 	"Add a Music Folder":                     "添加音乐文件夹",

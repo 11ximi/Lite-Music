@@ -160,16 +160,19 @@ func (a *app) deleteChosen() {
 	}
 	pl := lib.mine[i]
 	lib.mine = slices.Delete(slices.Clone(lib.mine), i, i+1)
-	// 移除指向已删除歌单的历史，返回上一页。
-	gone := func(r route) bool { return r.page == pagePlaylist && r.src == lib.id && r.id == id }
+	// 移除指向已删除歌单的历史，返回上一页及其滚动位置。
+	gone := func(e historyEntry) bool {
+		return e.route.page == pagePlaylist && e.route.src == lib.id && e.route.id == id
+	}
 	a.history = slices.DeleteFunc(a.history, gone)
 	a.forward = slices.DeleteFunc(a.forward, gone)
-	if gone(a.route) {
-		r := route{page: pageHome, src: lib.id}
+	if a.route.page == pagePlaylist && a.route.src == lib.id && a.route.id == id {
+		e := historyEntry{route: route{page: pageHome, src: lib.id}}
 		if n := len(a.history); n > 0 {
-			r, a.history = a.history[n-1], a.history[:n-1]
+			e = a.history[n-1]
+			a.history = a.history[:n-1]
 		}
-		a.show(r)
+		a.restoreEntry(e)
 	} else {
 		a.modelChanged()
 	}
