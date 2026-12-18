@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23 与阶段 1 PR #24 待合入；阶段 1 与阶段 2 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24 与阶段 2 PR #25 待合入；阶段 1 与阶段 2 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -141,7 +141,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 2 实施记录
 
-实现 PR：阶段 2 功能 PR，目标 `dev/2.0`；分支 `feat/arc-shell`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23) 与阶段 1 PR [#24](https://github.com/11ximi/Lite-Music/pull/24) 作为依赖。
+实现 PR：[#25](https://github.com/11ximi/Lite-Music/pull/25)，目标 `dev/2.0`；分支 `feat/arc-shell`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23) 与阶段 1 PR [#24](https://github.com/11ximi/Lite-Music/pull/24) 作为依赖。
 
 - 外壳与纸面：`ui_shell.go` 将外缘、侧栏、间隙统一为同一外壳表面（外缘/间隙 `8 DIP`，侧栏保持 `232 DIP`）；主内容为单层 `14 DIP` 圆角、`1 DIP` 细边框的不透明纸面，页头与播放栏都位于面板内。`palette.paper()` 固定内容纸面 `A=255`，圆角外露出外壳。
 - 安全区与材质：按当前 `TitleBar.Height/Bottom/Left/Right` 在窗口坐标动态避让，不新增全宽标题栏，全屏零安全区自动撤销；空白页头保留拖动区域。材质不透明度只作用于外壳，壁纸仅在外壳与间隙显示并通过主题染色保持次级文字可读；`ReduceTransparency` / `HighContrast` 回退实色且不写回用户材质配置。
