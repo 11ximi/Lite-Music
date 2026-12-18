@@ -169,7 +169,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 4 首批实施记录
 
-本批范围为共享页头、详情页与列表可用性，分支 `feat/arc-library`，目标 `dev/2.0`；依赖尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#26](https://github.com/11ximi/Lite-Music/pull/26)。首页推荐结构、大集合卡片虚拟化及其余页面状态继续按页面拆后续 PR，阶段 4 不据此标记完成。
+实现 PR：[#27](https://github.com/11ximi/Lite-Music/pull/27)。本批范围为共享页头、详情页与列表可用性，分支 `feat/arc-library`，目标 `dev/2.0`；依赖尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#26](https://github.com/11ximi/Lite-Music/pull/26)。首页推荐结构、大集合卡片虚拟化及其余页面状态继续按页面拆后续 PR，阶段 4 不据此标记完成。
 
 - 共享详情：`ui_library.go` 为歌单、专辑、歌手、播客、喜欢和推荐分区统一 `176/144 DIP` 封面、`20 DIP` 间距、`22/600` 两行标题和 `24 DIP` 页头后间距；歌手保留圆形，其他封面圆角 `14 DIP`。副信息 `13`、描述 `12.5` 最多两行，文本子节点提供截断 Tooltip 与完整无障碍名。喜欢封面采用主题色。
 - 动作与文本：详情文字的显式 DIP 字号通过 `libraryTextSize` 跟随系统文本缩放；测试确认 150% 下标题实际增高，覆盖 125%/150%/200% 截图。动作保留原有能力与顺序，整颗按钮不收缩并可折行；宽度不足时移到页头全宽。空歌单显示说明并禁用播放/随机播放，保持当前队列；权限待确认沿用禁用行为。
