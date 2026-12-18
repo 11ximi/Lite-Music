@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23、阶段 1 PR #24 与阶段 2 PR #25 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -154,7 +154,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 3 实施记录
 
-实现 PR：阶段 3 功能 PR，目标 `dev/2.0`；分支 `feat/arc-navigation`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23)、阶段 1 PR [#24](https://github.com/11ximi/Lite-Music/pull/24) 与阶段 2 PR [#25](https://github.com/11ximi/Lite-Music/pull/25) 作为依赖。
+实现 PR：[#26](https://github.com/11ximi/Lite-Music/pull/26)，目标 `dev/2.0`；分支 `feat/arc-navigation`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23)、阶段 1 PR [#24](https://github.com/11ximi/Lite-Music/pull/24) 与阶段 2 PR [#25](https://github.com/11ximi/Lite-Music/pull/25) 作为依赖。
 
 - 音源切换器：仅多音源时显示，高 `36 DIP`、填满侧栏内宽 `204 DIP`、水平 `10 DIP`、间距 `8 DIP`、圆角 `8 DIP`；名称 `13.5/600`、`p.text`、单行省略，文本子节点使用 `TooltipTruncated`，触发器向无障碍描述当前源名。沿用 `SelectBase`，键盘确认/取消后焦点回触发器；切源时保持触发器身份，选择当前源不写历史、不重置滚动。
 - 导航与分组：保留一个主导航组与音源自带 `Navigation` 顺序、能力过滤，不新增 Discover/Library 或“导航/播放列表”总标题，也不改造成树；侧栏滚动区暴露 `RoleNavigation`。导航行 `36` 高、`padding 10`、`gap 10`、图标 `17 DIP`；歌单行 `34` 高、`22 DIP` 封面；账号行 `40` 高。所有行名称单行省略，选中态统一 `p.selected`，导航图标 `p.accent`、文字 `p.text`，并通过 `AccessSelected` 暴露状态；文本子节点提供截断 Tooltip，完整无障碍名称由 `Label` 读取。
