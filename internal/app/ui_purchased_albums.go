@@ -71,7 +71,7 @@ func (a *app) purchasedAlbumsPage() {
 		return
 	}
 	a.scrollPage(func() {
-		ui.Row().Style(s.Padding(0, 12, 0, 12), s.Gap(12), s.Align(s.Start)).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
 			ui.Box().Style(s.Grow(1)).Children(func() { a.heading(a.builtinTitle("purchasedAlbums"), "") })
 			iconButton(iconRefresh, 16, a.pal.muted, T("Refresh Purchased Albums")).Key("refresh-purchased").
 				Disabled(lib.purchasedAlbumsPaged.loading).OnClick(func() {
@@ -80,7 +80,7 @@ func (a *app) purchasedAlbumsPage() {
 				a.modelChanged()
 			})
 		})
-		ui.Box().Style(s.Padding(0, 12, 0, 12)).Children(func() { a.albumGrid(lib.purchasedAlbums) })
+		a.albumGrid(lib.purchasedAlbums)
 		a.pageFoot(&lib.purchasedAlbumsPaged, func() { a.loadPurchasedAlbums(lib) })
 		if lib.purchasedAlbumsPaged.loaded && len(lib.purchasedAlbums) == 0 {
 			a.empty(T("Albums you purchase on NetEase will show here"))

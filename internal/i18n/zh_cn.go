@@ -408,6 +408,7 @@ var zhCN = map[string]string{
 	"Now Playing Style":                                                                 "播放页样式",
 	"Show the song playing as its cover, or as a record or a cassette turning as it plays": "播放页中歌曲的样子：封面，或随播放转动的黑胶唱片、磁带",
 	"Cover":                              "封面",
+	"This playlist is empty":             "此歌单暂无歌曲",
 	"Vinyl":                              "黑胶唱片",
 	"Cassette":                           "磁带",
 	"Stage Style":                        "律动效果",

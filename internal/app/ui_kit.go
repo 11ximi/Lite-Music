@@ -30,6 +30,7 @@ const (
 	shellInset         = 8
 	shellGap           = 8
 	shellBorder        = 1
+	listToolsHeight    = 36
 	playerClockWidth   = 52
 	shellWallpaperTint = 0.8
 )
@@ -241,7 +242,7 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 	)
 }
 
-func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
+func pillButton(icon *ui.SVG, label string, bg, fg style.Color, font ...func() float32) ui.Element {
 	hoverFill := bg.Mix(style.RGB(255, 255, 255), 0.12)
 	b := ui.ButtonBase().Style(
 		style.Height(uiControlHeight), style.Padding(0, 16), style.Gap(8),
@@ -255,7 +256,11 @@ func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
 		if icon != nil {
 			ui.Icon(icon).Style(style.Width(14), style.Height(14))
 		}
-		ui.Text(label).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+		fontSize := style.FontSize(14)
+		if len(font) > 0 {
+			fontSize = style.FontSize(font[0])
+		}
+		ui.Text(label).Style(fontSize, style.FontWeight(600), style.SingleLine(true))
 	})
 	return b
 }

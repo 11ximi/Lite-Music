@@ -67,47 +67,43 @@ func (a *app) albumHeader(d *albumData) {
 	p := a.pal
 	al := &d.album.Album
 	tracks := d.album.Tracks
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
-		ui.Box().Style(style.Width(212), style.Height(212), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
-			a.coverFill(al.ImageURL, 600, 14)
-		})
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-			ui.Text(T("Album")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-			ui.Text(al.Name).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
-			ui.RichText(func() {
-				for i, ar := range al.Artists {
-					if i > 0 {
-						ui.Text(", ")
-					}
-					if ar.ID != "" && a.can("artist") {
-						a.link(ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
-					} else {
-						ui.Text(ar.Name)
-					}
+	a.detailHeader(false, func(radius float32) {
+		a.coverFill(al.ImageURL, 600, radius)
+	}, func() {
+		ui.Text(T("Album")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+		detailTitle(al.Name)
+		ui.RichText(func() {
+			for i, ar := range al.Artists {
+				if i > 0 {
+					ui.Text(", ")
 				}
-				meta := []string{i18n.Songs(len(tracks))}
-				if al.Released != "" {
-					meta = append([]string{al.Released}, meta...)
+				if ar.ID != "" && a.can("artist") {
+					a.link(ar.Name, p.muted, p.text, route{page: pageArtist, id: ar.ID})
+				} else {
+					ui.Text(ar.Name)
 				}
-				sep := ""
-				if len(al.Artists) > 0 {
-					sep = " · "
-				}
-				ui.Text(sep + strings.Join(meta, " · "))
-			}).Style(style.FontSize(13), style.TextColor(p.muted))
-			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				a.playButtons(tracks)
-				if a.can("saveAlbum") {
-					icon, label := iconPlus, TC("Save", "library")
-					if al.Saved {
-						icon, label = iconCheck, T("Saved")
-					}
-					pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("save-album").OnClick(func() {
-						a.toggleAlbumSaved(a.library, d)
-					})
-				}
+			}
+			meta := []string{i18n.Songs(len(tracks))}
+			if al.Released != "" {
+				meta = append([]string{al.Released}, meta...)
+			}
+			sep := ""
+			if len(al.Artists) > 0 {
+				sep = " · "
+			}
+			ui.Text(sep + strings.Join(meta, " · "))
+		}).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+	}, func() {
+		a.playButtons(tracks)
+		if a.can("saveAlbum") {
+			icon, label := iconPlus, TC("Save", "library")
+			if al.Saved {
+				icon, label = iconCheck, T("Saved")
+			}
+			detailButton(icon, label, p.hover.Over(p.bg), p.text).Key("save-album").OnClick(func() {
+				a.toggleAlbumSaved(a.library, d)
 			})
-		})
+		}
 	})
 }
 
@@ -167,8 +163,8 @@ func (a *app) loadSavedAlbums(lib *library) {
 func (a *app) savedAlbumsPage() {
 	lib := a.library
 	a.scrollPage(func() {
-		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.heading(a.builtinTitle("savedAlbums"), "") })
-		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.albumGrid(lib.savedAlbums) })
+		a.heading(a.builtinTitle("savedAlbums"), "")
+		a.albumGrid(lib.savedAlbums)
 		a.pageFoot(&lib.savedAlbumsPaged, func() {
 			a.loadSavedAlbums(lib)
 			a.modelChanged()
@@ -205,7 +201,7 @@ func (a *app) albumCard(al *music.Album) {
 	p := a.pal
 	id := al.ID
 	hovered := ui.NewSignal(false)
-	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(al.Name)
+	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).Label(al.Name)
 	card.OnHover(hovered.Set)
 	card.Children(func() {
 		art := ui.Box().Style(
@@ -225,7 +221,7 @@ func (a *app) albumCard(al *music.Album) {
 			}),
 		)
 		art.Children(func() { a.coverFill(al.ImageURL, 400, 10) })
-		ui.Text(al.Name).Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35))
+		ui.Text(al.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.MaxLines(2), style.LineHeight(1.35))
 		var meta []string
 		if a.route.page != pageArtist && len(al.Artists) > 0 {
 			meta = append(meta, artistNames(al.Artists))

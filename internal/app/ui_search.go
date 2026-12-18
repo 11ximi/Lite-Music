@@ -246,7 +246,7 @@ func (a *app) artistCard(ar *music.Artist) {
 	p := a.pal
 	id := ar.ID
 	hovered := ui.NewSignal(false)
-	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(ar.Name)
+	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).Label(ar.Name)
 	card.OnHover(func(in bool) { hovered.Set(in) })
 	card.Children(func() {
 		art := ui.Box().Style(
@@ -259,7 +259,7 @@ func (a *app) artistCard(ar *music.Artist) {
 			}),
 		)
 		art.Children(func() { a.coverFill(ar.ImageURL, 400, 999) })
-		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
+		ui.Text(ar.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
 	})
 	card.OnClick(func() {
 		if a.can("artist") {
