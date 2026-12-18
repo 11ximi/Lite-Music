@@ -183,17 +183,36 @@ func (a *app) homeFeatureSkeleton(s shimmer, k featureGeometry) {
 }
 
 func (a *app) homeTrackSkeletonRow(s shimmer, i int) {
-	ui.Row().Key(i).Style(style.Height(54), style.NoShrink(true), style.Padding(0, 12), style.Gap(14), style.Align(style.Center)).Children(func() {
-		ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			s.text(13, 1.3).Style(style.Width(12))
-		})
-		s.bone(6).Style(style.Width(38), style.Height(38))
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-			s.text(14, 1.3).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
-			s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
-		})
-		ui.Row().Style(style.Width(52), style.NoShrink(true), style.Justify(style.End)).Children(func() {
-			s.text(12.5, 1.3).Style(style.Width(30))
+	a.trackSkeletonRow(s, i, true, pageHome)
+}
+
+// trackSkeletonRow 复用真实歌曲行的列宽、文字槽与缩放高度。
+func (a *app) trackSkeletonRow(s shimmer, i int, covers bool, page pageKind) {
+	c := ui.Current()
+	ui.DynamicOn(func() trackRowMetrics { return trackRowMetricsFor(c, page, covers) }, func(k trackRowMetrics) {
+		ui.Row().Key(i).Style(
+			style.Width(style.Fill), style.Height(k.rowHeight), style.MinWidth(0), style.NoShrink(true),
+			style.Padding(trackRowPadY, trackRowPadX), style.Gap(trackRowGap), style.Align(style.Center),
+		).Children(func() {
+			ui.Box().Style(style.Width(k.indexWidth), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				s.text(k.indexFont, 1.3).Style(style.Width(k.indexFont * 12 / 13))
+			})
+			if k.showCover {
+				s.bone(6).Style(style.Width(trackRowCover), style.Height(trackRowCover))
+			}
+			ui.Column().Style(style.Grow(3), style.Basis(0), style.MinWidth(0), style.Gap(trackRowLineGap)).Children(func() {
+				s.text(k.titleSize, trackRowTitleLead).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
+				s.text(k.subSize, trackRowSubLead).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
+			})
+			if k.showAlbum {
+				ui.Box().Style(style.Grow(2), style.Basis(0), style.MinWidth(0)).Children(func() {
+					s.text(k.subSize, trackRowSubLead).Style(style.Width(style.Percent(boneWidth(i+3) * 0.8)))
+				})
+			}
+			ui.Box().Style(style.Width(trackRowHeart), style.Height(trackRowHeart), style.NoShrink(true))
+			ui.Row().Style(style.Width(k.durationWidth), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+				s.text(k.durationFont, 1.3).Style(style.Width(k.durationFont * 2.4))
+			})
 		})
 	})
 }
@@ -216,41 +235,73 @@ func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
 		c := ui.Current()
 		top, _ := a.insets()
 		a.underTop, a.underBottom = false, true
-		type layoutKey struct {
-			rows int
-			wide bool
-		}
 		ui.Column().Key("skeleton").Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(func() style.Edges {
 			return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12)
 		})).Children(func() {
 			a.startMark()
 			ui.Box().Style(style.Padding(0, 12)).Children(header)
-			ui.DynamicOn(func() layoutKey {
+			ui.DynamicOn(func() int {
 				sz := c.Size().Get()
-				return layoutKey{rows: max(8, int(sz.Height/54)), wide: mainContentWidth(c) > 820}
-			}, func(k layoutKey) {
-				for i := range k.rows {
-					ui.Row().Key(i).Style(style.Height(54), style.NoShrink(true), style.Padding(0, 12, 0, 12), style.Gap(14), style.Align(style.Center)).Children(func() {
-						ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.text(13, 1.3).Style(style.Width(12)) })
-						if covers {
-							s.bone(6).Style(style.Width(38), style.Height(38))
-						}
-						ui.Column().Style(style.Grow(3), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-							s.text(14, 1.3).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
-							s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
-						})
-						if k.wide {
-							ui.Box().Style(style.Grow(2), style.Basis(0), style.MinWidth(0)).Children(func() {
-								s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+3) * 0.8)))
-							})
-						}
-						ui.Box().Style(style.Width(32), style.Height(32))
-						ui.Row().Style(style.Width(52), style.NoShrink(true), style.Justify(style.End)).Children(func() { s.text(12.5, 1.3).Style(style.Width(30)) })
-					})
+				h := trackRowMetricsFor(c, a.route.page, covers).rowHeight
+				return max(8, int(sz.Height/max(1, h)))
+			}, func(rows int) {
+				for i := range rows {
+					a.trackSkeletonRow(s, i, covers, a.route.page)
 				}
 			})
 		})
 		a.locateToolbar(-1, nil)
+	})
+}
+
+// episodeSkeleton 按节目单集的实际页头、间距与行高绘制加载占位。
+func (a *app) episodeSkeleton(s shimmer) {
+	a.listSurface(func() {
+		c := ui.Current()
+		top, _ := a.insets()
+		a.underTop, a.underBottom = false, false
+		ui.Column().Key("episode-skeleton").Style(
+			style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip),
+			style.Padding(func() style.Edges {
+				return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12)
+			}),
+		).Children(func() {
+			a.startMark()
+			ui.Box().Style(style.Padding(0, 12)).Children(func() {
+				a.detailHeaderSkeleton(s, false)
+				ui.Text(T("Episodes")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 12, 0))
+			})
+			type episodeLayout struct {
+				rows int
+				k    episodeRowMetrics
+			}
+			ui.DynamicOn(func() episodeLayout {
+				k := episodeRowMetricsFor(c)
+				return episodeLayout{rows: max(6, int(c.Size().Get().Height/max(1, k.rowHeight))), k: k}
+			}, func(l episodeLayout) {
+				for i := range l.rows {
+					a.episodeSkeletonRow(s, i, l.k)
+				}
+			})
+			a.endMark()
+		})
+	})
+}
+
+func (a *app) episodeSkeletonRow(s shimmer, i int, k episodeRowMetrics) {
+	ui.Row().Key(i).Style(
+		style.Width(style.Fill), style.Height(k.rowHeight), style.MinWidth(0), style.NoShrink(true),
+		style.Padding(trackRowPadY, trackRowPadX), style.Gap(trackRowGap), style.Align(style.Center),
+	).Children(func() {
+		s.bone(6).Style(style.Width(episodeRowCover), style.Height(episodeRowCover))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(trackRowLineGap)).Children(func() {
+			s.text(k.titleSize, episodeRowTitleLead).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
+			s.text(k.subSize, trackRowSubLead).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
+		})
+		ui.Box().Style(style.Width(episodePlaySlot), style.Height(16), style.NoShrink(true))
+		ui.Row().Style(style.Width(k.durationWidth), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+			s.text(k.durationFont, 1.3).Style(style.Width(k.durationFont * 2.4))
+		})
 	})
 }
 

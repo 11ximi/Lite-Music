@@ -3,7 +3,6 @@ package app
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -132,11 +131,10 @@ func (a *app) showPage() {
 			return
 		}
 		s := a.pageShimmer()
-		a.trackSkeleton(s, true, func() { a.playlistHeaderSkeleton(s) })
+		a.episodeSkeleton(s)
 		return
 	}
 	show := d.show
-	cur := a.pl.Current()
 	header := func() {
 		a.detailHeader(false, func(radius float32) {
 			a.coverFill(show.ImageURL, 600, radius)
@@ -198,7 +196,7 @@ func (a *app) showPage() {
 				a.endMark()
 			})
 		default:
-			a.episodeRow(d, i-1, cur)
+			a.episodeRow(d, i-1)
 		}
 	}).Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
 		Style(style.Grow(1), style.Padding(func() style.Edges {
@@ -211,44 +209,6 @@ func episodeCount(n int) string {
 		return T("1 episode")
 	}
 	return Tf("%d episodes", n)
-}
-
-func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
-	p := a.pal
-	tr := &d.episodes[i]
-	playing := sameTrack(cur, tr)
-	bg, hoverBg := style.Transparent, p.hover
-	if playing {
-		bg, hoverBg = p.accent.Alpha(0.08), p.accent.Alpha(0.08)
-	}
-	row := ui.ButtonBase().Key(tr.ID).Style(
-		style.Height(60), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(8), style.Align(style.Center),
-		style.Background(bg),
-		style.Hover(style.Background(hoverBg)),
-	).Label(tr.Name).Disabled(tr.Unavailable).ContextMenu(a.songItems(tr, ""))
-	row.Children(func() {
-		cover := tr.Album.ImageURL
-		if cover == "" {
-			cover = d.show.ImageURL
-		}
-		a.cover(cover, 96, 40, 6)
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-			title := ui.Text(tr.Name).TooltipTruncated().Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
-			if playing {
-				title.Style(style.TextColor(p.accent))
-			}
-			if tr.Published != "" {
-				ui.Text(tr.Published).Style(style.FontSize(12), style.TextColor(p.muted))
-			}
-		})
-		if playing {
-			a.nowPlayingBars()
-		}
-		ui.Text(clock(time.Duration(tr.Duration)*time.Millisecond)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(playerClockWidth), style.NoShrink(true), style.SingleLine(true))
-	})
-	row.OnClick(func() {
-		a.playTrack(d.episodes, i)
-	})
 }
 
 func (a *app) showRow(show *music.Show) {

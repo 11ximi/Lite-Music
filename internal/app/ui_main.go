@@ -158,7 +158,6 @@ func (a *app) view() {
 				}
 				a.pl.TogglePlay()
 			}
-			root.OnShortcut(b.Mods, key, toggle)
 			ui.Shortcut(b.Mods, key, toggle)
 		})
 

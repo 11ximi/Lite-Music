@@ -99,6 +99,23 @@ func TestArcMediaCardIndependentActions(t *testing.T) {
 	}
 }
 
+func TestArcMediaCardPointerOnTitleOpensOnce(t *testing.T) {
+	a := newTestApp()
+	a.pal = paletteFor(ui.LightTheme())
+	opened, played := 0, 0
+	tt := newTester(t, cardActionsView(a, &opened, &played), 500, 500)
+	settled(tt)
+	title, ok := tt.AccessByRole(ui.RoleText, "Evening")
+	if !ok {
+		t.Fatal("card title missing")
+	}
+	tt.ClickAt(title.Bounds.Center())
+	settled(tt)
+	if opened != 1 || played != 0 {
+		t.Fatalf("clicking title did not open once: opened=%d played=%d", opened, played)
+	}
+}
+
 func TestArcMediaCardPointerRevealsPlayBeforePress(t *testing.T) {
 	a := newTestApp()
 	a.pal = paletteFor(ui.LightTheme())

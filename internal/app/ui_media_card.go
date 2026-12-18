@@ -31,6 +31,8 @@ func (a *app) mediaCard(spec mediaCardSpec) {
 	root := ui.Box().Key(spec.key).Group().Style(style.MinWidth(0), style.Radius(uiControlRadius))
 	hovered := ui.NewSignal(false)
 	root.OnHover(hovered.Set)
+	// 带有截断 Tooltip 的标题会接收指针；根节点承接它，使点击标题仍打开卡片且只触发一次。
+	root.OnClick(spec.onOpen)
 	root.Children(func() {
 		ui.ButtonBase().Key("open").Label(spec.title).Style(
 			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
