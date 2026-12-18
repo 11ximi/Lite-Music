@@ -159,83 +159,72 @@ func (a *app) artistPage() {
 		tab = artistSongs
 	}
 	if tab == artistAlbums {
-		a.scrollPage(func() {
-			header()
-			a.albumGrid(d.page.Albums)
-			if len(d.page.Albums) == 0 {
-				a.empty(T("No albums"))
-			}
+		albums := d.page.Albums
+		empty := ""
+		if len(albums) == 0 {
+			empty = T("No albums")
+		}
+		a.virtualCollection(collectionSpec{
+			grid: true, minWidth: 156, count: len(albums),
+			itemKey: func(i int) string { return albums[i].ID },
+			header:  header,
+			item:    func(i int) { a.albumCard(&albums[i]) },
+			footer:  func() { a.collectionStatus(empty) },
 		})
 		return
 	}
 	a.trackRows(d.page.Tracks, true, header)
 }
 
-// scrollPage 使卡片页与歌曲列表使用相同内缩，切换标签后标题位置保持一致。
-func (a *app) scrollPage(content func()) {
-	top, bottom := a.insets()
-	a.underTop, a.underBottom = false, false
-	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
-		a.startMark()
-		defer a.endMark()
-		content()
-	})
-}
-
 func (a *app) empty(msg string) {
 	ui.Text(msg).Style(style.FontSize(13), style.TextColor(a.pal.muted), style.Padding(40, 0), style.AlignSelf(style.Center))
 }
-
-const artistPhotoSize = 212
 
 func (a *app) artistHeader(d *artistData) {
 	p := a.pal
 	ar := &d.page.Artist
 	songs := d.page.Tracks
 	lib := a.library
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 8, 0)).Children(func() {
-		ui.Box().Style(style.Width(artistPhotoSize), style.Height(artistPhotoSize), style.Radius(artistPhotoSize/2), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
-			a.coverFill(ar.ImageURL, 600, artistPhotoSize/2)
-		})
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-			ui.Text(T("Artist")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-			ui.Text(ar.Name).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
-			var meta []string
-			if len(songs) > 0 {
-				meta = append(meta, i18n.Songs(len(songs)))
+	a.detailHeader(true, func(radius float32) {
+		a.coverFill(ar.ImageURL, 600, radius)
+	}, func() {
+		ui.Text(T("Artist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+		detailTitle(ar.Name)
+		var meta []string
+		if len(songs) > 0 {
+			meta = append(meta, i18n.Songs(len(songs)))
+		}
+		if n := len(d.page.Albums); n == 1 {
+			meta = append(meta, T("1 album"))
+		} else if n > 1 {
+			meta = append(meta, Tf("%d albums", n))
+		}
+		ui.Text(strings.Join(meta, " · ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+	}, func() {
+		if len(songs) > 0 {
+			a.playButtons(songs)
+		}
+		if a.can("followArtist") {
+			icon, label := iconPlus, T("Follow")
+			if ar.Following {
+				icon, label = iconCheck, T("Following")
 			}
-			if n := len(d.page.Albums); n == 1 {
-				meta = append(meta, T("1 album"))
-			} else if n > 1 {
-				meta = append(meta, Tf("%d albums", n))
-			}
-			ui.Text(strings.Join(meta, " · ")).Style(style.FontSize(13), style.TextColor(p.muted))
-			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				if len(songs) > 0 {
-					a.playButtons(songs)
-				}
-				if a.can("followArtist") {
-					icon, label := iconPlus, T("Follow")
-					if ar.Following {
-						icon, label = iconCheck, T("Following")
-					}
-					pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("follow-artist").OnClick(func() {
-						a.toggleFollow(lib, d)
-					})
-				}
+			detailButton(icon, label, p.hover.Over(p.bg), p.text).Key("follow-artist").OnClick(func() {
+				a.toggleFollow(lib, d)
 			})
-		})
+		}
 	})
 	title := T("Songs")
 	if d.tab == artistAlbums || len(songs) == 0 {
 		title = T("Albums")
 	}
-	ui.Row().Style(style.Align(style.Center), style.Margin(34, 0, 14, 0)).Children(func() {
-		ui.Text(title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3))
+	ui.Row().Style(style.Align(style.Center), style.Margin(0, 0, 14, 0), style.Gap(12), style.Wrap(true)).Children(func() {
+		ui.Text(title).Style(style.FontSize(uiSectionSize), style.FontWeight(600))
 		ui.Spacer()
 		if len(songs) > 0 && len(d.page.Albums) > 0 {
 			segmented(d.tab, func(next int) {
 				d.tab = next
+				ensureScroll(&a.trackListScroll).ScrollTo(0, 0)
 				a.modelChanged()
 			}, T("Songs"), T("Albums"))
 		}
@@ -243,21 +232,6 @@ func (a *app) artistHeader(d *artistData) {
 }
 
 func (a *app) artistHeaderSkeleton(s shimmer) {
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 8, 0)).Children(func() {
-		s.bone(artistPhotoSize/2).Style(style.Width(artistPhotoSize), style.Height(artistPhotoSize))
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-			s.text(12, 1.3).Style(style.Width(24))
-			s.text(30, 1.2).Style(style.Width(style.Percent(32)))
-			s.text(13, 1.3).Style(style.Width(160))
-			ui.Column().Style(style.Margin(2, 0, 0, 0)).Children(func() {
-				s.text(12.5, 1.45).Style(style.Width(style.Percent(78)))
-				s.text(12.5, 1.45).Style(style.Width(style.Percent(52)))
-			})
-			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				s.bone(18).Style(style.Width(92), style.Height(36))
-				s.bone(18).Style(style.Width(120), style.Height(36))
-			})
-		})
-	})
-	a.section(T("Songs"))
+	a.detailHeaderSkeleton(s, true)
+	ui.Text(T("Songs")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 14, 0))
 }
