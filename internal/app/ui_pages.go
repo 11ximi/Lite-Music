@@ -26,12 +26,12 @@ func (a *app) heading(title, sub string) {
 		if sub != "" {
 			ui.Text(sub).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(a.pal.muted), style.LetterSpacing(0.4))
 		}
-		ui.Text(title).Role(ui.RoleHeading).Level(1).TooltipTruncated().Style(style.FontSize(uiTitleSize), style.FontWeight(600), style.LineHeight(1.28), style.LetterSpacing(-0.3), style.MaxLines(2))
+		ui.Text(title).Role(ui.RoleHeading).Level(1).TooltipTruncated().Style(style.FontSize(libraryTextSize(uiTitleSize)), style.FontWeight(600), style.LineHeight(1.28), style.LetterSpacing(-0.3), style.MaxLines(2), style.MinWidth(0))
 	})
 }
 
 func (a *app) section(title string) ui.Element {
-	return ui.Text(title).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.LineHeight(1.375), style.Margin(uiGroupGap, 0, 12, 0))
+	return ui.Text(title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LineHeight(1.375), style.Margin(uiGroupGap, 0, 12, 0), style.MinWidth(0))
 }
 
 func (a *app) homeHello(now time.Time) {
@@ -40,67 +40,6 @@ func (a *app) homeHello(now time.Time) {
 		hello = Tf("%s, %s", hello, a.account.Name)
 	}
 	a.heading(hello, i18n.Today(now))
-}
-
-// homePage 优先显示自定义首页，否则显示最近播放和歌单，无内容则引导开始使用。
-func (a *app) homePage() {
-	c := ui.Current()
-	now := c.Now()
-	lib := a.library
-	if lib.home != nil && len(lib.home.Sections) > 0 {
-		a.browseRows(lib.home, "", func() { a.homeHello(now) })
-		return
-	}
-	loading := lib.homeLoading || !lib.started || lib.accountUnknown()
-	// 等待自定义首页确认无内容后才回退，避免先显示歌单再被替换。
-	nothing := len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0 || lib.can("home") && loading
-	if nothing && !loading {
-		if lib.homeErr != "" {
-			a.centered(lib.homeErr, func() {
-				a.loadHome(lib)
-				a.modelChanged()
-			})
-			return
-		}
-		a.emptyHome()
-		return
-	}
-	top, bottom := a.insets()
-	a.underTop, a.underBottom = false, false
-	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(style.Grow(1), style.Padding(func() style.Edges {
-		return style.Pad(top+pageGap, pagePadding(c)-12, bottom+48, pagePadding(c)-12)
-	})).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
-		a.startMark()
-		defer a.endMark()
-		ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.homeHello(now) })
-		if nothing {
-			a.homeSkeleton(a.pageShimmer(), lib.can("home"))
-			return
-		}
-		if len(lib.recent) > 0 {
-			ui.Box().Style(style.Padding(0, 12, 0, 12)).Children(func() { a.section(T("Recently Played")).Style(style.Margin(0, 0, 8, 0)) })
-			recent := lib.recent[:min(len(lib.recent), 8)]
-			for i := range recent {
-				a.trackRow(recent, i, true, "")
-			}
-		}
-		lists := append(append([]music.Playlist(nil), lib.mine...), lib.saved...)
-		if len(lists) > 0 {
-			ui.Column().Style(style.Padding(0, 12, 0, 12)).Children(func() {
-				a.section(T("Playlists"))
-				ui.Box().Style(
-					style.Dynamic(func() style.Attr {
-						return style.Columns(style.Repeat(a.columns(168), style.Fr(1)))
-					}),
-					style.GapX(20), style.GapY(28),
-				).Children(func() {
-					for i := range lists {
-						a.playlistCard(&lists[i])
-					}
-				})
-			})
-		}
-	})
 }
 
 // pickFolders 在协程中打开阻塞的原生文件夹对话框，测试可替换。

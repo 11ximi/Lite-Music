@@ -207,7 +207,7 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 		margin = 0
 	}
 	ui.Row().Style(style.Margin(margin, 12, 14, 12), style.Align(style.Baseline)).Children(func() {
-		ui.Text(sec.Title).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+		ui.Text(sec.Title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		if pageID == "" && len(sec.Playlists) > 0 {
 			loading := a.library.homeLoading
 			refresh := roundButton(16, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)

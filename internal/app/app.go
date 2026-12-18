@@ -96,7 +96,6 @@ type app struct {
 	toast      string       // 只显示一次的消息
 	toastErr   bool         // 当前主窗口提示是否为错误样式
 	homeToast  bool         // 下次首页加载完成后提示已刷新
-	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
 	trackListScroll *ui.ScrollState
@@ -104,7 +103,9 @@ type app struct {
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
 	pageScroll      *ui.ScrollState
 	navScroll       *ui.ScrollState
-	browseRowsCache browseRowsCache // 当前浏览页的分行结果，刷新或列数变化后重建
+	browseRowsCache browseRowsCache         // 当前浏览页的分行结果，刷新或列数变化后重建
+	homeRows        homeRowsCache           // 默认首页的分行结果，数量或列数变化后重建
+	homeAnchors     map[*ui.ScrollState]int // 重分列后待恢复的首页歌单锚点，滚动状态在返回时沿用
 
 	mineCollapsed, savedCollapsed bool
 
