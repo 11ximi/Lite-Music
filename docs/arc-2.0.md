@@ -186,7 +186,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 4 第二批实施记录
 
-实现 PR：待创建（分支 `feat/arc-home`，目标 `dev/2.0`，基于批次依赖 [#27](https://github.com/11ximi/Lite-Music/pull/27)）。本批范围为首页推荐卡与默认首页集合，仍不标记阶段 4 完成；其余集合卡片页、列表分页与页面状态继续按批处理。
+实现 PR：[#28](https://github.com/11ximi/Lite-Music/pull/28)（分支 `feat/arc-home`，目标 `dev/2.0`，基于批次依赖 [#27](https://github.com/11ximi/Lite-Music/pull/27)）。本批范围为首页推荐卡与默认首页集合，仍不标记阶段 4 完成；其余集合卡片页、列表分页与页面状态继续按批处理。
 
 - 推荐卡：`ui_daily.go` 改用 `p.raised` 单一表面、`p.hairline` 细边和 `14 DIP` 圆角；封面在可用宽 `620 DIP` 起采用 `112`，否则 `88 DIP`，内边距同时取 `20/16 DIP`。标题基础 `16/600` 两行、摘要 `13` `p.muted` 两行，显式字号经 `libraryTextSize` 跟随文本缩放；删除渐变、模糊图、巨日期、唱片叠放、滑出、反光、沟槽和持续旋转。保留卡片打开原分区/MorePage、独立播放/暂停/恢复、登录入口、宽窗三首推荐曲目及原有曲目菜单。
 - 响应式与动作：`homeFeatureGeometry` 在可用宽 `1040 DIP` 起显示三首曲目；文本列不足 `320×TextScale` 时整个动作区移到封面/文字行下方，右侧 `236×TextScale` 曲目列无法与 `320×TextScale` 文本共存时整列移到下方。动作按钮不收缩、最小高 `36 DIP`，整颗按钮可折行，播放按钮按最长状态标签预留宽度；`Play` 使用 `accent/onAccent`，登录使用主题次级表面与识别边框。
