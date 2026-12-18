@@ -237,6 +237,10 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 限制与非阻塞观察：本批只覆盖共享媒体卡片、播客搜索行与对应骨架，不改 `trackRow` 或播放页剩余文字；不声称所有内页正文均已支持缩放。`collectionListSkeletonRow` 使用缩放后的三行代表行，200% 长内容实页自然行高可能大于骨架；首页与网格骨架复用实卡标题槽。播客行 200% 下 64 封面和 10/12 内边距保持既定规格；深色 1 DIP 悬停轮廓较淡，播放钮即时揭示为主反馈。人为先滚动再聚焦首行时焦点环上沿可能被视口裁切，属于现有列表可见区行为（前图同样存在）。重分列锚点、分页协议与骨架既有约束继续保留；Windows 真机 DPI、中文字体回退、系统焦点/辅助技术朗读与真实悬停仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
+## 阶段 4 第五批实施记录（收尾中）
+
+草稿 PR：[#31](https://github.com/11ximi/Lite-Music/pull/31)（分支 `feat/arc-tracks`，基于 `69e11d5`）。已实现歌曲/单集行共享缩放几何、独立播放/链接/喜欢/右键菜单与不可播原因，骨架共用 metrics；移除重复 root shortcut 使聚焦按钮 Space 优先且普通 Space 仍切播，补媒体卡标题点击回退。`TestArcTrackRow*` 非截图测试连续 `-count=5`、Windows 原生目标测试 `-count=5` 与 `make check` 通过（日志 `/tmp/lite-arc-track-rows-make-check.log`，退出码 0）；前后截图各 248 张位于 `/tmp/lite-arc-track-rows/before`、`/tmp/lite-arc-track-rows/after`。待最终产品经理逐张验收、远端 CI 与 Windows 原生全量测试后再转正式交付；阶段 4 仍不标记完成。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
