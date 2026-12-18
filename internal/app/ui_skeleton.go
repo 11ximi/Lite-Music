@@ -198,24 +198,6 @@ func (a *app) homeTrackSkeletonRow(s shimmer, i int) {
 	})
 }
 
-// playlistCardsSkeleton 按最小列宽绘制 n 张歌单骨架，freq 控制更新频率行。
-func (a *app) playlistCardsSkeleton(s shimmer, n int, min float32, freq bool) {
-	ui.Box().Style(style.Columns(func() style.TrackList { return style.Repeat(a.columns(min), style.Fr(1)) }), style.GapX(20), style.GapY(28)).Children(func() {
-		for i := range n {
-			ui.Column().Key(i).Style(style.Gap(10), style.Align(style.Stretch)).Children(func() {
-				s.bone(10).Style(style.AspectRatio(1))
-				ui.Column().Style(style.Gap(0)).Children(func() {
-					s.text(13, 1.35).Style(style.Width(style.Percent(92)))
-					s.text(13, 1.35).Style(style.Width(style.Percent(boneWidth(i))))
-				})
-				if freq {
-					s.text(12, 1.3).Style(style.Width(style.Percent(40)), style.Margin(-6, 0, 0, 0))
-				}
-			})
-		}
-	})
-}
-
 // homePlaylistCardsSkeleton 按实际首页列数绘制与歌单卡相同的首屏占位。
 func (a *app) homePlaylistCardsSkeleton(s shimmer, cols, n int) {
 	ui.Box().Style(style.Padding(0, 12), style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.Margin(0, 0, cardRowGap, 0)).Children(func() {

@@ -459,14 +459,15 @@ func segmented(selected int, onChange func(int), labels ...string) {
 
 // paged 保存分页加载状态。
 type paged struct {
-	loaded  bool // 首页是否已加载
-	loading bool
-	more    bool   // 已加载页面之后是否还有下一页
-	err     string // 上一页失败原因
+	loaded      bool // 首页是否已加载
+	loading     bool
+	more        bool   // 已加载页面之后是否还有下一页
+	err         string // 上一页失败原因
+	notifiedErr string // 已处理的离屏错误，随分页缓存一同释放，避免重复 Toast。
 }
 
-// pageFoot 在列表底部距视口一屏内时请求下一页，失败时提供重试。
-func (a *app) pageFoot(pg *paged, next func()) {
+// pageFoot 在列表底部距视口一屏内时请求下一页，失败时提供重试；可选文案用于空集合的固定页脚。
+func (a *app) pageFoot(pg *paged, next func(), empty ...string) {
 	c := ui.Current()
 	foot := ui.Row().Key("foot").Style(style.Height(56), style.Gap(12), style.Align(style.Center), style.Justify(style.Center))
 	foot.Children(func() {
@@ -478,6 +479,8 @@ func (a *app) pageFoot(pg *paged, next func()) {
 			ui.Button(T("Retry")).Key("retry").OnClick(func() {
 				next()
 			})
+		case len(empty) > 0 && empty[0] != "":
+			a.footMessage(empty[0])
 		}
 	})
 	pScroll := ensureScroll(&a.pageScroll)

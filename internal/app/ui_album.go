@@ -162,29 +162,28 @@ func (a *app) loadSavedAlbums(lib *library) {
 
 func (a *app) savedAlbumsPage() {
 	lib := a.library
-	a.scrollPage(func() {
-		a.heading(a.builtinTitle("savedAlbums"), "")
-		a.albumGrid(lib.savedAlbums)
-		a.pageFoot(&lib.savedAlbumsPaged, func() {
-			a.loadSavedAlbums(lib)
-			a.modelChanged()
-		})
-		if lib.savedAlbumsPaged.loaded && len(lib.savedAlbums) == 0 {
-			a.empty(T("Albums you save will show here"))
-		}
-	})
-}
-
-func (a *app) albumGrid(albums []music.Album) {
-	ui.Box().Style(
-		style.Dynamic(func() style.Attr {
-			return style.Columns(style.Repeat(a.columns(156), style.Fr(1)))
-		}),
-		style.GapX(20), style.GapY(28),
-	).Children(func() {
-		for i := range albums {
-			a.albumCard(&albums[i])
-		}
+	header := func() { a.heading(a.builtinTitle("savedAlbums"), "") }
+	if len(lib.savedAlbums) == 0 && !lib.savedAlbumsPaged.loaded && lib.savedAlbumsPaged.loading {
+		a.collectionSkeleton(a.pageShimmer(), collectionSkeletonSpec{grid: true, minWidth: 156, header: header})
+		return
+	}
+	albums := lib.savedAlbums
+	empty := ""
+	if lib.savedAlbumsPaged.loaded && len(albums) == 0 {
+		empty = T("Albums you save will show here")
+	}
+	a.virtualCollection(collectionSpec{
+		grid: true, minWidth: 156, count: len(albums),
+		itemKey: func(i int) string { return albums[i].ID },
+		header:  header,
+		item:    func(i int) { a.albumCard(&albums[i]) },
+		footer: func() {
+			a.pageFoot(&lib.savedAlbumsPaged, func() {
+				a.loadSavedAlbums(lib)
+				a.modelChanged()
+			}, empty)
+		},
+		paged: &lib.savedAlbumsPaged,
 	})
 }
 

@@ -159,32 +159,21 @@ func (a *app) artistPage() {
 		tab = artistSongs
 	}
 	if tab == artistAlbums {
-		a.scrollPage(func() {
-			header()
-			a.albumGrid(d.page.Albums)
-			if len(d.page.Albums) == 0 {
-				a.empty(T("No albums"))
-			}
+		albums := d.page.Albums
+		empty := ""
+		if len(albums) == 0 {
+			empty = T("No albums")
+		}
+		a.virtualCollection(collectionSpec{
+			grid: true, minWidth: 156, count: len(albums),
+			itemKey: func(i int) string { return albums[i].ID },
+			header:  header,
+			item:    func(i int) { a.albumCard(&albums[i]) },
+			footer:  func() { a.collectionStatus(empty) },
 		})
 		return
 	}
 	a.trackRows(d.page.Tracks, true, header)
-}
-
-// scrollPage 使卡片页与歌曲列表使用相同内缩，切换标签后标题位置保持一致。
-func (a *app) scrollPage(content func()) {
-	c := ui.Current()
-	top, bottom := a.insets()
-	a.underTop, a.underBottom = false, false
-	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(
-		style.Grow(1), style.Padding(func() style.Edges {
-			return style.Pad(top+pageGap, pagePadding(c)-12, bottom+32, pagePadding(c)-12)
-		}),
-	).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
-		a.startMark()
-		defer a.endMark()
-		ui.Column().Style(style.Padding(0, 12)).Children(content)
-	})
 }
 
 func (a *app) empty(msg string) {
@@ -235,6 +224,7 @@ func (a *app) artistHeader(d *artistData) {
 		if len(songs) > 0 && len(d.page.Albums) > 0 {
 			segmented(d.tab, func(next int) {
 				d.tab = next
+				ensureScroll(&a.trackListScroll).ScrollTo(0, 0)
 				a.modelChanged()
 			}, T("Songs"), T("Albums"))
 		}

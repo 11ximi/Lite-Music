@@ -101,11 +101,12 @@ type app struct {
 	trackListScroll *ui.ScrollState
 	locateCache     locateCache
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
-	pageScroll      *ui.ScrollState
-	navScroll       *ui.ScrollState
-	browseRowsCache browseRowsCache         // 当前浏览页的分行结果，刷新或列数变化后重建
-	homeRows        homeRowsCache           // 默认首页的分行结果，数量或列数变化后重建
-	homeAnchors     map[*ui.ScrollState]int // 重分列后待恢复的首页歌单锚点，滚动状态在返回时沿用
+	pageScroll        *ui.ScrollState
+	navScroll         *ui.ScrollState
+	browseRowsCache   browseRowsCache         // 当前浏览页的分行结果，刷新或列数变化后重建
+	homeRows          homeRowsCache           // 默认首页的分行结果，数量或列数变化后重建
+	homeAnchors       map[*ui.ScrollState]int // 重分列后待恢复的首页歌单锚点，滚动状态在返回时沿用
+	collectionAnchors map[*ui.ScrollState]int // 集合卡片页重分列后待恢复的首个可见项
 
 	mineCollapsed, savedCollapsed bool
 
