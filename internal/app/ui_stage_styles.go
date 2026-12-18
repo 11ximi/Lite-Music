@@ -219,7 +219,7 @@ func (a *app) partitaLine(l *lyrics.Line, pos time.Duration, f, h, fade float32,
 			widths := make([]float32, len(words))
 			seed := float64(words[0].Start/time.Millisecond) / 1000
 			for i, w := range words {
-				widths[i] = ui.ShapeText(w.Text, mygostyle.Of(mygostyle.Font(uiFont), mygostyle.FontSize(f), mygostyle.FontWeight(800)), 0).Width
+				widths[i] = ui.ShapeText(w.Text, mygostyle.Of(mygostyle.Font(brandFont), mygostyle.FontSize(f), mygostyle.FontWeight(800)), 0).Width
 				ws := seed + float64(i)*7.13
 				shapes[i] = wordShape{
 					x:      (lineRandom(ws, 1) - 0.5) * 12,
@@ -353,7 +353,7 @@ func tiltLine(l *lyrics.Line, pos time.Duration, w, fade float32, accent mygosty
 			text += w.Text
 		}
 		text = strings.TrimSpace(text)
-		tw := ui.ShapeText(text, mygostyle.Of(mygostyle.Font(uiFont), mygostyle.FontSize(size), mygostyle.FontWeight(mygostyle.Weight(weight))), 0).Width
+		tw := ui.ShapeText(text, mygostyle.Of(mygostyle.Font(brandFont), mygostyle.FontSize(size), mygostyle.FontWeight(mygostyle.Weight(weight))), 0).Width
 		return tw + float32(utf8.RuneCountInString(text))*size*spacing
 	}
 	widest := func(parts []tiltPart) float32 {

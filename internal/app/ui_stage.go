@@ -49,7 +49,7 @@ func stageShapes(l *lyrics.Line, f float32) []wordShape {
 	shapes := make([]wordShape, len(l.Words))
 	widths := make([]float32, len(l.Words))
 	for i, w := range l.Words {
-		widths[i] = ui.ShapeText(w.Text, style.Of(style.Font(uiFont), style.FontSize(f), style.FontWeight(800)), 0).Width
+		widths[i] = ui.ShapeText(w.Text, style.Of(style.Font(brandFont), style.FontSize(f), style.FontWeight(800)), 0).Width
 	}
 	for i := range l.Words {
 		ws := seed + float64(i)
@@ -84,7 +84,7 @@ func spaceWords(shapes []wordShape, widths []float32, gap float32) {
 func (a *app) stage(tr *music.Track, accent style.Color) {
 	c := ui.Current()
 	pl := a.pl
-	box := ui.Box().Key("stage").Style(style.Grow(1))
+	box := ui.Box().Key("stage").Style(style.Grow(1), style.Font(brandFont))
 	a.npRise(box, 1)
 	// 静默区间用热评占据中央，歌词接近隐藏，见 ui_quiet.go。
 	q := a.startQuiet(func() *music.Track { return pl.Current() }, pl.Lyrics)

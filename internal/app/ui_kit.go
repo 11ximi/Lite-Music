@@ -10,19 +10,87 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
+// Arc 的尺寸以 DIP 表示；共享控件与代表性页面使用同一套基线。
+const (
+	contentBackgroundLight = "#faf8f5"
+	contentBackgroundDark  = "#211f1e"
+	// 原生窗口启动与材质回退也使用同一内容底色，避免首帧显示旧主题。
+	materialBackground = "light-dark(" + contentBackgroundLight + ", " + contentBackgroundDark + ")"
+
+	pagePad            = 24
+	pageGap            = 8
+	uiTitleSize        = 22
+	uiSectionSize      = 16
+	uiBodySize         = 14
+	uiCaptionSize      = 12
+	uiControlHeight    = 36
+	uiControlRadius    = 8
+	uiPanelRadius      = 14
+	uiGroupGap         = 20
+	shellInset         = 8
+	shellGap           = 8
+	shellBorder        = 1
+	playerClockWidth   = 52
+	shellWallpaperTint = 0.8
+)
+
 type palette struct {
-	dark      bool
-	bg        style.Color // 内容背景
-	sidebar   style.Color // 侧栏下方无材质区域
-	text      style.Color
-	muted     style.Color
-	faint     style.Color
-	hairline  style.Color
-	hover     style.Color
-	press     style.Color
-	accent    style.Color
-	onAccent  style.Color
-	cardShade style.Color
+	dark          bool
+	bg            style.Color // 内容纸面；旧页面暂保留 bg 命名。
+	sidebar       style.Color // 主题外壳；完整外壳布局在阶段 2 迁移。
+	raised        style.Color // 设置卡片与浮层承载面。
+	surface       style.Color // 输入、按钮和分段控件的中性表面。
+	text          style.Color
+	muted         style.Color
+	faint         style.Color // 旧页面的时长等有效信息仍保持次级文字对比度。
+	hairline      style.Color // 装饰分隔线，不用于识别输入控件。
+	controlBorder style.Color
+	hover         style.Color
+	press         style.Color
+	selected      style.Color
+	accent        style.Color
+	onAccent      style.Color
+	focus         style.Color
+	danger        style.Color
+	warning       style.Color
+	success       style.Color
+	cardShade     style.Color
+}
+
+// paper 恢复内容纸面的不透明度；材质调节后的 bg 只供旧窗口表面兼容使用。
+func (p palette) paper() style.Color {
+	paper := p.bg
+	paper.A = 255
+	return paper
+}
+
+func (p palette) solidShell() style.Color {
+	shell := p.sidebar
+	shell.A = 255
+	return shell
+}
+
+// wallpaperWash 在浅色照片上提亮、深色照片上压暗，让次级文字保持对比度。
+func (p palette) wallpaperWash() style.Color {
+	wash := p.solidShell()
+	if !p.dark {
+		wash = wash.Mix(p.raised, 0.4)
+	}
+	return wash
+}
+
+// applyTheme 将框架控件也接入应用颜色，避免 Select、Button 和浮层各用一套配色。
+func applyTheme(t *ui.Theme, p palette) {
+	t.Background, t.Surface = p.bg, p.surface
+	t.SurfaceHover, t.SurfacePressed = p.hover, p.press
+	t.Text, t.TextMuted = p.text, p.muted
+	t.Border, t.BorderStrong = p.controlBorder, p.controlBorder
+	t.Focus, t.Selection = p.focus, p.selected
+	t.Danger, t.Warning, t.Success = p.danger, p.warning, p.success
+	t.Scrollbar = p.muted.Alpha(0.55)
+	t.Radius, t.FontSize, t.Spacing = uiControlRadius, uiBodySize, 4
+	t.FocusRingWidth, t.FocusRingOffset = 2, 2
+	useAccent(t, p)
 }
 
 // useAccent 同步主题悬停和按下颜色；此前主按钮悬停会变回框架蓝色。
@@ -39,33 +107,77 @@ func useAccent(t *ui.Theme, p palette) {
 func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
-			dark:      true,
-			bg:        style.Hex("#141416"),
-			sidebar:   style.Hex("#1c1c1f"),
-			text:      style.Hex("#f5f5f7"),
-			muted:     style.RGBA(235, 235, 245, 0.56),
-			faint:     style.RGBA(235, 235, 245, 0.3),
-			hairline:  style.RGBA(255, 255, 255, 0.07),
-			hover:     style.RGBA(255, 255, 255, 0.06),
-			press:     style.RGBA(255, 255, 255, 0.1),
-			accent:    style.Oklch(0.66, 0.2, 22),
-			onAccent:  style.Hex("#ffffff"),
-			cardShade: style.RGBA(0, 0, 0, 0.45),
+			dark:          true,
+			bg:            style.Hex(contentBackgroundDark),
+			sidebar:       style.Hex("#302b2a"),
+			raised:        style.Hex("#35302d"),
+			surface:       style.Hex("#302b2a"),
+			text:          style.Hex("#f2ece7"),
+			muted:         style.Hex("#bdb0a8"),
+			faint:         style.Hex("#bdb0a8"),
+			hairline:      style.Hex("#514843"),
+			controlBorder: style.Hex("#9c8980"),
+			hover:         style.Hex("#3d3531"),
+			press:         style.Hex("#4a3d37"),
+			selected:      style.Hex("#503733"),
+			accent:        style.Hex("#f09a91"),
+			onAccent:      style.Hex("#2d1c1a"),
+			focus:         style.Hex("#f4b4aa"),
+			danger:        style.Hex("#f09a91"),
+			warning:       style.Hex("#e7c27c"),
+			success:       style.Hex("#91c5a5"),
+			cardShade:     style.RGBA(0, 0, 0, 0.28),
 		}
 	}
 	return palette{
-		bg:        style.Hex("#ffffff"),
-		sidebar:   style.Hex("#f4f4f6"),
-		text:      style.Hex("#1d1d1f"),
-		muted:     style.RGBA(60, 60, 67, 0.62),
-		faint:     style.RGBA(60, 60, 67, 0.32),
-		hairline:  style.RGBA(0, 0, 0, 0.07),
-		hover:     style.RGBA(0, 0, 0, 0.04),
-		press:     style.RGBA(0, 0, 0, 0.08),
-		accent:    style.Oklch(0.6, 0.21, 24),
-		onAccent:  style.Hex("#ffffff"),
-		cardShade: style.RGBA(0, 0, 0, 0.16),
+		bg:            style.Hex(contentBackgroundLight),
+		sidebar:       style.Hex("#e9dcd8"),
+		raised:        style.Hex("#ffffff"),
+		surface:       style.Hex("#f3eeea"),
+		text:          style.Hex("#2c2725"),
+		muted:         style.Hex("#615650"),
+		faint:         style.Hex("#615650"),
+		hairline:      style.Hex("#ded6d0"),
+		controlBorder: style.Hex("#8a7b72"),
+		hover:         style.Hex("#f0e7e2"),
+		press:         style.Hex("#e5d8d1"),
+		selected:      style.Hex("#e9d0cc"),
+		accent:        style.Hex("#9f352f"),
+		onAccent:      style.Hex("#ffffff"),
+		focus:         style.Hex("#9f352f"),
+		danger:        style.Hex("#9f352f"),
+		warning:       style.Hex("#79530c"),
+		success:       style.Hex("#28613f"),
+		cardShade:     style.RGBA(44, 39, 37, 0.12),
 	}
+}
+
+type popover struct {
+	fill, edge, track, knob style.Color
+}
+
+func popoverColors(dark bool) popover {
+	p := paletteFor(&ui.Theme{Dark: dark})
+	knob := p.text
+	if !dark {
+		knob = p.raised
+	}
+	return popover{fill: p.raised, edge: p.controlBorder, track: p.controlBorder, knob: knob}
+}
+
+// pagePadding follows the viewport so the minimum window keeps usable content.
+func pagePadding(c *ui.Context) float32 {
+	if c.Size().Get().Width < 1000 {
+		return 16
+	}
+	return pagePad
+}
+
+func detailCoverSize(c *ui.Context) float32 {
+	if c.Size().Get().Width < 1000 {
+		return 144
+	}
+	return 176
 }
 
 func measureTextWidth(text string, size float32) float32 {
@@ -132,8 +244,8 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 func pillButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
 	hoverFill := bg.Mix(style.RGB(255, 255, 255), 0.12)
 	b := ui.ButtonBase().Style(
-		style.Height(36), style.Padding(0, 18, 0, 18), style.Gap(8),
-		style.Radius(999), style.Align(style.Center),
+		style.Height(uiControlHeight), style.Padding(0, 16), style.Gap(8),
+		style.Radius(uiControlRadius), style.Align(style.Center),
 		style.TextColor(fg), style.Background(bg),
 		ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}),
 		style.Hover(style.Background(hoverFill)),
@@ -285,10 +397,8 @@ func segmented(selected int, onChange func(int), labels ...string) {
 		w := measureTextWidth(l, 13)
 		width = max(width, w+26)
 	}
-	track, capsule, divider := style.RGBA(0, 0, 0, 0.06), style.RGB(255, 255, 255), style.RGBA(0, 0, 0, 0.13)
-	if dark {
-		track, capsule, divider = style.RGBA(255, 255, 255, 0.08), style.RGBA(255, 255, 255, 0.24), style.RGBA(255, 255, 255, 0.13)
-	}
+	pal := paletteFor(&ui.Theme{Dark: dark})
+	track, capsule, divider := pal.surface, pal.raised, pal.controlBorder.Alpha(0.5)
 	selSig := ui.NewSignal(selected)
 	ready := false
 	ui.Watch(selSig.Get, func(next, prev int) {
@@ -359,7 +469,7 @@ func (a *app) pageFoot(pg *paged, next func()) {
 		case pg.loading:
 			ui.Text(T("Loading…")).Style(style.FontSize(12.5), style.TextColor(a.pal.muted))
 		case pg.err != "":
-			ui.Text(pg.err).Style(style.FontSize(12.5), style.TextColor(a.pal.muted))
+			ui.Text(pg.err).Style(style.FontSize(uiCaptionSize), style.TextColor(a.pal.accent), style.MaxLines(2), style.Shrink(1), style.MinWidth(0))
 			ui.Button(T("Retry")).Key("retry").OnClick(func() {
 				next()
 			})
@@ -419,12 +529,13 @@ func (a *app) showSettingsToast(msg string, isErr bool) {
 
 // appToastViewport 按 Lite-Music 深浅主题统一渲染浮层提示，避免默认反色白块，
 // 并按窗口布局锚定在内容区居中、避开侧栏分割线和底部播放栏。
-func appToastViewport(pFn func() palette, leftFn, bottomFn func() float32, maxWidth float32) {
+func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float32, maxWidth float32) {
+	c := ui.Current()
 	ui.ToastViewportBase(func(viewport ui.Element) {
 		viewport.Style(
 			style.Position(style.Absolute),
 			style.Left(func() style.Length { return style.Px(leftFn()) }),
-			style.Right(0),
+			style.Right(func() style.Length { return style.Px(rightFn()) }),
 			style.Bottom(func() style.Length { return style.Px(bottomFn()) }),
 			style.Align(style.Center),
 			style.Gap(8),
@@ -432,16 +543,8 @@ func appToastViewport(pFn func() palette, leftFn, bottomFn func() float32, maxWi
 	}, func(toast ui.ToastParts) {
 		p := pFn()
 		isErr := toast.Type == toastTypeError
-		fill := style.RGBA(255, 255, 255, 0.97)
-		border := style.RGBA(0, 0, 0, 0.10)
-		shadowColor := style.RGBA(0, 0, 0, 0.16)
+		fill, border, shadowColor := p.raised, p.controlBorder, p.cardShade
 		shadowY, shadowBlur := float32(8), float32(24)
-		if p.dark {
-			fill = style.RGBA(38, 38, 42, 0.96)
-			border = style.RGBA(255, 255, 255, 0.12)
-			shadowColor = style.RGBA(0, 0, 0, 0.50)
-			shadowY, shadowBlur = 10, 28
-		}
 		if isErr {
 			if p.dark {
 				fill = fill.MixOklab(p.accent, 0.08)
@@ -456,8 +559,10 @@ func appToastViewport(pFn func() palette, leftFn, bottomFn func() float32, maxWi
 			style.Align(style.Start),
 			style.Gap(8),
 			style.Padding(9, 14),
-			style.Radius(12),
-			style.MaxWidth(maxWidth),
+			style.Radius(uiPanelRadius),
+			style.MaxWidth(func() style.Length {
+				return style.Px(max(0, min(maxWidth, c.Size().Get().Width-leftFn()-rightFn()-32)))
+			}),
 			style.Background(fill),
 			style.BorderWidth(1),
 			style.BorderColor(border),
