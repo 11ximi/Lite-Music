@@ -164,50 +164,65 @@ func (a *app) searchPage() {
 			a.trackSkeleton(a.pageShimmer(), true, header)
 			return
 		}
+		empty := ""
+		if d.page.loaded && len(d.res.Tracks) == 0 {
+			empty = T("Nothing found")
+		}
 		a.trackRows(d.res.Tracks, true, header, func() {
-			a.pageFoot(&d.page, more)
-			a.searchEmpty(d)
+			a.pageFoot(&d.page, more, empty)
 		})
 		return
 	}
-	a.scrollPage(func() {
-		header()
-		res := &d.res
+	res := &d.res
+	count := 0
+	var key func(int) string
+	var render func(int)
+	switch r.kind {
+	case music.SearchArtists:
+		count = len(res.Artists)
+		key = func(i int) string { return res.Artists[i].ID }
+		render = func(i int) { a.artistCard(&res.Artists[i]) }
+	case music.SearchAlbums:
+		count = len(res.Albums)
+		key = func(i int) string { return res.Albums[i].ID }
+		render = func(i int) { a.albumCard(&res.Albums[i]) }
+	case music.SearchPlaylists:
+		count = len(res.Playlists)
+		key = func(i int) string { return res.Playlists[i].ID }
+		render = func(i int) { a.playlistCard(&res.Playlists[i]) }
+	case music.SearchShows:
+		count = len(res.Shows)
+		key = func(i int) string { return res.Shows[i].ID }
+		render = func(i int) { a.showRow(&res.Shows[i]) }
+	}
+	if !d.page.loaded && d.page.loading {
+		spec := collectionSkeletonSpec{grid: true, minWidth: 156, header: header}
 		switch r.kind {
 		case music.SearchArtists:
-			ui.Box().Style(style.Columns(func() style.TrackList { return style.Repeat(a.columns(132), style.Fr(1)) }), style.GapX(20), style.GapY(28)).Children(func() {
-				for i := range res.Artists {
-					a.artistCard(&res.Artists[i])
-				}
-			})
-		case music.SearchAlbums:
-			a.albumGrid(res.Albums)
-		case music.SearchPlaylists:
-			ui.Box().Style(style.Columns(func() style.TrackList { return style.Repeat(a.columns(156), style.Fr(1)) }), style.GapX(20), style.GapY(28)).Children(func() {
-				for i := range res.Playlists {
-					a.playlistCard(&res.Playlists[i])
-				}
-			})
+			spec.minWidth, spec.round = 132, true
+		case music.SearchAlbums, music.SearchPlaylists:
+			spec.minWidth = 156
 		case music.SearchShows:
-			for i := range res.Shows {
-				a.showRow(&res.Shows[i])
-			}
+			spec.grid = false
 		}
-		if !d.page.loaded && d.page.loading {
-			ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
-				a.playlistCardsSkeleton(a.pageShimmer(), cols, 156, false)
-			})
-			return
-		}
-		a.pageFoot(&d.page, more)
-		a.searchEmpty(d)
-	})
-}
-
-func (a *app) searchEmpty(d *searchData) {
-	if d.page.loaded && d.res.Len() == 0 {
-		a.empty(T("Nothing found"))
+		a.collectionSkeleton(a.pageShimmer(), spec)
+		return
 	}
+	grid, minWidth := true, float32(156)
+	switch r.kind {
+	case music.SearchArtists:
+		minWidth = 132
+	case music.SearchShows:
+		grid = false
+	}
+	empty := ""
+	if d.page.loaded && count == 0 {
+		empty = T("Nothing found")
+	}
+	a.virtualCollection(collectionSpec{
+		grid: grid, minWidth: minWidth, count: count, itemKey: key, header: header, item: render,
+		footer: func() { a.pageFoot(&d.page, more, empty) }, paged: &d.page,
+	})
 }
 
 // searchHeader 按音源能力提供可切换的搜索类型。
@@ -246,7 +261,7 @@ func (a *app) artistCard(ar *music.Artist) {
 	p := a.pal
 	id := ar.ID
 	hovered := ui.NewSignal(false)
-	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).FocusRing(false).Label(ar.Name)
+	card := ui.ButtonBase().Key(id).Style(style.Direction(style.Vertical), style.Gap(10), style.Align(style.Stretch)).Label(ar.Name)
 	card.OnHover(func(in bool) { hovered.Set(in) })
 	card.Children(func() {
 		art := ui.Box().Style(
@@ -259,7 +274,7 @@ func (a *app) artistCard(ar *music.Artist) {
 			}),
 		)
 		art.Children(func() { a.coverFill(ar.ImageURL, 400, 999) })
-		ui.Text(ar.Name).Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
+		ui.Text(ar.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.SingleLine(true), style.AlignSelf(style.Center))
 	})
 	card.OnClick(func() {
 		if a.can("artist") {

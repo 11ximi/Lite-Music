@@ -114,6 +114,7 @@ func (a *app) toggleSubscribe(lib *library, d *showData) {
 }
 
 func (a *app) showPage() {
+	c := ui.Current()
 	p := a.pal
 	id := a.route.id
 	lib := a.library
@@ -137,43 +138,39 @@ func (a *app) showPage() {
 	show := d.show
 	cur := a.pl.Current()
 	header := func() {
-		ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 8, 0)).Children(func() {
-			ui.Box().Style(style.Width(212), style.Height(212), style.Radius(14), style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: p.cardShade})).Children(func() {
-				a.coverFill(show.ImageURL, 600, 14)
-			})
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-				ui.Text(T("Podcast")).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.accent))
-				ui.Text(show.Name).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
-				meta := show.Publisher
-				if n := show.EpisodeCount; n > 0 {
-					if meta != "" {
-						meta += " · "
-					}
-					meta += episodeCount(n)
-				}
+		a.detailHeader(false, func(radius float32) {
+			a.coverFill(show.ImageURL, 600, radius)
+		}, func() {
+			ui.Text(T("Podcast")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+			detailTitle(show.Name)
+			meta := show.Publisher
+			if n := show.EpisodeCount; n > 0 {
 				if meta != "" {
-					ui.Text(meta).Style(style.FontSize(13), style.TextColor(p.muted))
+					meta += " · "
 				}
-				if desc := strings.TrimSpace(show.Description); desc != "" {
-					ui.Text(strings.ReplaceAll(desc, "\n", " ")).Style(style.FontSize(12.5), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
-				}
-				ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-					pillButton(iconPlay, T("Play"), p.accent, p.onAccent).Key("play-show").OnClick(func() {
-						a.playEpisodes(d)
-					})
-					if a.can("subscribeShow") {
-						icon, label := iconPlus, T("Subscribe")
-						if show.Subscribed {
-							icon, label = iconCheck, T("Subscribed")
-						}
-						pillButton(icon, label, p.hover.Over(p.bg), p.text).Key("subscribe-show").OnClick(func() {
-							a.toggleSubscribe(lib, d)
-						})
-					}
-				})
+				meta += episodeCount(n)
+			}
+			if meta != "" {
+				ui.Text(meta).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+			}
+			if desc := strings.TrimSpace(show.Description); desc != "" {
+				ui.Text(strings.ReplaceAll(desc, "\n", " ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
+			}
+		}, func() {
+			detailButton(iconPlay, T("Play"), p.accent, p.onAccent).Key("play-show").Disabled(len(d.episodes) == 0).OnClick(func() {
+				a.playEpisodes(d)
 			})
+			if a.can("subscribeShow") {
+				icon, label := iconPlus, T("Subscribe")
+				if show.Subscribed {
+					icon, label = iconCheck, T("Subscribed")
+				}
+				detailButton(icon, label, p.hover.Over(p.bg), p.text).Key("subscribe-show").OnClick(func() {
+					a.toggleSubscribe(lib, d)
+				})
+			}
 		})
-		a.section(T("Episodes"))
+		ui.Text(T("Episodes")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 12, 0))
 	}
 	top, bottom := a.insets()
 	a.underTop, a.underBottom = false, false
@@ -185,7 +182,7 @@ func (a *app) showPage() {
 	ui.List(indices, func(i int) int { return i }, func(i int, _ ui.ListRow) {
 		switch i {
 		case 0:
-			ui.Column().Children(func() {
+			ui.Column().Style(style.Padding(0, 12)).Children(func() {
 				a.startMark()
 				header()
 			})
@@ -204,7 +201,9 @@ func (a *app) showPage() {
 			a.episodeRow(d, i-1, cur)
 		}
 	}).Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
-		Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
+		Style(style.Grow(1), style.Padding(func() style.Edges {
+			return style.Pad(top+pageGap, pagePadding(c)-12, bottom+32, pagePadding(c)-12)
+		})).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
 }
 
 func episodeCount(n int) string {
@@ -226,7 +225,7 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 		style.Height(60), style.Padding(0, 12, 0, 12), style.Gap(14), style.Radius(8), style.Align(style.Center),
 		style.Background(bg),
 		style.Hover(style.Background(hoverBg)),
-	).FocusRing(false).Label(tr.Name).Disabled(tr.Unavailable).ContextMenu(a.songItems(tr, ""))
+	).Label(tr.Name).Disabled(tr.Unavailable).ContextMenu(a.songItems(tr, ""))
 	row.Children(func() {
 		cover := tr.Album.ImageURL
 		if cover == "" {
@@ -234,7 +233,7 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 		}
 		a.cover(cover, 96, 40, 6)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-			title := ui.Text(tr.Name).Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
+			title := ui.Text(tr.Name).TooltipTruncated().Style(style.FontSize(13.5), style.FontWeight(500), style.SingleLine(true))
 			if playing {
 				title.Style(style.TextColor(p.accent))
 			}
@@ -245,7 +244,7 @@ func (a *app) episodeRow(d *showData, i int, cur *music.Track) {
 		if playing {
 			a.nowPlayingBars()
 		}
-		ui.Text(clock(time.Duration(tr.Duration)*time.Millisecond)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(p.muted))
+		ui.Text(clock(time.Duration(tr.Duration)*time.Millisecond)).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(playerClockWidth), style.NoShrink(true), style.SingleLine(true))
 	})
 	row.OnClick(func() {
 		a.playTrack(d.episodes, i)
@@ -258,11 +257,11 @@ func (a *app) showRow(show *music.Show) {
 	row := ui.ButtonBase().Key(id).Style(
 		style.Padding(10, 12), style.Gap(14), style.Radius(10), style.Align(style.Center),
 		style.Hover(style.Background(p.hover)),
-	).FocusRing(false).Label(show.Name)
+	).Label(show.Name)
 	row.Children(func() {
 		a.cover(show.ImageURL, 160, 64, 8)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-			ui.Text(show.Name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(show.Name).TooltipTruncated().Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
 			var meta []string
 			if show.Publisher != "" {
 				meta = append(meta, show.Publisher)
@@ -320,32 +319,22 @@ func (a *app) showsPage() {
 		})
 		return
 	}
-	top, bottom := a.insets()
-	a.underTop, a.underBottom = false, false
-	ui.ScrollView().Key(a.route).TrackScroll(ensureScroll(&a.pageScroll)).Style(style.Grow(1), style.Padding(top+pageGap, pagePad, bottom+48, pagePad)).ScrollbarInsets(style.Pad(top, 0, bottom, 0)).Children(func() {
-		a.startMark()
-		defer a.endMark()
-		a.heading(a.builtinTitle("shows"), "")
-		if !lib.subscribedOnce {
-			ui.DynamicOn(func() int { return a.columns(150) }, func(cols int) {
-				a.playlistCardsSkeleton(a.pageShimmer(), cols*2, 150, true)
-			})
-			return
-		}
-		if len(lib.subscribed) == 0 {
-			a.empty(T("Podcasts you subscribe to will show here"))
-			return
-		}
-		ui.Box().Style(
-			style.Dynamic(func() style.Attr {
-				return style.Columns(style.Repeat(a.columns(150), style.Fr(1)))
-			}),
-			style.GapX(20), style.GapY(28),
-		).Children(func() {
-			for i := range lib.subscribed {
-				a.showCard(&lib.subscribed[i])
-			}
-		})
+	header := func() { a.heading(a.builtinTitle("shows"), "") }
+	if !lib.subscribedOnce {
+		a.collectionSkeleton(a.pageShimmer(), collectionSkeletonSpec{grid: true, minWidth: 150, header: header})
+		return
+	}
+	shows := lib.subscribed
+	empty := ""
+	if len(shows) == 0 {
+		empty = T("Podcasts you subscribe to will show here")
+	}
+	a.virtualCollection(collectionSpec{
+		grid: true, minWidth: 150, count: len(shows),
+		itemKey: func(i int) string { return shows[i].ID },
+		header:  header,
+		item:    func(i int) { a.showCard(&shows[i]) },
+		footer:  func() { a.collectionStatus(empty) },
 	})
 }
 
