@@ -12,7 +12,7 @@
 - [ ] 阶段 1：新视觉基线与 token 的实现、本地检查及截图验收已完成，待 [#24](https://github.com/11ximi/Lite-Music/pull/24) 的 CI 与合入；范围、临时映射和限制见[实施记录](docs/arc-2.0.md#阶段-1-实施记录)。
 - [ ] 阶段 2：主题外壳、内嵌内容、安全区与最小窗口播放栏适配已实现并完成本地检查及截图验收，待 [#25](https://github.com/11ximi/Lite-Music/pull/25) 的 CI 与合入；范围、截图与限制见[实施记录](docs/arc-2.0.md#阶段-2-实施记录)。
 - [ ] 阶段 3：音源与侧栏导航已实现并完成本地检查及截图验收，保留能力差异、键盘焦点与历史滚动上下文，待 [#26](https://github.com/11ximi/Lite-Music/pull/26) 的 CI 与合入；范围、截图与限制见[实施记录](docs/arc-2.0.md#阶段-3-实施记录)。
-- [ ] 阶段 4：详情与列表定位 [#27](https://github.com/11ximi/Lite-Music/pull/27)、首页 [#28](https://github.com/11ximi/Lite-Music/pull/28) 及第三批搜索/专辑/播客/电台集合均已通过本地检查与截图验收，待对应 PR 集成；第三批 PR 待创建，范围与限制见[第三批实施记录](docs/arc-2.0.md#阶段-4-第三批实施记录)，剩余页面状态适配与阶段验收继续处理。
+- [ ] 阶段 4：详情与列表定位 [#27](https://github.com/11ximi/Lite-Music/pull/27)、首页 [#28](https://github.com/11ximi/Lite-Music/pull/28) 及第三批搜索/专辑/播客/电台集合均已通过本地检查与截图验收，待对应 PR 集成；第三批待 [#29](https://github.com/11ximi/Lite-Music/pull/29) 的 CI 与合入，范围与限制见[第三批实施记录](docs/arc-2.0.md#阶段-4-第三批实施记录)，剩余页面状态适配与阶段验收继续处理。
 - [ ] 阶段 5：播放栏、播放页、歌词与队列，保持播放连续和队列语义。
 - [ ] 阶段 6：设置、菜单、弹窗与 Toast，覆盖最小设置窗口和焦点返回。
 - [ ] 阶段 7：Windows 材质、DPI、系统交互与性能验收；同步稳定分支后总 PR 合入 `main`。
