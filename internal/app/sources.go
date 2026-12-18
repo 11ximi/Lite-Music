@@ -207,6 +207,10 @@ func (a *app) activate(lib *library) {
 		a.library.forgetPurchasedAlbums()
 	}
 	a.library = lib
+	// 侧栏不属于页面历史：只有真正换源才回到顶部，同源切页与后退保留。
+	if a.navScroll != nil {
+		a.navScroll.ScrollTo(0, 0)
+	}
 	a.settings.Source = lib.id
 	a.settings.save()
 	a.dismissSuggestions()
