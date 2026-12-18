@@ -26,7 +26,7 @@ func (a *app) loadAlbum(lib *library, id string) {
 	if d.album != nil || d.loading {
 		return
 	}
-	d.loading, d.err = true, ""
+	d.loading = true
 	go func() {
 		al, err := answered(lib.src.Album(id))
 		a.post(func() {
@@ -35,7 +35,7 @@ func (a *app) loadAlbum(lib *library, id string) {
 				d.err = a.problem(lib, err, T("Couldn't load this album"))
 				return
 			}
-			d.album = al
+			d.album, d.err = al, ""
 		})
 	}()
 }
@@ -49,15 +49,24 @@ func (a *app) albumPage() {
 		d = a.albums[id]
 	}
 	if d.album == nil {
+		retry := func() {
+			a.loadAlbum(lib, id)
+			a.modelChanged()
+		}
+		if d.err != "" {
+			a.centered(d.err, retry, d.loading)
+			return
+		}
 		if !d.loading {
-			a.centered(d.err, func() {
-				a.loadAlbum(lib, id)
-				a.modelChanged()
-			})
+			a.centered(d.err, retry)
 			return
 		}
 		s := a.pageShimmer()
 		a.trackSkeleton(s, false, func() { a.playlistHeaderSkeleton(s) })
+		return
+	}
+	if len(d.album.Tracks) == 0 {
+		a.trackRows(d.album.Tracks, false, func() { a.albumHeader(d) }, func() { a.emptyState("album-empty", iconAlbum, T("No songs")) })
 		return
 	}
 	a.trackRows(d.album.Tracks, false, func() { a.albumHeader(d) })

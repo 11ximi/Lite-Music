@@ -787,37 +787,6 @@ func (a *app) content() {
 	}
 }
 
-// centered 显示加载错误和重试入口；需要登录或设置时提供对应恢复操作。
-func (a *app) centered(err string, retry func()) {
-	top, bottom := a.insets()
-	ui.Column().Style(s.Grow(1), s.Padding(top, 0, bottom, 0), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
-		ui.Text(err).Style(s.TextColor(a.pal.accent), s.FontSize(uiBodySize), s.TextAlign(s.Center), s.MaxWidth(520))
-		ui.Row().Style(s.Gap(10)).Children(func() {
-			a.remedy()
-			if retry != nil {
-				ui.Button(T("Retry")).Key("retry").OnClick(func() {
-					retry()
-				})
-			}
-		})
-	})
-}
-
-// remedy 按音源错误提供可修复问题的操作入口。
-func (a *app) remedy() {
-	lib := a.library
-	switch {
-	case lib.needsSignIn && lib.signedOut():
-		ui.PrimaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
-			a.promptSignIn(lib)
-		})
-	case lib.needsSetup:
-		ui.PrimaryButton(T("Music Sources")).Key("setup").OnClick(func() {
-			a.openSourceSettings()
-		})
-	}
-}
-
 // homeFresh 限制首页缓存时长，应用可能持续运行过夜，推荐内容仍需更新。
 const homeFresh = time.Hour
 
@@ -826,7 +795,7 @@ func (a *app) loadHome(lib *library) {
 	if lib.homeLoading {
 		return
 	}
-	lib.homeLoading, lib.homeErr = true, ""
+	lib.homeLoading = true
 	lib.homeGeneration++
 	generation := lib.homeGeneration
 	at := time.Now()
@@ -863,6 +832,9 @@ func (a *app) loadHome(lib *library) {
 			lib.homeLoading = false
 			lib.homeAt = at
 			recordPageLoad("home", lib.id, "", "complete", at)
+			if homeErr == nil && recentErr == nil {
+				lib.homeErr = ""
+			}
 			switch {
 			case homeErr != nil:
 				lib.homeErr = a.problem(lib, homeErr, T("Couldn't load this page"))
@@ -923,7 +895,6 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 		return
 	}
 	lib.loadingPl[id] = true
-	delete(lib.plErr, id)
 	at := time.Now()
 	generation := lib.contentGeneration
 	queueGeneration, current := a.pl.QueueGeneration(), a.pl.Current()
@@ -971,6 +942,7 @@ func (a *app) loadPlaylist(lib *library, id string, thenPlay bool) {
 				return
 			}
 			lib.playlists[id], lib.plAt[id] = pl, time.Now()
+			delete(lib.plErr, id)
 			recordPageLoad("playlist", lib.id, id, "ready", at)
 			if play && a.pl.QueueGeneration() == queueGeneration && a.pl.Current() == current {
 				a.pl.PlayQueue(pl.Tracks, firstPlayable(pl.Tracks))

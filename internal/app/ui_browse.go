@@ -37,7 +37,7 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 		}
 		return
 	}
-	d.loading, d.err = true, ""
+	d.loading = true
 	started := time.Now()
 	recordPageLoad("browse", lib.id, page, "start", started)
 	go func() {
@@ -48,7 +48,7 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 				d.err = a.problem(lib, err, T("Couldn't load this page"))
 				return
 			}
-			d.page, d.at = b, time.Now()
+			d.page, d.at, d.err = b, time.Now(), ""
 			recordPageLoad("browse", lib.id, page, "ready", started)
 		})
 	}()
@@ -59,11 +59,16 @@ func (a *app) browsePage() {
 	id := a.route.id
 	d := lib.browses[id]
 	if d == nil || d.page == nil {
+		retry := func() {
+			a.loadBrowse(lib, id, true)
+			a.modelChanged()
+		}
+		if d != nil && d.err != "" {
+			a.centered(d.err, retry, d.loading)
+			return
+		}
 		if d != nil && !d.loading {
-			a.centered(d.err, func() {
-				a.loadBrowse(lib, id, true)
-				a.modelChanged()
-			})
+			a.centered(d.err, retry)
 			return
 		}
 		a.trackSkeleton(a.pageShimmer(), true, func() {})
@@ -287,7 +292,7 @@ func (a *app) sectionPage() {
 	c := ui.Current()
 	sec := a.sectionOf(a.route)
 	if sec == nil {
-		a.centered(T("This page is gone"), nil)
+		a.infoState("section-gone", iconCalendar, T("This page is gone"))
 		return
 	}
 	p := a.pal

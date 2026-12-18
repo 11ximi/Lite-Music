@@ -23,15 +23,15 @@ func (a *app) homePage() {
 	loading := lib.homeLoading || !lib.started || lib.accountUnknown()
 	nothing := len(lib.recent) == 0 && len(lib.mine) == 0 && len(lib.saved) == 0 || lib.can("home") && loading
 	if nothing {
-		if loading {
-			a.homeSkeleton(a.pageShimmer(), lib.can("home"), now)
-			return
-		}
 		if lib.homeErr != "" {
 			a.centered(lib.homeErr, func() {
 				a.loadHome(lib)
 				a.modelChanged()
-			})
+			}, lib.homeLoading)
+			return
+		}
+		if loading {
+			a.homeSkeleton(a.pageShimmer(), lib.can("home"), now)
 			return
 		}
 		a.emptyHome()

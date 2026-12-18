@@ -36,7 +36,7 @@ func (a *app) loadEpisodes(lib *library, id string) {
 	if d.page.loading {
 		return
 	}
-	d.page.loading, d.page.err = true, ""
+	d.page.loading = true
 	offset := len(d.episodes)
 	go func() {
 		page, err := answered(lib.src.Show(id, offset))
@@ -50,6 +50,7 @@ func (a *app) loadEpisodes(lib *library, id string) {
 			d.show = &show
 			d.episodes = append(d.episodes, page.Episodes...)
 			d.page.loaded, d.page.more = true, page.More && len(page.Episodes) > 0
+			d.page.err = ""
 			a.playLoaded(d)
 		})
 	}()
@@ -123,11 +124,16 @@ func (a *app) showPage() {
 		d = lib.shows[id]
 	}
 	if d.show == nil {
+		retry := func() {
+			a.loadShow(lib, id)
+			a.modelChanged()
+		}
+		if d.page.err != "" {
+			a.centered(d.page.err, retry, d.page.loading)
+			return
+		}
 		if !d.page.loading {
-			a.centered(d.page.err, func() {
-				a.loadShow(lib, id)
-				a.modelChanged()
-			})
+			a.centered(d.page.err, retry)
 			return
 		}
 		s := a.pageShimmer()
@@ -186,12 +192,13 @@ func (a *app) showPage() {
 			})
 		case rows - 1:
 			ui.Column().Children(func() {
-				a.pageFoot(&d.page, func() {
-					a.loadEpisodes(lib, id)
-					a.modelChanged()
-				})
-				if d.page.loaded && len(d.episodes) == 0 {
-					a.empty(T("No episodes yet"))
+				if d.page.loaded && len(d.episodes) == 0 && !d.page.loading && d.page.err == "" && !d.page.more {
+					a.emptyState("show-empty", iconPodcast, T("No episodes yet"))
+				} else {
+					a.pageFoot(&d.page, func() {
+						a.loadEpisodes(lib, id)
+						a.modelChanged()
+					})
 				}
 				a.endMark()
 			})
@@ -258,7 +265,7 @@ func (a *app) loadSubscribed(lib *library) {
 	if lib.subscribedOnce || lib.subscribedBusy {
 		return
 	}
-	lib.subscribedBusy, lib.subscribedErr = true, ""
+	lib.subscribedBusy = true
 	go func() {
 		shows, err := lib.src.Shows()
 		a.post(func() {
@@ -267,19 +274,26 @@ func (a *app) loadSubscribed(lib *library) {
 				lib.subscribedErr = a.problem(lib, err, T("Couldn't load your podcasts"))
 				return
 			}
-			lib.subscribed, lib.subscribedOnce = shows, true
+			lib.subscribed, lib.subscribedOnce, lib.subscribedErr = shows, true, ""
 		})
 	}()
 }
 
 func (a *app) showsPage() {
 	lib := a.library
-	if !lib.subscribedOnce && !lib.subscribedBusy {
-		a.centered(lib.subscribedErr, func() {
+	if !lib.subscribedOnce {
+		retry := func() {
 			a.loadSubscribed(lib)
 			a.modelChanged()
-		})
-		return
+		}
+		if lib.subscribedErr != "" {
+			a.centered(lib.subscribedErr, retry, lib.subscribedBusy)
+			return
+		}
+		if !lib.subscribedBusy {
+			a.centered(lib.subscribedErr, retry)
+			return
+		}
 	}
 	header := func() { a.heading(a.builtinTitle("shows"), "") }
 	if !lib.subscribedOnce {

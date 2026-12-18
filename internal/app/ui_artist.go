@@ -85,7 +85,7 @@ func (a *app) loadArtist(lib *library, id string) {
 	if d.page != nil || d.loading {
 		return
 	}
-	d.loading, d.err = true, ""
+	d.loading = true
 	go func() {
 		ar, err := answered(lib.src.Artist(id))
 		a.post(func() {
@@ -94,7 +94,7 @@ func (a *app) loadArtist(lib *library, id string) {
 				d.err = a.problem(lib, err, T("Couldn't load this artist"))
 				return
 			}
-			d.page = ar
+			d.page, d.err = ar, ""
 		})
 	}()
 }
@@ -139,11 +139,16 @@ func (a *app) artistPage() {
 		d = a.artists[id]
 	}
 	if d.page == nil {
+		retry := func() {
+			a.loadArtist(lib, id)
+			a.modelChanged()
+		}
+		if d.err != "" {
+			a.centered(d.err, retry, d.loading)
+			return
+		}
 		if !d.loading {
-			a.centered(d.err, func() {
-				a.loadArtist(lib, id)
-				a.modelChanged()
-			})
+			a.centered(d.err, retry)
 			return
 		}
 		s := a.pageShimmer()
@@ -174,10 +179,6 @@ func (a *app) artistPage() {
 		return
 	}
 	a.trackRows(d.page.Tracks, true, header)
-}
-
-func (a *app) empty(msg string) {
-	ui.Text(msg).Style(style.FontSize(13), style.TextColor(a.pal.muted), style.Padding(40, 0), style.AlignSelf(style.Center))
 }
 
 func (a *app) artistHeader(d *artistData) {

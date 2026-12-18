@@ -63,11 +63,18 @@ func (a *app) loadPurchasedAlbums(lib *library) {
 func (a *app) purchasedAlbumsPage() {
 	lib := a.library
 	if !lib.can("purchasedAlbums") {
-		a.centered(T("This source doesn't support purchased albums"), nil)
+		a.infoState("purchased-unsupported", iconShoppingBag, T("This source doesn't support purchased albums"))
 		return
 	}
 	if lib.needsSignIn && lib.signedOut() {
-		a.centered(Tf("Sign in to %s to see this", lib.name()), nil)
+		a.pageState(pageStateSpec{
+			key: "purchased-sign-in", tone: stateSignIn, placement: stateFull, icon: iconUser,
+			title: Tf("Sign in to %s to see this", lib.name()),
+			actions: []pageStateAction{{
+				key: "sign-in", label: T("Sign In"), icon: iconUser, primary: true,
+				onClick: func() { a.promptSignIn(lib) },
+			}},
+		})
 		return
 	}
 	header := func() {

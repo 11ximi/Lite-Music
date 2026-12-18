@@ -62,44 +62,44 @@ func (a *app) addMusicFolder() {
 }
 
 func (a *app) emptyHome() {
-	p := a.pal
 	lib := a.library
-	top, bottom := a.insets()
 	a.underTop, a.underBottom = false, false
-	ui.Column().Key("empty-home").Style(style.Grow(1), style.Padding(top, pagePad, bottom, pagePad), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
-		ui.Box().Style(style.Width(72), style.Height(72), style.Radius(20), style.Align(style.Center), style.Justify(style.Center), style.Background(p.hover), style.Margin(0, 0, 8, 0)).Children(func() {
-			icon := iconNote
-			if lib.id == local.ID {
-				icon = iconFolder
-			}
-			ui.Icon(icon).Style(style.Width(32), style.Height(32), style.TextColor(p.muted))
+	addFolder := pageStateAction{
+		key: "add-folder", label: T("Add a Music Folder"), icon: iconPlus, primary: true, onClick: func() { a.addMusicFolder() },
+	}
+	switch {
+	case lib.id == local.ID && a.local != nil && a.local.Scanning():
+		a.pageState(pageStateSpec{
+			key: "empty-home-scanning", tone: stateScanning, placement: stateFull, icon: iconFolder,
+			title: T("Looking for music…"), message: T("Songs will show here as they're found."),
 		})
-		switch {
-		case lib.id == local.ID && a.local != nil && a.local.Scanning():
-			ui.Text(T("Looking for music…")).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
-			ui.Text(T("Songs will show here as they're found.")).Style(style.FontSize(13.5), style.TextColor(p.muted), style.TextAlign(style.Center))
-		case lib.id == local.ID:
-			title, sub := T("Add a music folder"), T("Choose where your music lives, and it will all be here: MP3, FLAC, Ogg, WAV and M4A files, with their tags, covers and lyrics.")
-			if a.local != nil && len(a.local.Folders()) > 0 {
-				title, sub = T("No music found"), T("There are no music files in the folders you chose. Try another.")
-			}
-			ui.Text(title).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
-			ui.Text(sub).Style(style.FontSize(13.5), style.TextColor(p.muted), style.TextAlign(style.Center), style.MaxWidth(420), style.LineHeight(1.45))
-			pillButton(iconPlus, T("Add a Music Folder"), p.accent, p.onAccent).Key("add-folder").Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
-				a.addMusicFolder()
-			})
-		case lib.signedOut():
-			ui.Text(Tf("Sign in to %s", lib.name())).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
-			pillButton(iconUser, T("Sign In"), p.accent, p.onAccent).Key("sign-in").Style(style.Margin(10, 0, 0, 0)).OnClick(func() {
-				a.promptSignIn(lib)
-			})
-		default:
-			ui.Text(T("Nothing here yet")).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3))
-			if a.can("search") {
-				ui.Text(T("Search for something to play.")).Style(style.FontSize(13.5), style.TextColor(p.muted))
-			}
+	case lib.id == local.ID:
+		title, sub := T("Add a music folder"), T("Choose where your music lives, and it will all be here: MP3, FLAC, Ogg, WAV and M4A files, with their tags, covers and lyrics.")
+		if a.local != nil && len(a.local.Folders()) > 0 {
+			title, sub = T("No music found"), T("There are no music files in the folders you chose. Try another.")
 		}
-	})
+		a.pageState(pageStateSpec{
+			key: "empty-home-local", tone: stateEmpty, placement: stateFull, icon: iconFolder,
+			title: title, message: sub, actions: []pageStateAction{addFolder},
+		})
+	case lib.signedOut():
+		a.pageState(pageStateSpec{
+			key: "empty-home-sign-in", tone: stateSignIn, placement: stateFull, icon: iconUser,
+			title: Tf("Sign in to %s", lib.name()),
+			actions: []pageStateAction{{
+				key: "sign-in", label: T("Sign In"), icon: iconUser, primary: true, onClick: func() { a.promptSignIn(lib) },
+			}},
+		})
+	default:
+		message := ""
+		if a.can("search") {
+			message = T("Search for something to play.")
+		}
+		a.pageState(pageStateSpec{
+			key: "empty-home-default", tone: stateEmpty, placement: stateFull, icon: iconNote,
+			title: T("Nothing here yet"), message: message,
+		})
+	}
 }
 
 // playlistCard 保留歌单打开与独立播放两个入口。
@@ -149,11 +149,16 @@ func (a *app) playlistPage() {
 	id := a.route.id
 	pl := a.playlists[id]
 	if pl == nil {
+		retry := func() {
+			a.loadPlaylist(a.library, id, false)
+			a.modelChanged()
+		}
+		if err := a.plErr[id]; err != "" {
+			a.centered(err, retry, a.loadingPl[id])
+			return
+		}
 		if !a.loadingPl[id] {
-			a.centered(a.plErr[id], func() {
-				a.loadPlaylist(a.library, id, false)
-				a.modelChanged()
-			})
+			a.centered(a.plErr[id], retry)
 			return
 		}
 		s := a.pageShimmer()
@@ -162,7 +167,7 @@ func (a *app) playlistPage() {
 	}
 	a.trackRows(pl.Tracks, true, func() { a.playlistHeader(pl) }, func() {
 		if len(pl.Tracks) == 0 && !pl.PermissionsPending {
-			a.empty(T("This playlist is empty"))
+			a.emptyState("playlist-empty", iconPlaylist, T("This playlist is empty"))
 		}
 	})
 }
@@ -225,24 +230,26 @@ func (a *app) likedPage() {
 		}, func() { a.playButtons(lib.likedList) })
 	}
 	if !lib.likedPaged.loaded {
+		retry := func() {
+			a.loadLikedPage(lib)
+			a.modelChanged()
+		}
 		if lib.likedPaged.err != "" {
-			a.centered(lib.likedPaged.err, func() {
-				a.loadLikedPage(lib)
-				a.modelChanged()
-			})
+			a.centered(lib.likedPaged.err, retry, lib.likedPaged.loading)
 			return
 		}
 		a.trackSkeleton(a.pageShimmer(), true, header)
 		return
 	}
 	a.trackRows(lib.likedList, true, header, func() {
+		if lib.likedPaged.loaded && len(lib.likedList) == 0 && !lib.likedPaged.loading && lib.likedPaged.err == "" && !lib.likedPaged.more {
+			a.emptyState("liked-empty", iconHeart, T("Songs you like will show here"))
+			return
+		}
 		a.pageFoot(&lib.likedPaged, func() {
 			a.loadLikedPage(lib)
 			a.modelChanged()
 		})
-		if len(lib.likedList) == 0 {
-			a.empty(T("Songs you like will show here"))
-		}
 	})
 }
 
@@ -251,7 +258,7 @@ func (a *app) loadLikedPage(lib *library) {
 	if lib.likedPaged.loading {
 		return
 	}
-	lib.likedPaged.loading, lib.likedPaged.err = true, ""
+	lib.likedPaged.loading = true
 	offset := len(lib.likedList)
 	if offset == 0 {
 		lib.likedAt = time.Now()
@@ -266,6 +273,7 @@ func (a *app) loadLikedPage(lib *library) {
 			}
 			lib.likedList = append(lib.likedList, page.Tracks...)
 			lib.likedPaged.loaded, lib.likedPaged.more = true, page.More && len(page.Tracks) > 0
+			lib.likedPaged.err = ""
 			if lib.liked == nil {
 				lib.liked = map[string]bool{}
 			}

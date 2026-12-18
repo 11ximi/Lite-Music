@@ -116,7 +116,7 @@ func (a *app) loadStations(lib *library) {
 	if lib.stationsBusy || lib.stationsOnce {
 		return
 	}
-	lib.stationsBusy, lib.stationsErr = true, ""
+	lib.stationsBusy = true
 	go func() {
 		stations, err := lib.src.Stations()
 		a.post(func() {
@@ -125,7 +125,7 @@ func (a *app) loadStations(lib *library) {
 				lib.stationsErr = a.problem(lib, err, T("Couldn't load the stations"))
 				return
 			}
-			lib.stations, lib.stationsOnce = stations, true
+			lib.stations, lib.stationsOnce, lib.stationsErr = stations, true, ""
 		})
 	}()
 }
@@ -133,12 +133,19 @@ func (a *app) loadStations(lib *library) {
 // stationsPage 展示当前电台或开始入口，并列出音源其他电台。
 func (a *app) stationsPage() {
 	lib := a.library
-	if !lib.stationsOnce && !lib.stationsBusy {
-		a.centered(lib.stationsErr, func() {
+	if !lib.stationsOnce {
+		retry := func() {
 			a.loadStations(lib)
 			a.modelChanged()
-		})
-		return
+		}
+		if lib.stationsErr != "" {
+			a.centered(lib.stationsErr, retry, lib.stationsBusy)
+			return
+		}
+		if !lib.stationsBusy {
+			a.centered(lib.stationsErr, retry)
+			return
+		}
 	}
 	header := func() {
 		// 少量电台在标题旁切换，较多时使用卡片下方网格。
