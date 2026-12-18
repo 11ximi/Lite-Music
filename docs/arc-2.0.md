@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前四批已完成实现、本地检查和截图验收，剩余页面状态与集成验收继续分批。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前五批已完成实现、本地检查和截图验收，剩余页面状态与集成验收继续分批。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -237,9 +237,20 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 限制与非阻塞观察：本批只覆盖共享媒体卡片、播客搜索行与对应骨架，不改 `trackRow` 或播放页剩余文字；不声称所有内页正文均已支持缩放。`collectionListSkeletonRow` 使用缩放后的三行代表行，200% 长内容实页自然行高可能大于骨架；首页与网格骨架复用实卡标题槽。播客行 200% 下 64 封面和 10/12 内边距保持既定规格；深色 1 DIP 悬停轮廓较淡，播放钮即时揭示为主反馈。人为先滚动再聚焦首行时焦点环上沿可能被视口裁切，属于现有列表可见区行为（前图同样存在）。重分列锚点、分页协议与骨架既有约束继续保留；Windows 真机 DPI、中文字体回退、系统焦点/辅助技术朗读与真实悬停仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
-## 阶段 4 第五批实施记录（收尾中）
+## 阶段 4 第五批实施记录
 
-草稿 PR：[#31](https://github.com/11ximi/Lite-Music/pull/31)（分支 `feat/arc-tracks`，基于 `69e11d5`）。已实现歌曲/单集行共享缩放几何、独立播放/链接/喜欢/右键菜单与不可播原因，骨架共用 metrics；移除重复 root shortcut 使聚焦按钮 Space 优先且普通 Space 仍切播，补媒体卡标题点击回退。`TestArcTrackRow*` 非截图测试连续 `-count=5`、Windows 原生目标测试 `-count=5` 与 `make check` 通过（日志 `/tmp/lite-arc-track-rows-make-check.log`，退出码 0）；前后截图各 248 张位于 `/tmp/lite-arc-track-rows/before`、`/tmp/lite-arc-track-rows/after`。待最终产品经理逐张验收、远端 CI 与 Windows 原生全量测试后再转正式交付；阶段 4 仍不标记完成。
+实现 PR：[#31](https://github.com/11ximi/Lite-Music/pull/31)（分支 `feat/arc-tracks`，目标 `dev/2.0`，基于第四批 `69e11d5`，依赖 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#30](https://github.com/11ximi/Lite-Music/pull/30)）。本批统一歌曲行、播客单集行及对应骨架；不改播放器协议、队列、`firstPlayable`、空/错/权限状态、卡片、分页协议或阶段 5/6。
+
+- 布局与缩放：`ui_track_row.go` 按 `libraryTextSize` 计算标题/副信息槽，`trackRow` 高度 `max(54, 16+3+两行槽高)`，标题 14/500、副信息 12.5，序号槽 `26×scale`、时长槽 `52×scale`、封面固定 38×38；副信息始终保留两行槽，空内容不跳动。播客 `episodeRow` 标题 13.5、日期 12，最小高 60，固定 40 封面与 20 DIP 播放指示槽，时长槽 `52×scale`。宽窗且非专辑页保留专辑列，专辑页隐藏；预算不足 `60×scale` 时只隐藏封面。全部行内文字单行省略并保留 Tooltip/完整名称。
+- 独立动作与可访问性：每行根为稳定键 `Group`，绝对铺满的 `ButtonBase` 负责播放，内容层 `PassThrough`，歌手/专辑链接与喜欢按钮成为独立焦点；根承接落在非交互文字上的点击。Tab 顺序为主播放→歌手→专辑→喜欢→下一行；Enter/Space 单次执行，链接只导航，播放与喜欢不改路由/不互相触发。`likeButton` 增加可选列表上下文，名称为 `Like/Unlike 曲名`，未喜欢时静止透明但保留 Tab，聚焦或行 Hover 时显现并恢复指针命中，保留原点击/弹层/爆发动画逻辑；新增 `Like %s`、`Unlike %s` 中文。
+- 状态与菜单：不可播歌曲/单集使用 `Disabled`、`Disabled(Opacity 1)`、原因 Tooltip/Description 与强调色副信息，不再整行 0.42 灰化；歌曲保留独立专辑列，歌手链接被原因替代。根节点挂一次右键菜单，标题、链接、喜欢与不可播行共用；点击不可播行不播放、不改队列。
+- 骨架与系统按键：`trackSkeleton`/`homeTrackSkeletonRow` 共用 `trackRowMetricsFor`，新 `episodeSkeleton` 复用 `episodeRowMetricsFor` 并对齐节目页头、`Episodes` 标题与 `listSurface` 播放栏上方裁切。移除完整 app 中重复的 `root.OnShortcut`，聚焦按钮 Space 激活自身，普通焦点 Space 仍切换播放，文本输入/弹窗仍不抢占；媒体卡根节点补点击回退，修复点击卡片截断标题未打开的问题。
+
+验证：非截图 `TestArcTrackRow*` / `TestArcEpisode*` 在 Linux 连续 `-count=5` 通过，覆盖独立控件/键盘顺序/Enter/Space、隐藏爱心聚焦显现与指针切换、右键菜单去重、不可播原因与 Disabled、长中英文/无空格、缩放行高/列宽/时长槽、1005 行底部四位序号与 `1000:00`、骨架像素扫描、播放栏上缘裁切与零帧。原有全量 `internal/app` 测试通过。Windows amd64 原生测试目标 `-count=5` 通过，Windows 原生 `internal/app` 全量测试通过（`/tmp/lite-arc-track-rows-windows-app-test.log`）。`make check` 通过（全量测试、Go/MyGo vet、六平台交叉编译；`/tmp/lite-arc-track-rows-make-check.log`，退出码 0）。最终提交 `a4daa40` 远端 CI 全部成功（`Check and test`、Windows/macOS/Linux amd64/arm64 打包）。这是无窗口自动验证，不代表真机 UI 验收。
+
+截图：前后各 248 张，后图 `/tmp/lite-arc-track-rows/after`，前图 `/tmp/lite-arc-track-rows/before` 由 `69e11d5` 隔离工作树及同一临时夹具导出。覆盖 playlist/album/artist/search/liked/browse/home/show × `880×580/1180×780` × 浅深 × 100/125/150/200%，骨架 100/150/200%，以及 Hover、播放态、播放焦点、点击播放、歌手/专辑/喜欢焦点、右键菜单、640×420@200% 极端窄窗、千行底部四位序号与 `1000:00`。产品经理最终逐张/抽帧检查 80 张后图并对照 11 张前图后结论：“阶段 4 第五批截图视觉验收通过，可交付，无必须修复项”。结论只覆盖本批范围，不代表阶段 4 整体完成。
+
+限制与非阻塞观察：640×420@200% 极端兜底中标题仅剩少量文字，是保留操作与完整时长的可接受折中；该尺寸播放栏右端裁切在前图同样存在，属于本批范围外。无头播放态由 `Cue`+`Hold` 模拟且无真实音频，`nowPlayingBars` 仅显示短横线，不能证明实机音频电平动画。骨架为代表行而非预测长内容行数。Windows 真机 DPI、中文字体回退、系统焦点/辅助技术朗读与真实悬停仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
 ## 验收与最终合入条件
 
@@ -256,4 +267,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前四批已完成实现、本地检查与截图验收，剩余页面状态适配和阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前五批已完成实现、本地检查与截图验收，剩余页面状态适配和阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
