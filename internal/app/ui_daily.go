@@ -23,7 +23,7 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 	if len(songs) == 0 {
 		return
 	}
-	innerWidth := func() float32 { return c.Size().Get().Width - sidebarWidth - 2*pagePad }
+	innerWidth := func() float32 { return mainContentWidth(c) - 2*pagePadding(c) }
 	showStack := ui.NewMemo(func() bool { return innerWidth() >= 620 })
 	showPicks := ui.NewMemo(func() bool { return innerWidth() >= 1040 })
 	showDay := ui.NewMemo(func() bool { return innerWidth() >= 900 })
@@ -174,7 +174,7 @@ func (a *app) dayCover(songs []music.Track, now time.Time) {
 		return r
 	}, fade)
 	box := ui.Box().Style(
-		style.Width(212), style.Height(212), style.Radius(14),
+		style.Width(style.Fill), style.Height(style.Fill), style.Radius(uiPanelRadius),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Shadow(style.BoxShadow{X: 0, Y: 18, Blur: 40, Spread: -10, Color: a.pal.cardShade}),
 	)
@@ -197,7 +197,7 @@ func (a *app) dayCover(songs []music.Track, now time.Time) {
 		p.Border(r, white.Alpha(0.1), 1, 14)
 	})
 	box.Children(func() {
-		ui.Text(fmt.Sprint(now.Day())).Style(style.FontSize(112), style.FontWeight(800), style.LetterSpacing(-5), style.TextColor(white), style.LineHeight(1))
+		ui.Text(fmt.Sprint(now.Day())).Style(style.FontSize(func() float32 { return detailCoverSize(ui.Current()) * 0.53 }), style.FontWeight(800), style.LetterSpacing(-5), style.TextColor(white), style.LineHeight(1))
 	})
 }
 

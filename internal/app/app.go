@@ -52,6 +52,12 @@ type route struct {
 	kind  music.SearchKind
 }
 
+// historyEntry 记录一次页面访问及其滚动状态；同一页面可多次进入并各自保留。
+type historyEntry struct {
+	route      route
+	page, list *ui.ScrollState
+}
+
 // app 是两个窗口共享的状态，所有字段只在主线程读写；
 // 后台协程通过 post 回到主线程。
 type app struct {
@@ -75,8 +81,8 @@ type app struct {
 	captions captionState // 节目字幕及其模型
 
 	route   route
-	history []route
-	forward []route // 返回历史，最近访问的在前
+	history []historyEntry
+	forward []historyEntry // 返回历史，最近访问的在前
 
 	closing     closeDialog  // 主窗口关闭前的选择与记住状态
 	accountOpen bool         // 账号行下拉菜单是否展开
@@ -98,7 +104,6 @@ type app struct {
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
 	pageScroll      *ui.ScrollState
 	navScroll       *ui.ScrollState
-	scrolled        route           // trackListScroll 和 pageScroll 所属页面
 	browseRowsCache browseRowsCache // 当前浏览页的分行结果，刷新或列数变化后重建
 
 	mineCollapsed, savedCollapsed bool

@@ -322,7 +322,7 @@ func (a *app) npFromRect(w, h float32) ui.Rect {
 	if a.npFrom.W > 0 {
 		return a.npFrom
 	}
-	return ui.Rect{X: sidebarWidth + 21, Y: h - (playerBarHeight+48)/2, W: 48, H: 48}
+	return ui.Rect{X: mainContentLeft() + shellBorder + 16, Y: h - shellInset - shellBorder - (playerBarHeight+48)/2, W: 48, H: 48}
 }
 
 // npMorph 在播放器封面与播放页封面位置之间移动和缩放。

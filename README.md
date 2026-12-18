@@ -23,6 +23,10 @@ Lite 是一个原生桌面音乐播放器，使用 Go 与 [MyGo](https://github.
 - **CI 构建・实验性**：Windows 10、Windows arm64、macOS（未配置 Developer ID 与公证时为 ad-hoc，首次打开需手动放行）与 Linux 尚未完成全量实机验收；Windows 安装包暂无代码签名。
 - 发版 tag 只生成 Draft Release，下载产物并完成真机冒烟后才由维护者手动公开；当前未配置代码签名，macOS 为 ad-hoc 未公证构建、Windows 安装包未签名，配置签名与更新密钥后将自动启用。版本规则、门禁与流程见 [RELEASING.md](RELEASING.md)。
 
+## Arc 风格 2.0 开发
+
+Arc-inspired 界面改造在 [`dev/2.0`](https://github.com/11ximi/Lite-Music/tree/dev/2.0) 集成；每项功能通过独立 PR 合入该分支，完成验收后再通过总 PR 合入 `main`。设计基准、分期和回归要求见 [Arc 2.0 开发计划](docs/arc-2.0.md)。当前处于开发基建阶段，“2.0”是改造代号，不表示已发布 `2.0.0`。
+
 ## 构建
 
 ```sh
