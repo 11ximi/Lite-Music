@@ -1091,6 +1091,7 @@ func (a *app) npPaneTools(l npLayout, p palette, pane int, queueList **ui.ListEl
 				if a.pl.Radio() == "" && at+1 < len(order) {
 					b := a.barButton(iconTrash, T("Clear Upcoming Songs"), 32, nil).Key("clear")
 					b.Menu(func(m *ui.Menu) {
+						a.styleMenu(m)
 						m.Item(T("Clear Upcoming Songs")).OnClick(func() {
 							a.queueEdit(func() bool { return a.pl.ClearUpcoming() })
 						})

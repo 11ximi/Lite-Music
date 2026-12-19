@@ -181,6 +181,95 @@ type popover struct {
 	fill, edge, track, knob style.Color
 }
 
+// popoverPalette reads the current theme for a mounted floating panel; the
+// binding keeps an already open popover in step with theme changes.
+func popoverPalette(a *app, c *ui.Context) palette {
+	a.watchModel()
+	c.Theme()
+	return a.pal
+}
+
+func popoverShadow(p palette) style.BoxShadow {
+	return style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: p.cardShade}
+}
+
+func popoverInk(a *app, c *ui.Context, pick func(palette) style.Color) func() style.Color {
+	return func() style.Color { return pick(popoverPalette(a, c)) }
+}
+
+func popoverFont(c *ui.Context, size float32) func() float32 {
+	return func() float32 { return size * textScaleNow(c) }
+}
+
+// popoverPanelAttrs is the shared look of custom popovers and native menus:
+// an opaque raised panel, a 1 DIP control border, the panel radius and a
+// single theme shadow, scrollable up to 400 DIP scaled by text size.
+func popoverPanelAttrs(a *app, c *ui.Context) []style.Attr {
+	return []style.Attr{
+		style.Dynamic(func() style.Attr {
+			p := popoverPalette(a, c)
+			return style.Of(
+				style.Padding(5), style.Gap(0), style.Radius(uiPanelRadius),
+				style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.controlBorder),
+				style.Shadow(popoverShadow(p)),
+			)
+		}),
+		style.MaxHeight(popoverFont(c, 400)),
+		style.Overflow(style.Scroll),
+	}
+}
+
+// popoverRowAttrs keeps every custom popover row at the same metrics and
+// state colors; the state bundle follows the current palette.
+func popoverRowAttrs(a *app, c *ui.Context) []style.Attr {
+	return []style.Attr{
+		style.MinHeight(popoverFont(c, 30)),
+		style.Padding(0, 8), style.Gap(8), style.Radius(8), style.Align(style.Center),
+		style.Dynamic(func() style.Attr {
+			p := popoverPalette(a, c)
+			return style.Of(
+				style.Hover(style.Background(p.hover)),
+				style.Pressed(style.Background(p.press)),
+				style.Focused(style.Background(p.selected)),
+				style.FocusVisible(style.Background(p.selected)),
+				style.Checked(style.Background(p.selected)),
+				style.Disabled(style.Background(style.Transparent)),
+			)
+		}),
+	}
+}
+
+func popoverTitleAttrs(a *app, c *ui.Context) []style.Attr {
+	return []style.Attr{
+		style.FontSize(popoverFont(c, 11)), style.FontWeight(600),
+		style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.muted })),
+		style.SingleLine(true), style.Padding(4, 8, 2, 8),
+	}
+}
+
+func popoverDividerAttrs(a *app, c *ui.Context) []style.Attr {
+	return []style.Attr{
+		style.Height(1), style.Margin(4, 8),
+		style.Background(popoverInk(a, c, func(p palette) style.Color { return p.hairline })),
+	}
+}
+
+// styleMenu dresses a native MyGo menu with the same panel, row and
+// separator tokens. MyGo keeps its own Accent highlight on the active row.
+func (a *app) styleMenu(m *ui.Menu) {
+	c := ui.Current()
+	p := a.pal
+	m.Style(
+		style.Padding(5), style.Radius(uiPanelRadius),
+		style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.controlBorder),
+		style.Shadow(popoverShadow(p)),
+	)
+	m.ItemStyle(
+		style.MinHeight(30*textScaleNow(c)), style.Padding(0, 8), style.Radius(8),
+	)
+	m.SeparatorStyle(style.Margin(4, 8), style.Background(p.hairline))
+}
+
 func popoverColors(dark bool) popover {
 	p := paletteFor(&ui.Theme{Dark: dark})
 	knob := p.text

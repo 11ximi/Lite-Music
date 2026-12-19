@@ -44,6 +44,7 @@ func (a *app) stageStyleButton() {
 		ui.Icon(iconDown).Style(style.Width(12), style.Height(12))
 	})
 	b.Menu(func(m *ui.Menu) {
+		a.styleMenu(m)
 		for _, st := range stageStyles {
 			st := st
 			m.Item(T(st.label)).Checked(a.settings.StageStyle == st.id).OnClick(func() {

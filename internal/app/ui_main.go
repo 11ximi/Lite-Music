@@ -1068,6 +1068,7 @@ func (a *app) sourceSwitcher() {
 	if len(a.libs) < 2 {
 		return
 	}
+	c := ui.Current()
 	p := a.pal
 	const height = 36
 	chosen := ui.NewSignal(a.library.id)
@@ -1110,29 +1111,28 @@ func (a *app) sourceSwitcher() {
 		)
 		ui.Icon(iconUpDown).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.TextColor(p.muted))
 	})
-	pop := popoverColors(p.dark)
 	sel.Popup(func(panel ui.Element) {
-		panel.Style(
-			s.Margin(6, 0, 0, 0), s.Padding(5), s.Gap(1), s.MinWidth(sidebarWidth-28), s.MaxWidth(sidebarWidth+60),
-			s.Radius(uiPanelRadius), s.Background(pop.fill), s.BorderWidth(1), s.BorderColor(pop.edge),
-			s.Shadow(s.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: s.RGBA(0, 0, 0, 0.2)}),
-		)
+		attrs := append(popoverPanelAttrs(a, c), s.Margin(6, 0, 0, 0), s.MinWidth(sidebarWidth-28), s.MaxWidth(sidebarWidth+60))
+		panel.Label(T("Music Source")).Style(attrs...).KeepScrollbars(true).ScrollbarAxes(false, true)
 		for _, lib := range a.libs {
 			name := lib.name()
 			isCur := lib == a.library
-			item := sel.Item(lib.id).Label(name).Style(
-				s.Height(30), s.Padding(0, 8), s.Gap(8), s.Radius(7), s.Align(s.Center),
-				s.Focused(s.Background(p.press)),
-				s.Hover(s.Background(p.hover)),
-			)
+			item := sel.Item(lib.id).Label(name).FocusRing(false).Style(popoverRowAttrs(a, c)...)
 			item.Children(func() {
 				checkOp := float32(1)
 				if !isCur {
 					checkOp = 0
 				}
-				ui.Icon(iconCheck).Style(s.Width(14), s.Height(14), s.TextColor(p.text), s.NoShrink(true), s.Opacity(checkOp))
-				ui.Text(name).Style(s.FontSize(13), s.TextColor(p.text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+				ui.Icon(iconCheck).Style(
+					s.Width(popoverFont(c, 14)), s.Height(popoverFont(c, 14)),
+					s.TextColor(popoverInk(a, c, func(p palette) s.Color { return p.text })),
+					s.NoShrink(true), s.Opacity(checkOp),
+				)
+				ui.Text(name).Style(
+					s.FontSize(popoverFont(c, 14)), s.TextColor(popoverInk(a, c, func(p palette) s.Color { return p.text })),
+					s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
+				)
 			})
 		}
-	})
+	}, ui.Placement{Offset: 4, EdgeMargin: 8})
 }

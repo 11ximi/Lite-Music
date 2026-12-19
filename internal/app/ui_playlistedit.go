@@ -275,6 +275,7 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 
 // playlistItems 按当前歌单 pid 提供添加、移除及移动歌曲的菜单项。
 func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
+	a.styleMenu(m)
 	lib := a.trackLib(tr)
 	if lib.signedOut() || !lib.can("addToPlaylist") && pid == "" {
 		return

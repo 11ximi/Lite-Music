@@ -37,6 +37,7 @@ func (a *app) editUpcoming(track music.Track, row int, edit func(row int) bool) 
 // queueItems 只编辑本次播放安排；菜单打开期间切歌或改队后，重新校验条目和当前位置。
 func (a *app) queueItems(track music.Track, index int) func(*ui.Menu) {
 	return func(m *ui.Menu) {
+		a.styleMenu(m)
 		queue := a.pl.Queue()
 		order, at := a.pl.PlayOrder()
 		row := -1
