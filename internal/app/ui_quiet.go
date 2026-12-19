@@ -196,43 +196,39 @@ func (a *app) stageQuiet(q *quietView, fFn, wFn func() float32) {
 
 // hotCard 按指定字号和淡入进度绘制热评，由 place 决定位置。
 func (a *app) hotCard(q *quietView, sizeFn func() float32, place func(ui.Element)) {
+	p := a.pal
 	ui.Show(func() bool {
 		return q.dim.Get() > 0.01 && q.cm.Get() != nil
 	}, func() {
-		// 每条热评替换上一条时单独上移淡入。
-		inAnim := ui.NewAnimated(0, ui.Animation{Spring: ui.SpringOptions{Duration: 700 * time.Millisecond, Bounce: 0.1}})
-		inAnim.Set(1)
-		ui.Watch(q.cm.Get, func(next, prev *music.Comment) {
-			if next != nil && (prev == nil || next.ID != prev.ID) {
-				inAnim.Jump(0)
-				inAnim.Set(1)
-			}
-		})
 		card := ui.ButtonBase().Key("quiet").Style(
-			s.Direction(s.Vertical), s.Align(s.Start), s.Padding(16, 12), s.Gap(14), s.Radius(14),
-			s.Background(s.Transparent),
-			s.Hover(s.Background(white.Alpha(0.06))),
-			ui.LiveOpacity(func() float32 { return min(q.dim.Get(), max(0, inAnim.Get())) }),
-			ui.LivePose(func() s.Transform { return s.Transform{Y: (1 - inAnim.Get()) * 16} }),
-		).FocusRing(false).Label(T("View Comments"))
+			s.Direction(s.Vertical), s.Align(s.Start), s.Padding(12, 12), s.Gap(8), s.Radius(uiPanelRadius),
+			s.Background(p.raised), s.BorderWidth(1), s.BorderColor(p.hairline),
+			s.Hover(s.Background(p.hover)),
+			ui.LiveOpacity(func() float32 { return min(q.dim.Get(), 1) }),
+		).Label(T("View Comments"))
 		place(card)
 		card.Children(func() {
-			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(white.Alpha(0.5))).Children(func() {
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.TextColor(p.muted)).Children(func() {
 				ui.Icon(iconComment).Style(s.Width(14), s.Height(14))
-				ui.Text(T("Top Comment")).Style(s.FontSize(12.5), s.FontWeight(700), s.LetterSpacing(0.6))
+				ui.Text(T("Top Comment")).Style(s.FontSize(func() float32 { return min(float32(16), libraryTextSize(12.5)()) }), s.FontWeight(600), s.LetterSpacing(0.4))
 			})
 			ui.DynamicOn(q.cm.Get, func(cm *music.Comment) {
 				if cm == nil {
 					return
 				}
-				ui.Text(cm.Text).Style(s.FontSize(sizeFn), s.FontWeight(600), s.LineHeight(1.5), s.TextColor(white.Alpha(0.92)), s.MaxLines(6))
+				ui.Text(cm.Text).Style(
+					s.FontSize(func() float32 { return min(float32(28), libraryTextSize(max(18, sizeFn()))()) }),
+					s.FontWeight(600), s.LineHeight(1.45), s.TextColor(p.text), s.MaxLines(4),
+				)
 				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					a.avatar(cm.AvatarURL, 22, white.Alpha(0.1))
-					ui.Text(cm.Author).Style(s.FontSize(13), s.TextColor(white.Alpha(0.6)), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+					a.avatar(cm.AvatarURL, 22, p.surface)
+					ui.Text(cm.Author).TooltipTruncated().Style(
+						s.FontSize(func() float32 { return min(float32(16), libraryTextSize(13)()) }), s.TextColor(p.muted), s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
+					)
 					if cm.Likes > 0 {
-						ui.Row().Style(s.Gap(4), s.Align(s.Center), s.Margin(0, 0, 0, 6), s.TextColor(white.Alpha(0.45))).Children(func() {
+						ui.Row().Style(s.Gap(4), s.Align(s.Center), s.TextColor(p.muted)).Children(func() {
 							ui.Icon(iconThumb).Style(s.Width(13), s.Height(13))
-							ui.Text(count(cm.Likes)).Style(s.FontSize(12), s.FontFeatures("tnum"))
+							ui.Text(count(cm.Likes)).Style(s.FontSize(func() float32 { return min(float32(15), libraryTextSize(12)()) }), s.FontFeatures("tnum"))
 						})
 					}
 				})

@@ -352,7 +352,7 @@ func (a *app) accountRow() {
 	// 账号未确认时保持行高，避免向可能已登录的用户显示登录入口。
 	if lib.account == nil && lib.accountUnknown() {
 		s := a.pageShimmer()
-		ui.Row().Key("account-unknown").Style(style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Align(style.Center)).Children(func() {
+		ui.Row().Key("account-unknown").Style(style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
 			s.bone(13).Style(style.Width(26), style.Height(26))
 			s.text(13, 1.3).Style(style.Width(96))
 		})
@@ -361,24 +361,24 @@ func (a *app) accountRow() {
 	if lib.account == nil {
 		a.accountOpen = false
 		b := ui.ButtonBase().Key("account").Style(
-			style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10),
+			style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10), style.Margin(4, 0, 0, 0),
 			style.Align(style.Center), style.Justify(style.Start),
 			style.Hover(style.Background(p.hover)),
-		).FocusRing(false)
+		)
 		if lib.can("signIn") {
 			label := Tf("Sign in to %s", lib.name())
 			b.Label(label).Children(func() {
 				ui.Box().Style(style.Width(26), style.Height(26), style.Radius(13), style.Background(p.press), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 					ui.Icon(iconUser).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
 				})
-				ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(label).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 			b.OnClick(func() {
 				a.promptSignIn(lib)
 			})
 			return
 		}
-		b.Label(T("Settings")).Children(func() {
+		b.Label(T("Settings")).Tooltip(T("Settings")).Children(func() {
 			ui.Box().Style(style.Width(26), style.Height(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Icon(iconSettings).Style(style.Width(15), style.Height(15), style.TextColor(p.muted))
 			})
@@ -406,7 +406,7 @@ func (a *app) accountRow() {
 	})
 	acc := lib.account
 	b := ui.ButtonBase().Key("account").Style(
-		style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10),
+		style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10), style.Margin(4, 0, 0, 0),
 		style.Align(style.Center), style.Justify(style.Start),
 		style.Dynamic(func() style.Attr {
 			if open.Get() {
@@ -415,10 +415,10 @@ func (a *app) accountRow() {
 			return style.Background(style.Transparent)
 		}),
 		style.Hover(style.Background(p.hover)),
-	).FocusRing(false)
+	)
 	b.Label(acc.Name).Expanded(open).Children(func() {
 		a.avatar(acc.ImageURL, 26, p.press)
-		ui.Text(acc.Name).Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+		ui.Text(acc.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		ui.Icon(iconUpDown).Style(style.Width(13), style.Height(13), style.TextColor(p.faint))
 	})
 	b.OnClick(func() {
@@ -500,62 +500,67 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		return
 	}
 	p := a.pal
-	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.Margin(18, 4, 6, 6)).Children(func() {
+	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.Margin(16, 0, 6, 0)).Children(func() {
 		b := ui.ButtonBase().Key("toggle").Style(
 			style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6),
 			style.Align(style.Center), style.Justify(style.Start),
 			style.Hover(style.Background(p.hover)),
-		).Role(ui.RoleDisclosure).Label(title).Expanded(!*collapsed)
+		).Role(ui.RoleDisclosure).Label(title).Tooltip(title).Expanded(!*collapsed)
 		b.OnClick(func() {
 			*collapsed = !*collapsed
 			a.modelChanged()
 		})
 		b.Children(func() {
-			ui.Text(title).Style(style.FontSize(11.5), style.FontWeight(600), style.TextColor(p.faint), style.Grow(1))
+			ui.Text(title).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			arrow := iconDown
 			if *collapsed {
 				arrow = iconForward
 			}
-			ui.Icon(arrow).Style(style.Width(12), style.Height(12), style.TextColor(p.faint))
+			ui.Icon(arrow).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(p.muted))
 		})
 		if canCreate {
-			iconButton(iconPlus, 13, p.faint, T("New Playlist")).Key("new-playlist").Style(style.Width(26), style.Height(26), style.Radius(6)).OnClick(func() {
+			iconButton(iconPlus, 13, p.muted, T("New Playlist")).Key("new-playlist").Tooltip(T("New Playlist")).Style(style.Width(26), style.Height(26), style.Radius(6)).OnClick(func() {
 				a.newPlaylist(nil)
 			})
 		}
 	})
-	if *collapsed {
-		return
-	}
-	for i := range lists {
-		pl := &lists[i]
-		id := pl.ID
-		selected := a.route.page == pagePlaylist && a.route.id == id && !a.nowPlaying
-		bg := style.Transparent
-		hoverBg := p.hover
-		if selected {
-			bg = p.press
-			hoverBg = p.press
+	ui.DynamicOn(func() bool {
+		a.watchModel()
+		return *collapsed
+	}, func(collapsed bool) {
+		if collapsed {
+			return
 		}
-		b := ui.ButtonBase().Key(id).Style(
-			style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(8),
-			style.Align(style.Center), style.Justify(style.Start),
-			style.Background(bg),
-			style.Hover(style.Background(hoverBg)),
-		).FocusRing(false).Label(pl.Name)
-		b.Children(func() {
-			a.cover(pl.ImageURL, 80, 22, 5)
-			ui.Text(pl.Name).Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
-		})
-		switch {
-		case mine && pl.Fixed:
-		case mine && (a.can("renamePlaylist") || a.can("deletePlaylist")):
-			b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+		for i := range lists {
+			pl := &lists[i]
+			id := pl.ID
+			selected := a.route.page == pagePlaylist && a.route.id == id && !a.nowPlaying
+			bg := style.Transparent
+			hoverBg := p.hover
+			if selected {
+				bg = p.selected
+				hoverBg = p.selected
+			}
+			b := ui.ButtonBase().Key(id).Style(
+				style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(8),
+				style.Align(style.Center), style.Justify(style.Start),
+				style.Background(bg),
+				style.Hover(style.Background(hoverBg)),
+			).AccessSelected(selected).Label(pl.Name)
+			b.Children(func() {
+				a.cover(pl.ImageURL, 80, 22, 5)
+				ui.Text(pl.Name).TooltipTruncated().Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			})
+			switch {
+			case mine && pl.Fixed:
+			case mine && (a.can("renamePlaylist") || a.can("deletePlaylist")):
+				b.ContextMenu(func(m *ui.Menu) { a.playlistMenu(m, pl) })
+			}
+			b.OnClick(func() {
+				a.open(route{page: pagePlaylist, id: id})
+			})
 		}
-		b.OnClick(func() {
-			a.open(route{page: pagePlaylist, id: id})
-		})
-	}
+	})
 }
 
 // playlistMenu 按音源能力提供歌单操作。

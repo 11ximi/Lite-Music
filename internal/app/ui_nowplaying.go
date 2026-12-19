@@ -16,7 +16,7 @@ import (
 var white = style.RGB(255, 255, 255)
 
 // npSpring 控制播放页滑入、从播放器封面展开及下拉回弹。
-var npSpring = ui.SpringOptions{Duration: 340 * time.Millisecond}
+var npSpring = ui.SpringOptions{Duration: 240 * time.Millisecond}
 
 // npFade 在减少动态效果时使用原位淡入淡出。
 var npFade = ui.Animation{Duration: 200 * time.Millisecond, NonMotion: true}
@@ -50,13 +50,9 @@ func (a *app) npState() (open, settled bool) {
 	open = a.nowPlaying && a.pl.Current() != nil
 	if open != a.npOpen {
 		a.npOpen = open
-		// Windows 窗口按钮在播放页深背景上用亮色，其他页面跟随主题。
+		// 播放页与内容面板共用同一主题纸面，窗口按钮跟随应用外观。
 		if a.win != nil {
-			buttons := mygo.ThemeSystem
-			if open {
-				buttons = mygo.ThemeDark
-			}
-			a.win.SetWindowButtonsTheme(buttons)
+			a.win.SetWindowButtonsTheme(mygo.ThemeSystem)
 		}
 	}
 	return open, a.npAtRest(open)
@@ -259,11 +255,13 @@ func (a *app) nowPlayingLayer(open, settled bool) {
 				if ev.Button != 0 || !openSig.Peek() {
 					return
 				}
+				// 页面内的滑块、文本框自行处理按下，不从它们开始下拉关闭。
 				dragging = true
-				startY = ev.Window.Y
-				lastY = ev.Window.Y
+				startY, lastY = ev.Window.Y, ev.Window.Y
 				lastTime = c.Now()
 				vy = 0
+				a.npHeld = true
+				a.npPull = 0
 			case ui.PointerMove:
 				if !dragging {
 					return
@@ -274,15 +272,11 @@ func (a *app) nowPlayingLayer(open, settled bool) {
 					vy = dy / float32(dt)
 				}
 				lastY, lastTime = ev.Window.Y, now
-				a.npPull = ev.Window.Y - startY
+				a.npPull = max(0, ev.Window.Y-startY)
 				h := max(c.Size().Peek().Height, 1)
 				sh := ui.Rubberband(a.npPull, 0, h, h)
 				pullAnim.Jump(sh)
 				a.npShift = sh
-				if !a.npHeld {
-					a.npHeld = true
-					a.modelChanged()
-				}
 			case ui.PointerRelease, ui.PointerCancel:
 				if !dragging {
 					return
@@ -291,7 +285,7 @@ func (a *app) nowPlayingLayer(open, settled bool) {
 				wasHeld := a.npHeld
 				a.npHeld = false
 				h := max(c.Size().Peek().Height, 1)
-				if ev.Kind == ui.PointerRelease && openSig.Peek() {
+				if ev.Kind == ui.PointerRelease {
 					if c.Now().Sub(lastTime) > 80*time.Millisecond {
 						vy = 0
 					}
@@ -322,7 +316,11 @@ func (a *app) npFromRect(w, h float32) ui.Rect {
 	if a.npFrom.W > 0 {
 		return a.npFrom
 	}
-	return ui.Rect{X: sidebarWidth + 21, Y: h - (playerBarHeight+48)/2, W: 48, H: 48}
+	k := a.barLayout
+	if k.height == 0 {
+		k = barLayoutAt(1)
+	}
+	return ui.Rect{X: mainContentLeft() + shellBorder + 16, Y: h - shellInset - shellBorder - k.height + 4 + (k.top-48)/2, W: 48, H: 48}
 }
 
 // npMorph 在播放器封面与播放页封面位置之间移动和缩放。
@@ -375,19 +373,6 @@ func (a *app) npMorph(e ui.Element) ui.Element {
 	)
 }
 
-// npBreathe 在页面打开时平滑调整封面呼吸缩放；飞入或飞出播放器时直接匹配实际封面尺寸。
-func (a *app) npBreathe(e ui.Element, scaleFn func() float32) {
-	breathe := ui.AnimateTo(scaleFn, ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.25}})
-	e.Style(ui.LivePose(func() style.Transform {
-		t := a.npTGet()
-		if t < 1 && !a.npStill {
-			sc := lerp(1, scaleFn(), clamp01(t))
-			return style.Transform{Scale: sc}
-		}
-		return style.Transform{Scale: breathe.Get()}
-	}))
-}
-
 // npRadius 随封面缩放补偿圆角，到达播放器时与其封面圆角一致，避免先变尖再突然变圆。
 func (a *app) npRadius(r, size float32) float32 {
 	c := ui.Current()
@@ -434,93 +419,31 @@ func (a *app) npRise(e ui.Element, n int) ui.Element {
 			}
 			from := 0.3 + 0.07*float32(n)
 			k := smoothstep(from, from+0.4, t)
-			return style.Transform{Y: 24 * (1 - k)}
+			return style.Transform{Y: 12 * (1 - k)}
 		}),
 	)
 }
 
 func (a *app) nowPlayingView() {
 	c := ui.Current()
-	pl := a.pl
-	type artTint struct {
-		shown *artwork
-		tint  style.Color
-	}
-	artTintMemo := ui.NewMemo(func() artTint {
-		a.watchModel()
-		a.watchPlay()
-		tr := pl.Current()
-		if tr == nil {
-			return artTint{tint: style.RGB(120, 120, 130)}
-		}
-		art := a.art.get(sized(tr.Album.ImageURL, 600), true)
-		// 新封面加载期间保持上一首配色，避免切歌间变灰。
-		shown := art
-		if art == nil && tr.Album.ImageURL != "" {
-			shown = a.npArt
-		}
-		a.npArt = shown
-		tint := style.RGB(120, 120, 130)
-		if shown != nil && !shown.failed {
-			tint = shown.tint
-		}
-		return artTint{shown: shown, tint: tint}
-	})
-	accentFn := func() style.Color {
-		return artTintMemo.Get().tint.Mix(white, 0.45)
-	}
-
-	pointerIn := ui.NewSignal(false)
-	root := ui.Box().Key("now-playing").Style(
+	root := ui.Box().Key("now-playing").Role(ui.RoleRegion).Label(T("Now Playing")).Style(
 		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 		style.Background(func() style.Color {
-			// 靠近播放器时仅保留封面，其余内容透明。
-			bg := style.Hex("#0b0b0d")
-			if t := a.npTGet(); t < 1 && !a.npStill {
-				bg = bg.Alpha(smoothstep(0, 0.35, t))
-			}
-			return bg
+			a.watchModel()
+			c.Theme()
+			return a.pal.paper()
 		}),
-		style.TextColor(white),
+		style.TextColor(func() style.Color {
+			a.watchModel()
+			c.Theme()
+			return a.pal.text
+		}),
 	)
-	// 指针在窗口内即视为悬停播放页。
-	root.OnHover(func(in bool) { pointerIn.Set(in) })
-	root.OnPointerMove(func(float32, float32) { pointerIn.Set(true) })
-
 	root.Children(func() {
-		// 背景颜色随封面展开向外扩散。
-		bloom := ui.Box().Key("bloom").Style(
+		ui.Column().Style(
 			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-			ui.LiveOpacity(func() float32 {
-				if t := a.npTGet(); t < 1 && !a.npStill {
-					return smoothstep(0.05, 0.55, t)
-				}
-				return 1
-			}),
-			ui.LivePose(func() style.Transform {
-				t := a.npTGet()
-				if t >= 1 || a.npStill {
-					return style.Transform{}
-				}
-				sz := c.Size().Get()
-				w, h := max(sz.Width, 1), max(sz.Height, 1)
-				from := a.npFromRect(w, h)
-				sc := 1 + 0.3*(1-clamp01(t))
-				return style.Transform{
-					Scale:   sc,
-					OriginX: style.Frac((from.X + from.W/2) / w),
-					OriginY: style.Frac((from.Y + from.H/2) / h),
-				}
-			}),
-		).PassThrough(true)
-		bloom.Children(func() {
-			ui.DynamicOn(artTintMemo.Get, func(at artTint) {
-				a.backdrop(at.shown, at.tint)
-			})
-		})
-		// 背景也使用定位布局，前景需同样定位以保证绘制顺序。
-		ui.Column().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Children(func() {
-			a.nowPlayingBody(accentFn, pointerIn)
+		).Children(func() {
+			a.nowPlayingBody()
 		})
 	})
 }
@@ -555,7 +478,18 @@ func (a *app) syncNowPlayingPane(tr *music.Track) {
 	}
 }
 
-func (a *app) nowPlayingBody(accentFn func() style.Color, pointerIn *ui.Signal[bool]) {
+const (
+	npModeSplit = iota
+	npModeStage
+	npModeWall
+)
+
+type npBodyKey struct {
+	l npLayout
+	p palette
+}
+
+func (a *app) nowPlayingBody() {
 	c := ui.Current()
 	pl := a.pl
 	ui.Watch(func() uint64 {
@@ -564,252 +498,743 @@ func (a *app) nowPlayingBody(accentFn func() style.Color, pointerIn *ui.Signal[b
 		a.syncNowPlayingPane(pl.Current())
 	})
 
-	// 顶部区域可拖动窗口，关闭箭头与标签栏仅在指针位于窗口内时显示。
-	a.npRise(ui.Row().Style(
-		style.Height(func() style.Length { return style.Px(topBarOf(c)) }),
-		style.Justify(style.Center), style.Align(style.Center),
-	).DragWindow(), 0).Children(func() {
-		reveal(ui.Box().Key("close-reveal"), pointerIn).Children(func() {
-			iconButton(iconDown, 22, white.Alpha(0.7), T("Close")).Key("close").OnClick(func() {
-				a.nowPlaying = false
-				a.modelChanged()
+	ui.DynamicOn(func() npBodyKey {
+		sz := c.Size().Get()
+		c.TitleBar().Get()
+		c.Theme()
+		return npBodyKey{l: npLayoutFor(c, sz.Width, sz.Height), p: a.pal}
+	}, func(k npBodyKey) {
+		l, p := k.l, k.p
+		a.npDragBand(l, p)
+		ui.DynamicOn(func() int {
+			a.watchModel()
+			a.watchPlay()
+			switch a.npPane {
+			case paneStage:
+				return npModeStage
+			case paneWall:
+				return npModeWall
+			default:
+				return npModeSplit
+			}
+		}, func(mode int) {
+			switch mode {
+			case npModeStage:
+				a.npStagePane(l, p)
+			case npModeWall:
+				a.npWallPane(l, p)
+			default:
+				if l.split {
+					a.npSplitPane(l, p)
+				} else {
+					a.npSinglePane(l, p)
+				}
+			}
+		})
+	})
+}
+
+// npDragBand 保持系统窗口按钮安全区与常驻关闭入口，并作为空白拖动带。
+func (a *app) npDragBand(l npLayout, _ palette) {
+	ui.Row().Key("np-top").Style(
+		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0),
+		style.Height(l.topH), style.Padding(0, l.x, 0, l.x), style.Align(style.Center),
+	).DragWindow().Children(func() {
+		b := a.barButton(iconDown, T("Close"), 32, nil).Key("close")
+		b.OnClick(func() {
+			a.nowPlaying = false
+			a.modelChanged()
+		})
+	})
+}
+
+func (a *app) npSplitPane(l npLayout, p palette) {
+	var queueList *ui.ListElement[queueRowItem, int]
+	ui.Box().Key("np-body").Style(
+		style.Position(style.Absolute), style.Top(l.bodyTop), style.Left(l.x),
+		style.Width(l.contentW), style.Height(l.bodyH),
+		style.Direction(style.Horizontal), style.Gap(l.gap), style.Align(style.Stretch), style.MinWidth(0),
+	).Children(func() {
+		ui.Column().Key("np-left").Style(
+			style.Width(l.leftW), style.NoShrink(true), style.MinWidth(0), style.Justify(style.Center),
+		).Children(func() {
+			a.npMorph(ui.Box().Key("cover-morph").Style(
+				style.Width(l.cover), style.Height(l.cover), style.NoShrink(true),
+			)).Children(func() {
+				a.npCover(func() float32 { return l.cover })
+			})
+			ui.Box().Style(style.Height(l.coverGap))
+			a.npTrackInfo(l, p)
+			ui.Box().Style(style.Height(l.infoGap))
+			a.npControls(l, p)
+		})
+		ui.Column().Key("np-right").Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(func() {
+			a.npTabStrip(l, p, &queueList)
+			ui.Box().Style(style.Height(1), style.Background(p.hairline), style.NoShrink(true))
+			ui.Column().Key("pane").Style(style.Grow(1), style.MinHeight(0), style.MinWidth(0)).Children(func() {
+				a.npPaneContent(l, p, &queueList)
 			})
 		})
 	})
+}
 
-	const (
-		modeSplit = iota
-		modeStage
-		modeWall
-	)
-	ui.DynamicOn(func() int {
-		// 面板在前面的 Watch apply 中按当前歌曲同步，这里只读取结果。
-		a.watchModel()
-		a.watchPlay()
-		switch a.npPane {
-		case paneStage:
-			return modeStage
-		case paneWall:
-			return modeWall
-		default:
-			return modeSplit
-		}
-	}, func(mode int) {
-		if mode == modeStage {
-			// 舞台铺满页面，底部仅留紧凑控制栏。
-			a.npRise(reveal(npTabsRow(), pointerIn), 0).Children(func() {
-				a.paneTabs()
-				a.stageStyleButton()
+func (a *app) npSinglePane(l npLayout, p palette) {
+	var queueList *ui.ListElement[queueRowItem, int]
+	ui.Column().Key("np-single").Style(
+		style.Position(style.Absolute), style.Top(l.bodyTop), style.Left(l.x),
+		style.Width(l.contentW), style.Height(l.bodyH), style.MinWidth(0), style.Gap(0),
+	).Children(func() {
+		ui.ScrollView().Key("np-single-upper").Style(
+			style.Width(style.Fill), style.Height(l.singleUpperH), style.NoShrink(true), style.MinWidth(0),
+		).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+				a.npSingleInfo(l, p)
+				ui.Box().Style(style.Height(l.infoGap))
+				a.npControls(l, p)
 			})
-			ui.DynamicOn(accentFn, func(accent style.Color) {
-				tr := pl.Current()
+		})
+		a.npTabStrip(l, p, &queueList)
+		ui.Box().Style(style.Height(1), style.Background(p.hairline), style.NoShrink(true))
+		ui.Column().Key("pane").Style(style.Grow(1), style.MinHeight(0), style.MinWidth(0)).Children(func() {
+			a.npPaneContent(l, p, &queueList)
+		})
+	})
+}
+
+func (a *app) npStagePane(l npLayout, p palette) {
+	c := ui.Current()
+	ui.Column().Key("np-stage").Style(
+		style.Position(style.Absolute), style.Top(l.bodyTop), style.Left(l.x),
+		style.Width(l.contentW), style.Height(l.bodyH), style.MinWidth(0), style.Gap(0),
+	).Children(func() {
+		a.npInsetTabs(l, p)
+		ui.Box().Style(style.Height(1), style.Background(p.hairline), style.NoShrink(true))
+		stageH := max(float32(0), l.bodyH-l.tabH-1-l.bottomBarH)
+		ui.Box().Key("stage-wrap").Style(
+			style.Width(style.Fill), style.Height(stageH), style.NoShrink(true), style.MinWidth(0), style.Overflow(style.Clip),
+		).Children(func() {
+			type stageKey struct {
+				rev   uint64
+				scale float32
+			}
+			ui.DynamicOn(func() stageKey {
+				return stageKey{rev: a.watchModel() ^ (a.watchPlay() << 1), scale: textScaleNow(c)}
+			}, func(k stageKey) {
+				tr := a.pl.Current()
 				if tr == nil {
 					return
 				}
-				a.stage(tr, accent)
+				a.stage(tr, p, k.scale)
 			})
-			a.stageBar(accentFn)
-			return
-		}
-		if mode == modeWall {
-			// 封面墙也铺满页面，当前歌曲信息置于其上。
-			a.wallPane(accentFn, pointerIn)
-			return
-		}
+		})
+		a.npBottomBar(l, p)
+	})
+}
 
-		// 分栏模式：左侧封面与控制，右侧歌词/队列/评论/节目面板。
-		coverSizeFn := func() float32 {
-			sz := c.Size().Get()
-			side := float32(math.Min(float64(sz.Width)*0.36, 440))
-			// 封面上方留出标签栏，与封面墙当前歌曲位置对齐。
-			return min(side, sz.Height-436)
+func (a *app) npWallPane(l npLayout, p palette) {
+	ui.Column().Key("np-wall").Style(
+		style.Position(style.Absolute), style.Top(l.bodyTop), style.Left(l.x),
+		style.Width(l.contentW), style.Height(l.bodyH), style.MinWidth(0), style.Gap(0),
+	).Children(func() {
+		a.npInsetTabs(l, p)
+		ui.Box().Style(style.Height(1), style.Background(p.hairline), style.NoShrink(true))
+		if l.wallHeaderH > 0 {
+			a.wallSong(l, p)
 		}
-		sideFn := func() float32 {
-			// 信息列与封面等宽，统一左边缘，同时保证控制栏最小宽度。
-			return max(coverSizeFn(), 280)
-		}
+		wallH := max(float32(0), l.bodyH-l.tabH-1-l.wallHeaderH-l.bottomBarH)
+		ui.Box().Key("wall-area").Style(
+			style.Width(style.Fill), style.Height(wallH), style.NoShrink(true), style.MinWidth(0), style.Overflow(style.Clip),
+		).Children(func() {
+			a.wall(l.contentW, wallH, func() float32 { return wallH }, p)
+		})
+		a.npBottomBar(l, p)
+	})
+}
 
-		clockTick := ui.NewSignal(uint64(0))
-		var clockCancel func()
-		ui.OnCleanup(func() {
-			if clockCancel != nil {
-				clockCancel()
-				clockCancel = nil
+func (a *app) npTrackInfo(l npLayout, p palette) {
+	ui.Column().Key("np-info").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0), style.NoShrink(true)).Children(func() {
+		a.npTitleRow(l.titleRowH, l.titleFont, 32, p)
+		ui.Box().Style(style.Height(6))
+		a.npMetaRow(l.metaRowH, l.metaFont, p)
+	})
+}
+
+func (a *app) npSingleInfo(l npLayout, p palette) {
+	ui.Row().Style(style.Width(style.Fill), style.Height(l.infoRowH), style.MinWidth(0), style.Align(style.Center), style.Gap(10)).Children(func() {
+		if !l.hideSingleCover {
+			a.npMorph(ui.Box().Key("single-cover-morph").Style(style.Width(l.cover), style.Height(l.cover), style.NoShrink(true))).Children(func() {
+				a.npCover(func() float32 { return l.cover })
+			})
+		}
+		ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(0)).Children(func() {
+			a.npTitleRow(l.titleRowH, l.titleFont, 32, p)
+			ui.Box().Style(style.Height(6))
+			a.npMetaRow(l.metaRowH, l.metaFont, p)
+		})
+	})
+}
+
+func (a *app) npTitleRow(rowH, font float32, buttonSize float32, p palette) {
+	ui.Row().Style(style.Width(style.Fill), style.Height(rowH), style.MinWidth(0), style.Align(style.Center), style.Gap(4)).Children(func() {
+		ui.Text(func() string {
+			a.watchModel()
+			if tr := a.pl.Current(); tr != nil {
+				return tr.Name
 			}
+			return T("Not Playing")
+		}).TooltipTruncated().Style(
+			style.Grow(1), style.MinWidth(0),
+			style.FontSize(libraryTextSize(font)), style.FontWeight(600),
+			style.FixedLineHeight(func() float32 { return rowH }),
+			style.SingleLine(true), style.TextColor(p.text),
+		)
+		ui.DynamicOn(func() uint64 {
+			return a.watchModel() ^ (a.watchPlay() << 1)
+		}, func(uint64) {
+			tr := a.pl.Current()
+			if tr == nil {
+				return
+			}
+			ui.Row().Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
+				a.npLikeButton(tr, buttonSize)
+				a.npMoreButton(tr, buttonSize)
+			})
+		})
+	})
+}
+
+type npMetaKey struct {
+	id, src, radio, err string
+}
+
+func (a *app) npMetaRow(rowH, font float32, p palette) {
+	ui.DynamicOn(func() npMetaKey {
+		a.watchModel()
+		a.watchPlay()
+		k := npMetaKey{radio: a.pl.Radio(), err: a.pl.Err()}
+		if tr := a.pl.Current(); tr != nil {
+			k.id, k.src = tr.ID, tr.Source
+		}
+		return k
+	}, func(k npMetaKey) {
+		ui.Row().Style(style.Width(style.Fill), style.Height(rowH), style.MinWidth(0), style.Align(style.Center), style.Gap(6)).Children(func() {
+			if k.radio != "" {
+				a.radioChip(k.radio)
+			}
+			tr := a.pl.Current()
+			if tr == nil || tr.ID != k.id || tr.Source != k.src {
+				return
+			}
+			switch {
+			case k.err != "":
+				ui.Text(k.err).TooltipTruncated().Style(
+					style.Grow(1), style.MinWidth(0), style.FontSize(libraryTextSize(font)),
+					style.FixedLineHeight(func() float32 { return rowH }), style.SingleLine(true), style.TextColor(p.accent),
+				)
+			default:
+				a.artistLinks(tr, p.muted, p.text).TooltipTruncated().Style(
+					style.Grow(1), style.MinWidth(0), style.FontSize(libraryTextSize(font)),
+					style.FixedLineHeight(func() float32 { return rowH }), style.SingleLine(true),
+				)
+			}
+		})
+	})
+}
+
+func (a *app) npLikeButton(tr *music.Track, size float32) {
+	lib := a.trackLib(tr)
+	if !lib.canLike(tr) {
+		return
+	}
+	track := *tr
+	a.wantLike(&track)
+	liked := func() bool {
+		a.watchModel()
+		return a.isLiked(&track)
+	}
+	label := func() string {
+		if liked() {
+			return T("Unlike")
+		}
+		return T("Like")
+	}
+	b := a.barButton(nil, T("Like"), size, liked).Key("like").Label(label).Tooltip(label)
+	b.Children(func() {
+		ui.DynamicOn(liked, func(on bool) {
+			icon := iconHeart
+			if on {
+				icon = iconHeartFill
+			}
+			ui.Icon(icon).Style(style.Width(16), style.Height(16))
+		})
+	})
+	b.OnClick(func() { a.toggleLike(&track) })
+}
+
+func (a *app) npMoreButton(tr *music.Track, size float32) {
+	b := a.barButton(iconMore, T("More"), size, nil).Key("more")
+	b.Menu(a.songItems(tr, ""))
+}
+
+func (a *app) npClockTick() *ui.Signal[uint64] {
+	c := ui.Current()
+	tick := ui.NewSignal(uint64(0))
+	var cancel func()
+	ui.OnCleanup(func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+	})
+	ui.Effect(func() {
+		a.watchPlay()
+		tick.Get()
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		if a.pl.Playing() {
+			cancel = c.After(250*time.Millisecond, func() {
+				cancel = nil
+				tick.Set(tick.Peek() + 1)
+			})
+		}
+	})
+	return tick
+}
+
+func (a *app) npControls(l npLayout, p palette) {
+	tick := a.npClockTick()
+	ui.Column().Key("np-controls").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0), style.NoShrink(true)).Children(func() {
+		s := a.scrubber(&a.npScrub, p.controlBorder, p.accent, 28, p.accent, true).Key("np-scrub").Style(style.Width(style.Fill))
+		s.Disabled(func() bool {
+			a.watchPlay()
+			return a.pl.Current() == nil || a.pl.Duration() <= 0
+		})
+		ui.Box().Style(style.Height(2))
+		ui.Row().Style(style.Height(l.clockLine), style.MinWidth(0), style.Align(style.Center), style.Gap(4)).Children(func() {
+			ui.Text(func() string {
+				a.watchPlay()
+				tick.Get()
+				return clock(a.pl.Position())
+			}).Style(
+				style.FontSize(libraryTextSize(12)), style.FixedLineHeight(func() float32 { return l.clockLine }),
+				style.FontFeatures("tnum"), style.TextColor(p.muted), style.Width(l.clockW), style.NoShrink(true),
+				style.SingleLine(true),
+			)
+			ui.Spacer()
+			ui.DynamicOn(func() *music.Stream {
+				a.watchPlay()
+				return a.pl.Stream()
+			}, func(st *music.Stream) {
+				a.qualityBadge(st)
+			})
+			ui.Spacer()
+			ui.Text(func() string {
+				a.watchPlay()
+				tick.Get()
+				if a.pl.Loading() {
+					return T("Buffering…")
+				}
+				return "-" + clock(max(0, a.pl.Duration()-a.pl.Position()))
+			}).Style(
+				style.FontSize(libraryTextSize(12)), style.FixedLineHeight(func() float32 { return l.clockLine }),
+				style.FontFeatures("tnum"), style.TextColor(p.muted), style.MinWidth(l.clockW), style.NoShrink(true),
+				style.SingleLine(true),
+			)
+		})
+		ui.Box().Style(style.Height(8))
+		ui.Row().Style(style.Height(44), style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			a.barTransport()
+		})
+		ui.Box().Style(style.Height(4))
+		a.npVolumeRow(l, p)
+	})
+}
+
+func (a *app) qualityBadge(st *music.Stream) {
+	if st == nil || st.Quality != "lossless" && st.Type != "flac" && st.Type != "wav" {
+		return
+	}
+	p := a.pal
+	ui.Text(T("Lossless")).Style(
+		style.FontSize(libraryTextSize(9.5)), style.LineHeight(1.2), style.FontWeight(600), style.LetterSpacing(0.3),
+		style.TextColor(p.muted), style.Padding(2, 6), style.Radius(4),
+		style.BorderWidth(1), style.BorderColor(p.controlBorder), style.Background(p.surface),
+		style.SingleLine(true), style.NoShrink(true),
+	)
+}
+
+func (a *app) npVolumeRow(_ npLayout, p palette) {
+	label := func() string {
+		a.watchPlay()
+		a.watchModel()
+		if a.volume == 0 {
+			return T("Unmute")
+		}
+		return T("Mute")
+	}
+	ui.Row().Style(style.Height(28), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(4)).Children(func() {
+		b := a.barButton(nil, T("Mute"), 32, func() bool {
+			a.watchModel()
+			return a.volume == 0
+		}).Key("np-mute").Label(label).Tooltip(label)
+		b.Children(func() {
+			ui.DynamicOn(func() *ui.SVG {
+				a.watchPlay()
+				a.watchModel()
+				return volumeIcon(a.volume)
+			}, func(ic *ui.SVG) {
+				ui.Icon(ic).Style(style.Width(16), style.Height(16))
+			})
+		})
+		b.OnClick(func() {
+			a.toggleMute()
+			a.playChanged()
+			a.modelChanged()
+		})
+		b.OnScroll(func(ev ui.ScrollEvent) bool { return a.scrollVolume(ev) })
+
+		volSig := ui.NewSignal(a.volume)
+		hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
+		s := ui.SliderBase(volSig, 0.0, 1.0).Key("np-volume").Label(T("Volume")).Style(
+			style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(28),
+		).FocusRing(true).FocusRingOffset(0)
+		s.OnChange(func() {
+			a.setVolume(volSig.Peek())
+			a.playChanged()
+			a.modelChanged()
+		})
+		s.OnScroll(func(ev ui.ScrollEvent) bool { return a.scrollVolume(ev) })
+		s.OnHover(hovered.Set)
+		s.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 {
+					pressed.Set(true)
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				pressed.Set(false)
+			}
+		})
+		ui.Watch(func() float64 {
+			a.watchPlay()
+			a.watchModel()
+			return a.volume
+		}, func(v, _ float64) {
+			if volSig.Peek() != v {
+				volSig.Set(v)
+			}
+			s.Repaint()
 		})
 		ui.Effect(func() {
-			a.watchPlay()
-			clockTick.Get()
-			if clockCancel != nil {
-				clockCancel()
-				clockCancel = nil
-			}
-			if pl.Playing() {
-				clockCancel = c.After(250*time.Millisecond, func() {
-					clockCancel = nil
-					clockTick.Set(clockTick.Peek() + 1)
-				})
-			}
+			hovered.Get()
+			pressed.Get()
+			s.FocusVisible()
+			s.Repaint()
 		})
-
-		a.npRise(reveal(npTabsRow(), pointerIn), 0).Children(func() { a.paneTabs() })
-		ui.Row().Style(
-			style.Grow(1),
-			style.Dynamic(func() style.Attr {
-				padX := npSideX(c.Size().Get().Width)
-				return style.Padding(0, padX, 44, padX)
-			}),
-			style.Gap(72), style.Align(style.Stretch),
-		).Children(func() {
-			ui.Column().Style(
-				style.Width(func() style.Length { return style.Px(sideFn()) }),
-				style.Gap(0),
-			).Children(func() {
-				// 信息列居中但不高于 npCoverTop；电台标签等额外内容向下挤控制区，避免封面贴近顶部标签。
-				ui.Box().Key("over-cover").Style(style.Grow(1), style.Basis(0), style.MinHeight(npCoverTop))
-				// 封面随页面展开从播放器飞入。
-				a.npMorph(ui.Box().Key("cover-morph").Style(
-					style.Width(func() style.Length { return style.Px(coverSizeFn()) }),
-					style.Height(func() style.Length { return style.Px(coverSizeFn()) }),
-					style.AlignSelf(style.Start),
-				)).Children(func() {
-					a.npCover(coverSizeFn)
-				})
-
-				a.npRise(ui.Row().Style(style.Gap(8), style.Align(style.Center), style.Margin(36, 0, 18, 0)), 1).Children(func() {
-					ui.DynamicOn(func() uint64 {
-						return a.watchModel() ^ (a.watchPlay() << 1)
-					}, func(uint64) {
-						tr := pl.Current()
-						if tr == nil {
-							return
-						}
-						ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-							if r := pl.Radio(); r != "" {
-								a.radioChip(r)
-							}
-							ui.Text(tr.Name).Style(style.FontSize(22), style.FontWeight(700), style.LetterSpacing(-0.3), style.SingleLine(true))
-							a.artistLinks(tr, white.Alpha(0.6), white, true).Style(style.FontSize(15), style.SingleLine(true))
-						})
-						a.likeButton(tr, 22, white.Alpha(0.7)).Key("like")
-						a.songMenu(tr, 22, white.Alpha(0.7)).Key("more").Style(style.Margin(0, -8, 0, 0))
-					})
-				})
-				a.npRise(ui.Box().Key("np-scrub-wrap"), 2).Children(func() {
-					ui.DynamicOn(accentFn, func(accent style.Color) {
-						a.scrubber(&a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 16, accent.Mix(white, 0.35)).Key("np-scrub")
-					})
-				})
-				// 音质标记消失时保持行高，避免切歌加载中整列移动。
-				a.npRise(ui.Row().Style(style.Height(16), style.Align(style.Center)), 2).Children(func() {
-					ui.Text(func() string {
-						a.watchPlay()
-						clockTick.Get()
-						return clock(pl.Position())
-					}).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
-					ui.Spacer()
-					ui.DynamicOn(func() *music.Stream {
-						a.watchPlay()
-						return pl.Stream()
-					}, func(st *music.Stream) {
-						qualityBadge(st)
-					})
-					ui.Spacer()
-					ui.Text(func() string {
-						a.watchPlay()
-						clockTick.Get()
-						if pl.Loading() {
-							return T("Buffering…")
-						}
-						return "-" + clock(pl.Duration()-pl.Position())
-					}).Style(style.FontSize(11), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
-				})
-				a.npRise(ui.Box().Style(style.Margin(14, 0, 18, 0)), 3).Children(func() {
-					ui.DynamicOn(accentFn, func(accent style.Color) {
-						a.transport(white, white.Alpha(0.45), accent, 28)
-					})
-				})
-				a.npRise(ui.Row().Style(style.Justify(style.Center)), 4).Children(func() {
-					a.volumeSlider(white.Alpha(0.7), white.Alpha(0.18), 180)
-				})
-				ui.Box().Key("under-controls").Style(style.Grow(1), style.Basis(0))
-			})
-
-			pane := ui.Column().Key("pane").Style(style.Grow(1), style.Basis(0), style.MinWidth(0))
-			a.npRise(pane, 2)
-			pane.Children(func() {
-				// 面板从标签下开始，封面居中下沉时也不跟随；否则竖长窗口顶部空白并裁掉当前行之前的歌词。
-				ui.Box().Style(style.Height(npCoverTop))
-				type paneKey struct {
-					pane    int
-					trackID string
-					src     string
+		s.Draw(func(pt *ui.Painter, r ui.Rect) {
+			const inset, track = float32(6), float32(4)
+			x := r.X + inset
+			w := max(0, r.W-2*inset)
+			v := clamp01(float32(volSig.Peek()))
+			y := r.Y + (r.H-track)/2
+			head := x + w*v
+			pt.Fill(ui.Rect{X: x, Y: y, W: w, H: track}, p.controlBorder, track/2)
+			pt.Fill(ui.Rect{X: x, Y: y, W: max(track, head-x), H: track}, p.accent, track/2)
+			knob := float32(8)
+			fill := p.raised
+			if hovered.Peek() || pressed.Peek() || s.FocusVisible() {
+				knob = 12
+				if pressed.Peek() {
+					fill = p.accent
 				}
-				ui.DynamicOn(func() paneKey {
+			}
+			k := ui.Rect{X: head - knob/2, Y: r.Y + (r.H-knob)/2, W: knob, H: knob}
+			pt.Fill(k, fill, knob/2)
+			pt.Border(k, p.controlBorder, 1, knob/2)
+		})
+	})
+}
+
+func (a *app) npTabStrip(l npLayout, p palette, queueList **ui.ListElement[queueRowItem, int]) {
+	c := ui.Current()
+	tabScroll := ensureScroll(&a.npTabScroll)
+	var scrollEl ui.Element
+	ui.Row().Key("np-tabs").Style(
+		style.Height(l.tabH), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(4),
+	).Children(func() {
+		sv := ui.ScrollView().Key("np-tab-scroll").Style(
+			style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
+			style.Height(l.tabH), style.Grow(1), style.Basis(0), style.MinWidth(0),
+		).Scrollbars(false).TrackScroll(tabScroll)
+		scrollEl = sv
+		sv.Children(func() {
+			ui.Row().Style(style.Height(l.tabH), style.Gap(4), style.Align(style.Center)).Children(func() {
+				ui.For(func() []npTab {
 					a.watchModel()
 					a.watchPlay()
-					tr := pl.Current()
-					if tr == nil {
-						return paneKey{pane: a.npPane}
-					}
-					return paneKey{pane: a.npPane, trackID: tr.ID, src: tr.Source}
-				}, func(pk paneKey) {
+					return a.npTabs()
+				}, func(t npTab) int { return t.pane }, func(t npTab) {
+					a.npPaneTab(l, p, t, c, scrollEl, tabScroll)
+				})
+			})
+		})
+		ui.DynamicOn(func() int {
+			a.watchModel()
+			a.watchPlay()
+			return a.npPane
+		}, func(pane int) {
+			a.npPaneTools(l, p, pane, queueList)
+		})
+	})
+}
+
+func (a *app) npPaneTab(l npLayout, p palette, t npTab, c *ui.Context, scrollEl ui.Element, tabScroll *ui.ScrollState) {
+	selected := func() bool {
+		a.watchModel()
+		return a.npPane == t.pane
+	}
+	b := ui.ButtonBase().Key(t.pane).Label(t.label).AccessSelected(selected).Style(
+		style.Height(32), style.Padding(0, 10), style.Gap(2), style.NoShrink(true),
+		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color {
+			if selected() {
+				return p.selected
+			}
+			return style.Transparent
+		}),
+		style.TextColor(func() style.Color {
+			if selected() {
+				return p.accent
+			}
+			return p.muted
+		}),
+		style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
+	).FocusRingOffset(-2)
+	b.Children(func() {
+		fgFn := func() style.Color {
+			if selected() {
+				return p.accent
+			}
+			return p.muted
+		}
+		if t.pane != paneComments {
+			ui.Text(t.label).Style(
+				style.FontSize(libraryTextSize(13)), style.LineHeight(1.2), style.FontWeight(600),
+				style.SingleLine(true), style.TextColor(fgFn),
+			)
+			return
+		}
+		ui.Text(t.label).Style(
+			style.FontSize(libraryTextSize(13)), style.LineHeight(1.2), style.FontWeight(600),
+			style.SingleLine(true), style.TextColor(fgFn),
+		)
+		rollCount(&a.tabCount, func() int {
+			a.watchModel()
+			a.watchPlay()
+			return a.commentCount()
+		}, fgFn, l.scale)
+	})
+	b.OnClick(func() { a.choosePane(t.pane) })
+	var revealCancel func()
+	ui.OnCleanup(func() {
+		if revealCancel != nil {
+			revealCancel()
+			revealCancel = nil
+		}
+	})
+	ui.Watch(b.FocusVisible, func(on, _ bool) {
+		if revealCancel != nil {
+			revealCancel()
+			revealCancel = nil
+		}
+		if !on {
+			return
+		}
+		revealCancel = c.After(time.Millisecond, func() {
+			revealCancel = nil
+			if !b.FocusVisible() {
+				return
+			}
+			lb, sb := b.LayoutBounds(), scrollEl.Bounds()
+			if lb.W <= 0 || sb.W <= 0 {
+				return
+			}
+			x := tabScroll.X()
+			switch {
+			case lb.X < sb.X:
+				x -= sb.X - lb.X
+			case lb.X+lb.W > sb.X+sb.W:
+				x += lb.X + lb.W - (sb.X + sb.W)
+			}
+			x = min(max(0, x), tabScroll.MaxX())
+			if x != tabScroll.X() {
+				tabScroll.ScrollTo(x, 0)
+			}
+		})
+	})
+}
+
+func (a *app) npPaneTools(l npLayout, p palette, pane int, queueList **ui.ListElement[queueRowItem, int]) {
+	switch pane {
+	case paneStage:
+		ui.Row().Style(style.Height(l.tabH), style.NoShrink(true), style.Align(style.Center)).Children(func() {
+			a.stageStyleButton()
+		})
+	case paneQueue:
+		ui.Row().Style(style.Height(l.tabH), style.NoShrink(true), style.Align(style.Center), style.Gap(4)).Children(func() {
+			ui.DynamicOn(func() uint64 {
+				return a.watchModel() ^ (a.watchPlay() << 1)
+			}, func(uint64) {
+				order, at := a.pl.PlayOrder()
+				if a.pl.Radio() == "" && at+1 < len(order) {
+					b := a.barButton(iconTrash, T("Clear Upcoming Songs"), 32, nil).Key("clear")
+					b.Menu(func(m *ui.Menu) {
+						m.Item(T("Clear Upcoming Songs")).OnClick(func() {
+							a.queueEdit(func() bool { return a.pl.ClearUpcoming() })
+						})
+					})
+				}
+				if at >= 0 {
+					atIdx := at
+					b := a.barButton(iconLocate, T("Locate Current Song"), 32, nil).Key("locate")
+					b.OnClick(func() {
+						if queueList != nil && *queueList != nil {
+							(*queueList).ScrollTo(atIdx, style.Center)
+						}
+					})
+				}
+			})
+		})
+	}
+}
+
+// npInsetTabs keeps the tab row at the panel's left edge in stage and wall
+// modes, so switching panes never moves the same tab.
+func (a *app) npInsetTabs(l npLayout, p palette) {
+	inset := float32(0)
+	if l.split {
+		inset = l.leftW + l.gap
+	}
+	ui.Box().Style(style.Width(style.Fill), style.Height(l.tabH), style.MinWidth(0), style.Padding(0, 0, 0, inset)).Children(func() {
+		a.npTabStrip(l, p, nil)
+	})
+}
+
+func (a *app) npPaneContent(l npLayout, p palette, queueList **ui.ListElement[queueRowItem, int]) {
+	type paneKey struct {
+		pane    int
+		trackID string
+		src     string
+	}
+	ui.DynamicOn(func() paneKey {
+		a.watchModel()
+		a.watchPlay()
+		k := paneKey{pane: a.npPane}
+		if tr := a.pl.Current(); tr != nil {
+			k.trackID, k.src = tr.ID, tr.Source
+		}
+		return k
+	}, func(pk paneKey) {
+		tr := a.pl.Current()
+		if tr == nil {
+			return
+		}
+		switch pk.pane {
+		case paneLyrics:
+			a.lyricsPane(tr)
+		case paneComments:
+			a.commentsPane(tr)
+		case paneShow:
+			a.showPane(tr)
+		case paneCaptions:
+			a.captionsPane(tr, l.bodyH)
+		default:
+			a.queuePane(l, queueList)
+		}
+	})
+}
+
+func (a *app) npBottomBar(l npLayout, p palette) {
+	pl := a.pl
+	tick := a.npClockTick()
+	ui.Column().Key("np-bottom-bar").Style(
+		style.Width(style.Fill), style.Height(l.bottomBarH), style.NoShrink(true), style.MinWidth(0), style.Gap(0),
+	).Children(func() {
+		s := a.scrubber(&a.npScrub, p.controlBorder, p.accent, 28, p.accent, true).Key("np-scrub").Style(style.Width(style.Fill))
+		s.Disabled(func() bool {
+			a.watchPlay()
+			return pl.Current() == nil || pl.Duration() <= 0
+		})
+		ui.Box().Style(style.Height(8))
+		rowH := l.bottomBarH - 36
+		ui.Row().Style(style.Height(rowH), style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.DynamicOn(func() uint64 {
+					return a.watchModel() ^ (a.watchPlay() << 1)
+				}, func(uint64) {
 					tr := pl.Current()
 					if tr == nil {
 						return
 					}
-					switch pk.pane {
-					case paneLyrics:
-						a.lyricsPane(tr)
-					case paneComments:
-						a.commentsPane(tr)
-					case paneShow:
-						a.showPane(tr)
-					case paneCaptions:
-						a.captionsPane(tr, c.Size().Peek().Height)
-					default:
-						a.queuePane()
-					}
+					a.cover(tr.Album.ImageURL, 96, 40, 8).Style(style.NoShrink(true))
+					ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(1)).Children(func() {
+						ui.Text(tr.Name).TooltipTruncated().Style(
+							style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(13)),
+							style.FixedLineHeight(libLineH(17, l.scale)), style.FontWeight(600),
+							style.SingleLine(true), style.TextColor(p.text),
+						)
+						errText := func() string {
+							a.watchPlay()
+							a.watchModel()
+							return pl.Err()
+						}
+						ui.DynamicOn(func() string {
+							return errText()
+						}, func(err string) {
+							if err != "" {
+								ui.Text(err).TooltipTruncated().Style(
+									style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(11.5)),
+									style.FixedLineHeight(libLineH(15, l.scale)), style.SingleLine(true), style.TextColor(p.accent),
+								)
+								return
+							}
+							ui.DynamicOn(func() uint64 { return a.watchModel() ^ (a.watchPlay() << 1) }, func(uint64) {
+								if tr := pl.Current(); tr != nil {
+									a.artistLinks(tr, p.muted, p.text).TooltipTruncated().Style(
+										style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(11.5)),
+										style.FixedLineHeight(libLineH(15, l.scale)), style.SingleLine(true),
+									)
+								}
+							})
+						})
+					})
+					ui.Row().Style(style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
+						a.npLikeButton(tr, 32)
+						a.npMoreButton(tr, 32)
+					})
 				})
 			})
+			a.barTransport()
+			ui.Text(func() string {
+				a.watchPlay()
+				tick.Get()
+				if pl.Loading() {
+					return T("Buffering…")
+				}
+				return clock(pl.Position()) + " / " + clock(pl.Duration())
+			}).Style(
+				style.FontSize(libraryTextSize(12)), style.FixedLineHeight(func() float32 { return l.clockLine }),
+				style.FontFeatures("tnum"), style.TextColor(p.muted),
+				style.NoShrink(true), style.SingleLine(true),
+			)
 		})
 	})
 }
 
-const npMaxWidth = 1280
-
-// npSideX 限制宽屏中封面与面板的总宽，使两者居中相邻。
-func npSideX(w float32) float32 {
-	return max(72, (w-npMaxWidth)/2)
-}
-
-const npTabsHeight = 28
-
-// npCoverTop 是封面和面板的最小顶部位置，避开标签栏。
-const npCoverTop = npTabsHeight + 22
-
-// npTabsRow 在所有面板中保持相同位置并左对齐，评论数增长只移动最后一项。
-func npTabsRow() ui.Element {
-	c := ui.Current()
-	return ui.Row().Key("tabs").Style(
-		style.Position(style.Absolute),
-		style.Top(func() style.Length { return style.Px(topBarOf(c)) }),
-		style.Left(func() style.Length { return style.Px(npSideX(c.Size().Get().Width)) }),
-		style.Height(npTabsHeight), style.Gap(6), style.Align(style.Center),
-	)
-}
-
-// reveal 在指针进入窗口时淡入，离开时淡出。
-func reveal(e ui.Element, shown *ui.Signal[bool]) ui.Element {
-	return e.Style(
-		style.Opacity(func() float32 {
-			if shown.Get() {
-				return 1
-			}
-			return 0
-		}),
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond}, Opacity: true}),
-	)
+func libLineH(base, scale float32) func() float32 {
+	return func() float32 { return float32(math.Ceil(float64(base * scale))) }
 }
 
 // lyricsPaneChosen 返回上次歌词面板选择，可在播放器创建前读取；节目始终使用简介替代。
@@ -854,16 +1279,6 @@ func (a *app) npTabs() []npTab {
 	return tabs
 }
 
-func (a *app) paneTabs() {
-	ui.For(func() []npTab {
-		a.watchModel()
-		a.watchPlay()
-		return a.npTabs()
-	}, func(t npTab) int { return t.pane }, func(t npTab) {
-		a.paneTab(t.pane, t.label)
-	})
-}
-
 // choosePane 选择标签，并记住歌词或舞台选择供下一首使用。
 func (a *app) choosePane(i int) {
 	a.npPane = i
@@ -876,185 +1291,33 @@ func (a *app) choosePane(i int) {
 
 // radioChip 显示电台名，点击标签或关闭按钮退出电台但继续播放当前歌曲。
 func (a *app) radioChip(name string) {
+	p := a.pal
 	exit := Tf("Leave %s", radioLabel(name))
-	hovered := ui.NewSignal(false)
 	chip := ui.ButtonBase().Key("radio-chip").Style(
-		style.Gap(5), style.Padding(3, 6, 3, 8), style.Margin(0, 0, 4, -8), style.Radius(999),
-		style.Align(style.Center), style.AlignSelf(style.Start),
-		style.Background(style.Transparent), style.TextColor(white.Alpha(0.6)),
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
-		style.Hover(style.Background(white.Alpha(0.12)), style.TextColor(white.Alpha(0.85))),
-	).FocusRing(false).Label(exit).Tooltip(exit)
-	chip.OnHover(func(in bool) { hovered.Set(in) })
+		style.Gap(4), style.Padding(2, 6), style.Radius(uiControlRadius),
+		style.Align(style.Center), style.AlignSelf(style.Start), style.NoShrink(true),
+		style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.hairline),
+		style.TextColor(p.muted),
+		style.Hover(style.Background(p.hover), style.TextColor(p.text)),
+		style.Pressed(style.Background(p.press)),
+	).Label(exit).Tooltip(exit)
 	chip.Children(func() {
 		ui.Icon(iconRadio).Style(style.Width(12), style.Height(12))
-		ui.Text(radioLabel(name)).Style(style.FontSize(11.5), style.FontWeight(700), style.LetterSpacing(0.3))
-		ui.Icon(iconX).Style(
-			style.Width(11), style.Height(11),
-			style.Opacity(func() float32 {
-				if hovered.Get() {
-					return 1
-				}
-				return 0.5
-			}),
-		)
+		// 广播名与歌手共享副信息行；高缩放下给歌手留出可读宽度，完整名称留给 Tooltip。
+		ui.Text(radioLabel(name)).Style(style.FontSize(func() float32 {
+			return min(float32(12.5), libraryTextSize(11.5)())
+		}), style.FontWeight(600), style.SingleLine(true))
+		ui.Icon(iconX).Style(style.Width(11), style.Height(11))
 	})
 	chip.OnClick(func() {
 		a.exitRadio()
 	})
 }
 
-// qualityBadge 仅标记正在播放的无损流。
-func qualityBadge(st *music.Stream) {
-	if st == nil || st.Quality != "lossless" && st.Type != "flac" && st.Type != "wav" {
-		return
-	}
-	ui.Text(T("Lossless")).Style(
-		style.FontSize(9.5), style.FontWeight(800), style.LetterSpacing(0.6),
-		style.TextColor(style.Hex("#f5d58a")), style.Padding(1, 6), style.Radius(4),
-		style.BorderWidth(1), style.BorderColor(style.Hex("#f5d58a").Alpha(0.55)),
-	)
-}
-
-// stageBar 在舞台底部显示曲目信息、进度和控制。
-func (a *app) stageBar(accentFn func() style.Color) {
-	c := ui.Current()
-	pl := a.pl
-	clockTick := ui.NewSignal(uint64(0))
-	var clockCancel func()
-	ui.OnCleanup(func() {
-		if clockCancel != nil {
-			clockCancel()
-			clockCancel = nil
-		}
-	})
-	ui.Effect(func() {
-		a.watchPlay()
-		clockTick.Get()
-		if clockCancel != nil {
-			clockCancel()
-			clockCancel = nil
-		}
-		if pl.Playing() {
-			clockCancel = c.After(250*time.Millisecond, func() {
-				clockCancel = nil
-				clockTick.Set(clockTick.Peek() + 1)
-			})
-		}
-	})
-
-	ui.Column().Style(style.Padding(0, 48, 28, 48), style.Gap(10)).Children(func() {
-		a.npRise(ui.Box().Key("stage-scrub-wrap"), 2).Children(func() {
-			ui.DynamicOn(accentFn, func(accent style.Color) {
-				a.scrubber(&a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35)).Key("np-scrub")
-			})
-		})
-		ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
-			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-				bmpFn := func() *ui.Bitmap {
-					a.watchModel()
-					a.watchPlay()
-					tr := pl.Current()
-					if tr == nil {
-						return nil
-					}
-					return bitmap(a.art.get(sized(tr.Album.ImageURL, 600), true))
-				}
-				inAnim := coverFade(bmpFn)
-				ui.DynamicOn(bmpFn, func(bmp *ui.Bitmap) {
-					if bmp == nil {
-						return
-					}
-					tr := pl.Current()
-					key := ""
-					if tr != nil {
-						key = tr.ID
-					}
-					cov := a.npMorph(ui.Box().Key(key).Style(style.Width(44), style.Height(44)))
-					cov.Children(func() {
-						ui.Image(bmp).Fit(ui.Cover).Style(
-							style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-							style.Radius(func() float32 { return a.npRadius(8, 44) }),
-							ui.LiveOpacity(inAnim),
-						)
-					})
-				})
-				// 封面飞回播放器，其余内容随播放页淡出。
-				a.npRise(ui.Row().Style(style.Shrink(1), style.MinWidth(0), style.Gap(12), style.Align(style.Center)), 3).Children(func() {
-					ui.DynamicOn(func() uint64 {
-						return a.watchModel() ^ (a.watchPlay() << 1)
-					}, func(uint64) {
-						tr := pl.Current()
-						if tr == nil {
-							return
-						}
-						ui.Column().Style(style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-							ui.Text(tr.Name).Style(style.FontSize(14), style.FontWeight(700), style.SingleLine(true))
-							a.artistLinks(tr, white.Alpha(0.55), white).Style(style.FontSize(12), style.SingleLine(true))
-						})
-						a.likeButton(tr, 17, white.Alpha(0.6)).Key("like")
-						a.songMenu(tr, 17, white.Alpha(0.6)).Key("more").Style(style.Margin(0, 0, 0, -10))
-					})
-				})
-			})
-			a.npRise(ui.Row(), 3).Children(func() { a.transport(white, white.Alpha(0.45), white, 22) })
-			a.npRise(ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Justify(style.End)), 4).Children(func() {
-				ui.Text(func() string {
-					a.watchPlay()
-					clockTick.Get()
-					return clock(pl.Position()) + " / " + clock(pl.Duration())
-				}).Style(style.FontSize(11.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
-			})
-		})
-	})
-}
-
-func (a *app) paneTab(i int, label string) {
-	selectedFn := func() bool {
-		a.watchModel()
-		return a.npPane == i
-	}
-	fgFn := func() style.Color {
-		if selectedFn() {
-			return white
-		}
-		return white.Alpha(0.55)
-	}
-	hovered := ui.NewSignal(false)
-	b := ui.ButtonBase().Key(i).Style(
-		style.Padding(6, 14), style.Radius(999),
-		style.Background(func() style.Color {
-			if selectedFn() {
-				return white.Alpha(0.14)
-			}
-			if hovered.Get() {
-				return white.Alpha(0.06)
-			}
-			return style.Transparent
-		}),
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
-	).OnHover(hovered.Set).FocusRing(false).Label(label)
-	b.Children(func() {
-		if i != paneComments {
-			ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(fgFn))
-			return
-		}
-		// 评论数随切歌滚动过渡。
-		ui.Text(label).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(fgFn))
-		rollCount(&a.tabCount, func() int {
-			a.watchModel()
-			a.watchPlay()
-			return a.commentCount()
-		}, fgFn)
-	})
-	b.OnClick(func() {
-		a.choosePane(i)
-	})
-}
-
 func (a *app) lyricsPane(tr *music.Track) {
 	c := ui.Current()
 	pl := a.pl
+	p := a.pal
 	q := a.startQuiet(func() *music.Track { return pl.Current() }, pl.Lyrics)
 	topFn := func() float32 { return c.Size().Get().Height * 0.18 }
 
@@ -1130,7 +1393,10 @@ func (a *app) lyricsPane(tr *music.Track) {
 					lyricsSkeleton(npShimmer())
 					return
 				}
-				ui.Text(T("No lyrics. Enjoy the music.")).Style(style.FontSize(24), style.FontWeight(700), style.TextColor(white.Alpha(0.4)))
+				ui.Text(T("No lyrics. Enjoy the music.")).Style(
+					style.FontSize(libraryTextSize(22)), style.FontWeight(600), style.TextColor(p.muted),
+					style.TextAlign(style.Center),
+				)
 			})
 			a.quietCard(q, topFn)
 			return
@@ -1176,7 +1442,8 @@ func (a *app) lyricsPane(tr *music.Track) {
 			target := float32(0)
 			if activeEl.Valid() {
 				if lb := activeEl.LayoutBounds(); lb.H > 0 && box.H > 0 {
-					target = lb.Y - box.Y + scrollState.Y() - box.H*0.3
+					offset := min(box.H*0.3, max(float32(0), box.H-lb.H-8))
+					target = lb.Y - box.Y + scrollState.Y() - offset
 				} else {
 					if scrollCancel != nil {
 						scrollCancel()
@@ -1217,55 +1484,59 @@ func (a *app) lyricsPane(tr *music.Track) {
 						l := l
 						on := i == cur
 						hovered := ui.NewSignal(false)
-						scale := float32(0.94)
-						if on {
-							scale = 1
-						}
 						line := ui.ButtonBase().Key(i).Style(
 							style.Direction(style.Vertical), style.Align(style.Start),
-							style.Padding(10, 12), style.Radius(12), style.Gap(6),
+							style.Padding(8, 12), style.Radius(12), style.Gap(4),
 							style.Background(style.Transparent),
-							style.Hover(style.Background(white.Alpha(0.06))),
-							style.Origin(0, 0.5),
-							style.Scale(scale),
-							ui.Animate(&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.1}}, Pose: true}),
-						).FocusRing(false).Label(l.Text)
+							style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
+						).FocusRingOffset(-2).Label(l.Text).AccessSelected(on)
 						line.OnHover(func(in bool) { hovered.Set(in) })
 						line.Children(func() {
 							text := ui.Column().Style(
 								style.Align(style.Start), style.Gap(6),
 								style.Opacity(func() float32 {
-									alpha := float32(0.28)
-									if on {
-										alpha = 1
-									} else if hovered.Get() {
-										alpha = 0.55
-									}
 									if q.shown.Get() {
-										alpha *= quietFaded
+										return 1 - (1-quietFaded)*q.dim.Get()
 									}
-									return alpha
+									return 1
 								}),
-								ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 380 * time.Millisecond}, Opacity: true}),
 							)
+							fg := func() style.Color {
+								if on {
+									return p.accent
+								}
+								if hovered.Get() {
+									return p.text
+								}
+								return p.muted
+							}
 							text.Children(func() {
 								if on && len(l.Words) > 0 {
 									ui.RichText(func() {
 										for wi, wd := range l.Words {
 											lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-											ui.Text(wd.Text).Key(wi).Style(style.TextColor(white.Alpha(0.38 + 0.62*lit)))
+											ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.muted.Mix(p.accent, lit)))
 										}
-									}).Key("words").Lang(lang).Style(style.FontSize(30), style.FontWeight(800), style.LineHeight(1.25), style.LetterSpacing(-0.4))
+									}).Key("words").Lang(lang).Style(
+										style.FontSize(libraryTextSize(30)), style.FontWeight(700),
+										style.LineHeight(1.25), style.LetterSpacing(-0.4),
+									)
 								} else {
-									ui.Text(l.Text).Lang(lang).Style(style.FontSize(30), style.FontWeight(800), style.LineHeight(1.25), style.LetterSpacing(-0.4), style.TextColor(white))
+									ui.Text(l.Text).Lang(lang).Style(
+										style.FontSize(libraryTextSize(30)), style.FontWeight(ifBool(on, 700, 600)),
+										style.LineHeight(1.25), style.LetterSpacing(-0.4), style.TextColor(fg),
+									)
 								}
 								if l.Translation != "" {
-									ui.Text(l.Translation).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(white.Alpha(0.7)))
+									ui.Text(l.Translation).Style(
+										style.FontSize(libraryTextSize(17)), style.FontWeight(600), style.TextColor(p.muted),
+									)
 								}
 							})
 						})
 						line.OnClick(func() {
 							pl.Seek(l.At)
+							a.playChanged()
 						})
 						if on {
 							activeEl = line
@@ -1277,6 +1548,13 @@ func (a *app) lyricsPane(tr *music.Track) {
 		})
 		a.quietCard(q, topFn)
 	})
+}
+
+func ifBool(b bool, yes, no int) int {
+	if b {
+		return yes
+	}
+	return no
 }
 
 // linesStyle 设置歌词字号、字重和行距，quiet 在热评下隐藏歌词。
@@ -1291,68 +1569,64 @@ type linesStyle struct {
 // lag 补偿滚动动画的剩余位移，foot 可追加尾部内容。
 func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Duration, cur int, lag float32, st linesStyle, foot func()) {
 	pl := a.pl
+	p := a.pal
 	scrollState := ensureScroll(&a.lyricScroll)
 	var active ui.Element
-	// 日文歌词使用日文字体；翻译使用界面语言。
 	lang := lyrics.Lang(lines)
 	scroll.Children(func() {
 		ui.Column().Style(style.Gap(6), style.Y(-lag)).Children(func() {
 			for i, l := range lines {
 				l := l
 				on := i == cur
-				hovered := ui.NewSignal(false)
-				scale := float32(0.94)
-				if on {
-					scale = 1
-				}
 				line := ui.ButtonBase().Key(i).Style(
 					style.Direction(style.Vertical), style.Align(style.Start),
-					style.Padding(10, 12), style.Radius(12), style.Gap(6),
+					style.Padding(8, 12), style.Radius(12), style.Gap(4),
 					style.Background(style.Transparent),
-					style.Hover(style.Background(white.Alpha(0.06))),
-					style.Origin(0, 0.5),
-					style.Scale(scale),
-					ui.Animate(&ui.Transition{Animation: ui.Animation{Spring: ui.SpringOptions{Duration: 600 * time.Millisecond, Bounce: 0.1}}, Pose: true}),
-				).FocusRing(false).Label(l.Text)
-				line.OnHover(func(in bool) { hovered.Set(in) })
+					style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
+				).FocusRingOffset(-2).Label(l.Text).AccessSelected(on)
 				line.Children(func() {
-					// 行淡入用绘制动画完成，不必按显示刷新率重建视图。
 					text := ui.Column().Style(
 						style.Align(style.Start), style.Gap(6),
 						style.Opacity(func() float32 {
-							alpha := float32(0.28)
-							if on {
-								alpha = 1
-							} else if hovered.Get() {
-								alpha = 0.55
-							}
 							if st.quiet {
-								// 热评显示时几乎隐藏歌词。
-								alpha *= quietFaded
+								return quietFaded
 							}
-							return alpha
+							return 1
 						}),
-						ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 380 * time.Millisecond}, Opacity: true}),
 					)
+					fg := func() style.Color {
+						if on {
+							return p.accent
+						}
+						return p.muted
+					}
 					text.Children(func() {
 						if on && len(l.Words) > 0 {
-							// 当前行随演唱逐字点亮。
 							ui.RichText(func() {
 								for wi, wd := range l.Words {
 									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-									ui.Text(wd.Text).Key(wi).Style(style.TextColor(white.Alpha(0.38 + 0.62*lit)))
+									ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.muted.Mix(p.accent, lit)))
 								}
-							}).Key("words").Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4))
+							}).Key("words").Lang(lang).Style(
+								style.FontSize(libraryTextSize(st.size)), style.FontWeight(style.Weight(st.weight)),
+								style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4),
+							)
 						} else {
-							ui.Text(l.Text).Lang(lang).Style(style.FontSize(st.size), style.FontWeight(style.Weight(st.weight)), style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4), style.TextColor(white))
+							ui.Text(l.Text).Lang(lang).Style(
+								style.FontSize(libraryTextSize(st.size)), style.FontWeight(style.Weight(st.weight)),
+								style.LineHeight(st.lineHeight), style.LetterSpacing(-0.4), style.TextColor(fg),
+							)
 						}
 						if l.Translation != "" {
-							ui.Text(l.Translation).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(white.Alpha(0.7)))
+							ui.Text(l.Translation).Style(
+								style.FontSize(libraryTextSize(17)), style.FontWeight(600), style.TextColor(p.muted),
+							)
 						}
 					})
 				})
 				line.OnClick(func() {
 					pl.Seek(l.At)
+					a.playChanged()
 				})
 				if on {
 					active = line
@@ -1372,7 +1646,8 @@ func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Durati
 		if active.Valid() {
 			// 只取滚动目标位置，不叠加当前动画偏移。
 			if lb := active.LayoutBounds(); lb.H > 0 && box.H > 0 {
-				target = lb.Y - box.Y + y - box.H*0.3
+				offset := min(box.H*0.3, max(float32(0), box.H-lb.H-8))
+				target = lb.Y - box.Y + y - offset
 			} else {
 				return // 尚未布局：下一帧再滚动
 			}
@@ -1453,39 +1728,42 @@ type queueRowItem struct {
 	mixed    bool
 }
 
+type queueMetrics struct {
+	scale           float32
+	titleFont       float32
+	subFont         float32
+	durationFont    float32
+	durationWidth   float32
+	titleSlotHeight float32
+	subSlotHeight   float32
+	rowHeight       float32
+}
+
+func queueMetricsAt(scale float32) queueMetrics {
+	if scale <= 0 {
+		scale = 1
+	}
+	k := queueMetrics{
+		scale:           scale,
+		titleFont:       14 * scale,
+		subFont:         12.5 * scale,
+		durationFont:    12.5 * scale,
+		durationWidth:   52 * scale,
+		titleSlotHeight: 14 * scale * 1.35,
+		subSlotHeight:   12.5 * scale * 1.3,
+	}
+	k.rowHeight = max(float32(52), 2*8+3+k.titleSlotHeight+k.subSlotHeight)
+	return k
+}
+
 // queuePane 按播放顺序列出完整队列并标记当前曲目，点击播放但不重置列表。
-func (a *app) queuePane() {
+func (a *app) queuePane(l npLayout, listOut **ui.ListElement[queueRowItem, int]) {
+	p := a.pal
 	pl := a.pl
 	scrollState := ensureScroll(&a.queueScroll)
+	km := queueMetricsAt(l.scale)
 
-	var list *ui.ListElement[queueRowItem, int]
-
-	ui.Row().Key("queue-actions").Style(style.Height(28), style.Padding(0, 8, 0, 8), style.Gap(4), style.Align(style.Center)).Children(func() {
-		ui.Spacer()
-		ui.DynamicOn(func() uint64 {
-			return a.watchModel() ^ (a.watchPlay() << 1)
-		}, func(uint64) {
-			order, at := pl.PlayOrder()
-			if pl.Radio() == "" && at+1 < len(order) {
-				iconButton(iconTrash, 15, white.Alpha(0.65), T("Clear Upcoming Songs")).Key("clear").
-					Menu(func(m *ui.Menu) {
-						m.Item(T("Clear Upcoming Songs")).OnClick(func() {
-							a.queueEdit(func() bool { return a.pl.ClearUpcoming() })
-						})
-					})
-			}
-			if at >= 0 {
-				atIdx := at
-				iconButton(iconLocate, 15, white.Alpha(0.65), T("Locate Current Song")).Key("locate").OnClick(func() {
-					if list != nil {
-						list.ScrollTo(atIdx, style.Center)
-					}
-				})
-			}
-		})
-	})
-
-	list = ui.List(func() []queueRowItem {
+	list := ui.List(func() []queueRowItem {
 		a.watchModel()
 		a.watchPlay()
 		order, at := pl.PlayOrder()
@@ -1517,50 +1795,113 @@ func (a *app) queuePane() {
 		if names := tr.ArtistNames(); names != "" {
 			tip += " · " + names
 		}
-		bg := style.Transparent
-		hoverBg := white.Alpha(0.08)
-		if playing {
-			bg = white.Alpha(0.12)
-			hoverBg = white.Alpha(0.12)
-		}
-		rowAttrs := []style.Attr{
-			style.Height(58), style.Padding(0, 10, 0, 10), style.Gap(10), style.Radius(12), style.Align(style.Center),
-			style.Background(bg),
-			style.Hover(style.Background(hoverBg)),
-		}
+		hovered := ui.NewSignal(false)
+		reason := ""
 		if tr.Unavailable {
-			rowAttrs = append(rowAttrs, style.Opacity(0.4))
+			reason = T("This song isn't available")
 		}
-		row := ui.ButtonBase().Key(i).Style(rowAttrs...).FocusRing(false).Label(tr.Name).
-			Tooltip(tip).ContextMenu(items)
-		row.Children(func() {
-			a.cover(tr.Album.ImageURL, 96, 42, 7)
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-				ui.Text(tr.Name).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
-				a.artistLinks(&tr, white.Alpha(0.55), white).Style(style.FontSize(12.5), style.SingleLine(true))
-			})
-			if playing {
-				ui.Icon(iconPlay).Style(style.Width(12), style.Height(12), style.TextColor(white.Alpha(0.85))).Label(T("Current Song"))
-			}
-			if it.mixed {
-				name := tr.Source
-				if lib := a.libOf(tr.Source); lib != nil {
-					name = T(lib.src.Info().Name)
+		var root ui.Element
+		root = ui.Box().Key(i).Group().Style(
+			style.Width(style.Fill), style.MinWidth(0), style.Radius(uiControlRadius),
+			style.Background(func() style.Color {
+				if playing {
+					return p.selected
 				}
-				ui.Text(name).Style(style.FontSize(10), style.TextColor(white.Alpha(0.6)), style.SingleLine(true), style.MaxWidth(68)).Tooltip(name)
-			}
-			ui.Text(clock(tr.Length())).Style(style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.55)))
-			iconButton(iconMore, 16, white.Alpha(0.65), Tf("Queue Actions: %s", tr.Name)).Key("more").Menu(items)
-		})
-		row.OnClick(func() {
+				if hovered.Get() {
+					return p.hover
+				}
+				return style.Transparent
+			}),
+		)
+		root.OnHover(hovered.Set)
+		root.ContextMenu(items)
+		root.OnClick(func() {
 			if !tr.Unavailable && !playing {
 				pl.Jump(i)
 				a.playChanged()
 				a.modelChanged()
 			}
 		})
-	}).RowHeight(58).Style(style.Grow(1), style.Padding(8, 0, 40, 0), style.Gap(2))
+		root.Children(func() {
+			play := ui.ButtonBase().Key("play").Label(tr.Name).Tooltip(tip).Style(
+				style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				style.Padding(0), style.Radius(uiControlRadius), style.Background(style.Transparent),
+				style.Disabled(style.Opacity(1)),
+			).AccessSelected(playing).FocusRingOffset(-2)
+			if tr.Unavailable {
+				play.Disabled(true).Tooltip(reason)
+			}
+			play.OnClick(func() {
+				if !tr.Unavailable && !playing {
+					pl.Jump(i)
+					a.playChanged()
+					a.modelChanged()
+				}
+			})
+			ui.Row().PassThrough(true).Style(
+				style.Width(style.Fill), style.MinWidth(0), style.MinHeight(km.rowHeight),
+				style.Padding(8, 10), style.Gap(10), style.Align(style.Center),
+			).Children(func() {
+				a.cover(tr.Album.ImageURL, 96, 38, 6).Style(style.NoShrink(true))
+				ui.Column().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
+					ui.Text(tr.Name).TooltipTruncated().Style(
+						style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(14)),
+						style.LineHeight(1.35), style.FontWeight(500), style.SingleLine(true),
+						style.TextColor(func() style.Color {
+							if playing {
+								return p.accent
+							}
+							return p.text
+						}),
+					)
+					if tr.Unavailable {
+						ui.Text(reason).TooltipTruncated().Style(
+							style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(12.5)),
+							style.LineHeight(1.3), style.SingleLine(true), style.TextColor(p.accent),
+						)
+					} else {
+						a.artistLinks(&tr, p.muted, p.text).TooltipTruncated().Style(
+							style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(12.5)),
+							style.LineHeight(1.3), style.SingleLine(true),
+						)
+					}
+				})
+				ui.Box().Style(style.Width(20), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					if playing {
+						ui.Icon(iconPlay).Style(style.Width(12), style.Height(12), style.TextColor(p.accent)).Label(T("Current Song"))
+					}
+				})
+				if it.mixed {
+					name := tr.Source
+					if lib := a.libOf(tr.Source); lib != nil {
+						name = T(lib.src.Info().Name)
+					}
+					ui.Text(name).TooltipTruncated().Style(
+						style.FontSize(libraryTextSize(10)), style.TextColor(p.muted),
+						style.SingleLine(true), style.MaxWidth(libraryTextSize(68)),
+					)
+				}
+				ui.Text(clock(tr.Length())).Style(
+					style.FontSize(libraryTextSize(12.5)), style.FontFeatures("tnum"), style.TextColor(p.muted),
+					style.Width(libraryTextSize(52)), style.NoShrink(true), style.SingleLine(true), style.TextAlign(style.End),
+				)
+				b := a.barButton(iconMore, Tf("Queue Actions: %s", tr.Name), 28, nil).Key("more")
+				b.Menu(items)
+			})
+		})
+	}).RowHeight(km.rowHeight).Style(
+		style.Grow(1), style.MinHeight(0), style.Width(style.Fill),
+		style.Padding(4, 0, 48, 0), style.Gap(2),
+	)
 	list.Key("queue").TrackScroll(scrollState)
+	if listOut != nil {
+		*listOut = list
+	}
+	ui.OnCleanup(func() {
+		if listOut != nil && *listOut == list {
+			*listOut = nil
+		}
+	})
 
 	// 首次打开将当前曲目放到顶部，之后仅滚动必要距离使其可见。
 	scrollToPlaying := func() {

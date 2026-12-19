@@ -380,7 +380,7 @@ func (a *app) drawDesktopLyrics(lookSig *ui.Signal[desktopLyricsLook], tickSig *
 			lines, _ := a.pl.Lyrics()
 			drawText := func(key, value string, fontSize float32, weight int, color style.Color, words bool) {
 				// 每句独立缩小到可用宽度，始终保持一行，避免长短句切换时换行挤走下一句。
-				measured := ui.ShapeText(value, style.Of(style.Font(uiFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight))), 0).Width
+				measured := ui.ShapeText(value, style.Of(style.Font(brandFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight))), 0).Width
 				if measured > textWidth && measured > 0 {
 					fontSize *= textWidth / measured
 				}
