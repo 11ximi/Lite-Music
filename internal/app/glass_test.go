@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -80,49 +81,13 @@ func TestGlassFrames(t *testing.T) {
 // 即使材质不透明度调到下限，玻璃侧栏仍保持足够模糊和完全覆盖，避免壁纸干扰侧栏文字。
 func TestSidebarGlassLowestOpacityStillBlursWallpaper(t *testing.T) {
 	glassFallbackOn(t)
-	a := newTestApp()
-	a.settings.WindowMaterial = "glass"
-	a.settings.MaterialOpacity = materialMinOpacity
-	a.wallpaper.bmp = ui.NewBitmap(stripes())
-	a.settings.Wallpaper = "preview.jpg"
-	a.settings.WallpaperOpacity = 0.5
-	tt := newTester(t, a.view, 1180, 780)
-	settled(tt)
-	img := tt.Image()
-	side := contrast(img, image.Rect(10, 400, 220, 700))
-	content := contrast(img, image.Rect(850, 500, 1100, 700))
-	if content < 500 {
-		t.Fatalf("内容区的壁纸反差只有 %.0f，测试的壁纸没有画出来", content)
-	}
-	if side*4 > content {
-		t.Fatalf("最低不透明度下侧栏反差 %.0f、内容区 %.0f：玻璃模糊不足", side, content)
-	}
-	_, _, _, al := img.At(100, 500).RGBA()
-	if al>>8 != 255 {
-		t.Fatalf("最低不透明度下侧栏出现透明区域：alpha=%d", al>>8)
-	}
+	assertShellWallpaperIsolation(t, "glass", materialMinOpacity, false)
 }
 
-// 壁纸画在页面后面，侧栏的玻璃才能模糊它，壁纸的细节不能在侧栏里清晰可见。
-// 曾有段时间页面按普通布局先画、壁纸作为定位元素后画，壁纸盖住侧栏，
-// 侧栏只剩一层染色，画面看上去和内容区一样清楚。
+// 壁纸先画、共享外壳随后模糊它，内容纸面最后遮住壁纸。
 func TestSidebarGlassBlursWallpaper(t *testing.T) {
 	glassFallbackOn(t)
-	a := newTestApp()
-	a.wallpaper.bmp = ui.NewBitmap(stripes())
-	a.settings.Wallpaper = "preview.jpg"
-	a.settings.WallpaperOpacity = 0.5
-	tt := newTester(t, a.view, 1180, 780)
-	settled(tt)
-	img := tt.Image()
-	side := contrast(img, image.Rect(10, 400, 220, 700))
-	content := contrast(img, image.Rect(850, 500, 1100, 700))
-	if content < 500 {
-		t.Fatalf("内容区的壁纸反差只有 %.0f，测试的壁纸没有画出来", content)
-	}
-	if side*4 > content {
-		t.Fatalf("侧栏的壁纸反差是 %.0f，内容区是 %.0f：玻璃没有模糊壁纸", side, content)
-	}
+	assertShellWallpaperIsolation(t, "opaque", materialDefaultOpacity, false)
 }
 
 // 有系统材质的窗口（Windows 11 22H2 起）有壁纸时，侧栏同样模糊壁纸。系统材质
@@ -130,22 +95,53 @@ func TestSidebarGlassBlursWallpaper(t *testing.T) {
 // 和没有系统材质的 Windows 10 看起来不一样。
 func TestSystemMaterialSidebarBlursWallpaper(t *testing.T) {
 	glassFallbackOn(t)
+	assertShellWallpaperIsolation(t, "glass", materialDefaultOpacity, true)
+}
+
+// assertShellWallpaperIsolation 同时证明壁纸可见、外壳模糊与纸面隔离，不能用
+// 将整窗涂实色的实现通过此测试。独立对照仍需呈现足够明显的条纹。
+func assertShellWallpaperIsolation(t *testing.T, material string, opacity float64, vibrancy bool) {
+	t.Helper()
 	a := newTestApp()
-	a.settings.WindowMaterial = "glass"
-	a.wallpaper.bmp = ui.NewBitmap(stripes())
-	a.settings.Wallpaper = "preview.jpg"
+	a.settings.WindowMaterial = material
+	a.settings.MaterialOpacity = opacity
 	a.settings.WallpaperOpacity = 0.5
 	tt := newTester(t, a.view, 1180, 780)
-	tt.SetVibrancy(true)
+	tt.SetVibrancy(vibrancy)
+	settled(tt)
+	before := tt.Image()
+	a.wallpaper.bmp = ui.NewBitmap(stripes())
+	a.settings.Wallpaper = "preview.jpg"
+	a.modelChanged()
 	settled(tt)
 	img := tt.Image()
-	side := contrast(img, image.Rect(10, 400, 220, 700))
-	content := contrast(img, image.Rect(850, 500, 1100, 700))
-	if content < 500 {
-		t.Fatalf("内容区的壁纸反差只有 %.0f，测试的壁纸没有画出来", content)
+
+	ref := newTester(t, func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(a.pal.paper())).Children(a.wallpaperBackground)
+	}, 1180, 780)
+	settled(ref)
+	region := image.Rect(10, 400, 220, 700)
+	raw := contrast(ref.Image(), region)
+	side := contrast(img, region)
+	if raw < 500 || side*4 > raw {
+		t.Fatalf("外壳模糊不足或对照无效：raw=%.0f shell=%.0f", raw, side)
 	}
-	if side*4 > content {
-		t.Fatalf("侧栏的壁纸反差是 %.0f，内容区是 %.0f：玻璃没有模糊壁纸", side, content)
+	if before.RGBAAt(100, 500) == img.RGBAAt(100, 500) || img.RGBAAt(100, 500).A != 255 {
+		t.Fatal("外壳没有清楚呈现壁纸，或未完全覆盖背景")
+	}
+	for _, point := range [][2]int{{50, 500}, {150, 500}, {50, 650}, {200, 650}} {
+		pixel := img.RGBAAt(point[0], point[1])
+		if ratio := arcContrast(a.pal.muted, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
+			t.Fatalf("壁纸外壳的次级文字对比度不足：point=%v contrast=%.2f", point, ratio)
+		}
+	}
+	for y := 500; y < 700; y++ {
+		for x := 850; x < 1100; x++ {
+			pixel := img.RGBAAt(x, y)
+			if pixel != before.RGBAAt(x, y) || pixel.A != 255 {
+				t.Fatalf("壁纸渗入内容纸面 (%d,%d)：%v", x, y, pixel)
+			}
+		}
 	}
 }
 

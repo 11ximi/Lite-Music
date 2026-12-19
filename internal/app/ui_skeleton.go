@@ -22,15 +22,15 @@ const (
 )
 
 func (a *app) pageShimmer() shimmer {
-	s := shimmer{base: style.RGBA(0, 0, 0, 0.06), sheen: style.RGBA(0, 0, 0, 0.022)}
-	if a.pal.dark {
-		s.base, s.sheen = white.Alpha(0.07), white.Alpha(0.13)
-	}
+	p := a.pal
+	s := shimmer{base: p.controlBorder.Alpha(0.14), sheen: p.controlBorder.Alpha(0.07)}
 	return s.in()
 }
 
 func npShimmer() shimmer {
-	return shimmer{base: white.Alpha(0.1), sheen: white.Alpha(0.2)}.in()
+	c := ui.Current()
+	p := ui.Untrack(func() palette { return paletteFor(c.Theme()) })
+	return shimmer{base: p.controlBorder.Alpha(0.22), sheen: p.controlBorder.Alpha(0.38)}.in()
 }
 
 func (s shimmer) in() shimmer {
@@ -85,36 +85,145 @@ var boneWidths = [...]float32{62, 44, 78, 53, 70, 38, 66, 49, 82, 57, 41, 73}
 
 func boneWidth(i int) float32 { return boneWidths[i%len(boneWidths)] }
 
-// homeSkeleton 支持普通卡片首页及推荐卡片开头的自定义首页。
-func (a *app) homeSkeleton(s shimmer, feature bool) {
-	ui.Column().Key("home-skeleton").Style(style.Padding(0, 12, 0, 12)).Children(func() {
-		if !feature {
-			ui.DynamicOn(func() int { return a.columns(168) * 2 }, func(cols int) {
-				a.playlistCardsSkeleton(s, cols, 168, false)
-			})
-			return
+// homeSkeleton 在首屏加载时保留问候、推荐卡结构及与实页一致的默认首页最近播放与歌单列数。
+func (a *app) homeSkeleton(s shimmer, feature bool, now time.Time) {
+	a.listSurface(func() {
+		c := ui.Current()
+		top, _ := a.insets()
+		a.underTop, a.underBottom = false, false
+		type skeletonLayout struct {
+			cols int
+			side float32
+			k    featureGeometry
 		}
-		s.bone(dailyRadius).Style(style.Height(dailyHeight))
-		ui.Box().Style(style.Margin(34, 0, 14, 0)).Children(func() { s.text(19, 1.3).Style(style.Width(120)) })
-		ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
-			a.playlistCardsSkeleton(s, cols, 156, false)
+		ui.DynamicOn(func() skeletonLayout {
+			return skeletonLayout{cols: a.columns(168), side: pagePadding(c) - 12, k: homeFeatureGeometry(c)}
+		}, func(l skeletonLayout) {
+			ui.Column().Key("home-skeleton").Style(
+				style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip),
+				style.Padding(top+pageGap, l.side, 32, l.side),
+			).Children(func() {
+				ui.Box().Style(style.Padding(0, 12)).Children(func() { a.homeHello(now) })
+				if feature {
+					ui.Box().Style(style.Padding(0, 12, cardRowGap, 12)).Children(func() { a.homeFeatureSkeleton(s, l.k) })
+					ui.Box().Style(style.Padding(0, 12)).Children(func() {
+						s.text(uiSectionSize, 1.375).Style(style.Width(120), style.Margin(20, 0, 12, 0))
+					})
+					a.homePlaylistCardsSkeleton(s, l.cols, l.cols)
+					return
+				}
+				ui.Box().Style(style.Padding(0, 12)).Children(func() {
+					s.text(uiSectionSize, 1.375).Style(style.Width(108), style.Margin(8, 0, 12, 0))
+				})
+				for i := range 5 {
+					a.homeTrackSkeletonRow(s, i)
+				}
+				ui.Box().Style(style.Padding(0, 12)).Children(func() {
+					s.text(uiSectionSize, 1.375).Style(style.Width(82), style.Margin(24, 0, 12, 0))
+				})
+				a.homePlaylistCardsSkeleton(s, l.cols, l.cols)
+			})
+			a.locateToolbar(-1, nil)
 		})
 	})
 }
 
-// playlistCardsSkeleton 按最小列宽绘制 n 张歌单骨架，freq 控制更新频率行。
-func (a *app) playlistCardsSkeleton(s shimmer, n int, min float32, freq bool) {
-	ui.Box().Style(style.Columns(func() style.TrackList { return style.Repeat(a.columns(min), style.Fr(1)) }), style.GapX(20), style.GapY(28)).Children(func() {
+func (a *app) homeFeatureSkeleton(s shimmer, k featureGeometry) {
+	buttonSkeleton := func(minWidth float32) {
+		s.bone(uiControlRadius).Style(style.Width(minWidth), style.Height(uiControlHeight), style.NoShrink(true))
+	}
+	pickSkeleton := func() {
+		ui.Column().Style(style.Gap(2)).Children(func() {
+			for range 3 {
+				ui.Row().Style(style.Height(44), style.Gap(10), style.Padding(8, 10), style.Align(style.Center)).Children(func() {
+					s.bone(4).Style(style.Width(22), style.Height(22), style.NoShrink(true))
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+						s.text(13, 1.35).Style(style.Width(style.Percent(68)))
+						s.text(12, 1.3).Style(style.Width(style.Percent(42)))
+					})
+				})
+			}
+		})
+	}
+	ui.Column().Style(
+		style.Width(style.Fill), style.Padding(k.pad), style.Gap(12), style.Align(style.Stretch),
+		style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(a.pal.hairline), style.Background(a.pal.raised),
+	).Children(func() {
+		ui.Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
+			s.bone(8).Style(style.Width(k.cover), style.Height(k.cover), style.NoShrink(true))
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(5)).Children(func() {
+				s.text(16, 1.35).Style(style.Width(style.Percent(78)))
+				s.text(16, 1.35).Style(style.Width(style.Percent(46)))
+				s.text(13, 1.4).Style(style.Width(style.Percent(62)))
+				if !k.actionsBelow {
+					ui.Row().Style(style.Margin(6, 0, 0, 0), style.Gap(8)).Children(func() {
+						buttonSkeleton(k.playMinWidth)
+						if a.library.signedOut() {
+							buttonSkeleton(96)
+						}
+					})
+				}
+			})
+			if k.picks && !k.picksBelow {
+				ui.Box().Style(style.Width(k.picksWidth), style.NoShrink(true)).Children(func() { pickSkeleton() })
+			}
+		})
+		if k.actionsBelow {
+			ui.Row().Style(style.Gap(8)).Children(func() {
+				buttonSkeleton(k.playMinWidth)
+				if a.library.signedOut() {
+					buttonSkeleton(96)
+				}
+			})
+		}
+		if k.picks && k.picksBelow {
+			ui.Box().Style(style.Width(style.Fill)).Children(func() { pickSkeleton() })
+		}
+	})
+}
+
+func (a *app) homeTrackSkeletonRow(s shimmer, i int) {
+	a.trackSkeletonRow(s, i, true, pageHome)
+}
+
+// trackSkeletonRow 复用真实歌曲行的列宽、文字槽与缩放高度。
+func (a *app) trackSkeletonRow(s shimmer, i int, covers bool, page pageKind) {
+	c := ui.Current()
+	ui.DynamicOn(func() trackRowMetrics { return trackRowMetricsFor(c, page, covers) }, func(k trackRowMetrics) {
+		ui.Row().Key(i).Style(
+			style.Width(style.Fill), style.Height(k.rowHeight), style.MinWidth(0), style.NoShrink(true),
+			style.Padding(trackRowPadY, trackRowPadX), style.Gap(trackRowGap), style.Align(style.Center),
+		).Children(func() {
+			ui.Box().Style(style.Width(k.indexWidth), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				s.text(k.indexFont, 1.3).Style(style.Width(k.indexFont * 12 / 13))
+			})
+			if k.showCover {
+				s.bone(6).Style(style.Width(trackRowCover), style.Height(trackRowCover))
+			}
+			ui.Column().Style(style.Grow(3), style.Basis(0), style.MinWidth(0), style.Gap(trackRowLineGap)).Children(func() {
+				s.text(k.titleSize, trackRowTitleLead).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
+				s.text(k.subSize, trackRowSubLead).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
+			})
+			if k.showAlbum {
+				ui.Box().Style(style.Grow(2), style.Basis(0), style.MinWidth(0)).Children(func() {
+					s.text(k.subSize, trackRowSubLead).Style(style.Width(style.Percent(boneWidth(i+3) * 0.8)))
+				})
+			}
+			ui.Box().Style(style.Width(trackRowHeart), style.Height(trackRowHeart), style.NoShrink(true))
+			ui.Row().Style(style.Width(k.durationWidth), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+				s.text(k.durationFont, 1.3).Style(style.Width(k.durationFont * 2.4))
+			})
+		})
+	})
+}
+
+// homePlaylistCardsSkeleton 按实际首页列数绘制与歌单卡相同的首屏占位。
+func (a *app) homePlaylistCardsSkeleton(s shimmer, cols, n int) {
+	ui.Box().Style(style.Padding(0, 12), style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.Margin(0, 0, cardRowGap, 0)).Children(func() {
 		for i := range n {
 			ui.Column().Key(i).Style(style.Gap(10), style.Align(style.Stretch)).Children(func() {
 				s.bone(10).Style(style.AspectRatio(1))
-				ui.Column().Style(style.Gap(0)).Children(func() {
-					s.text(13, 1.35).Style(style.Width(style.Percent(92)))
-					s.text(13, 1.35).Style(style.Width(style.Percent(boneWidth(i))))
-				})
-				if freq {
-					s.text(12, 1.3).Style(style.Width(style.Percent(40)), style.Margin(-6, 0, 0, 0))
-				}
+				mediaCaptionSkeleton(s, false, true)
 			})
 		}
 	})
@@ -122,59 +231,94 @@ func (a *app) playlistCardsSkeleton(s shimmer, n int, min float32, freq bool) {
 
 // trackSkeleton 显示可带骨架页头的歌曲行占位。
 func (a *app) trackSkeleton(s shimmer, covers bool, header func()) {
-	c := ui.Current()
-	top, bottom := a.insets()
-	a.underTop, a.underBottom = false, true
-	type layoutKey struct {
-		rows int
-		wide bool
-	}
-	ui.Column().Key("skeleton").Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).Children(func() {
-		a.startMark()
-		header()
-		ui.DynamicOn(func() layoutKey {
-			sz := c.Size().Get()
-			return layoutKey{rows: max(8, int(sz.Height/54)), wide: sz.Width-sidebarWidth > 820}
-		}, func(k layoutKey) {
-			for i := range k.rows {
-				ui.Row().Key(i).Style(style.Height(54), style.NoShrink(true), style.Padding(0, 12, 0, 12), style.Gap(14), style.Align(style.Center)).Children(func() {
-					ui.Box().Style(style.Width(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.text(13, 1.3).Style(style.Width(12)) })
-					if covers {
-						s.bone(6).Style(style.Width(38), style.Height(38))
-					}
-					ui.Column().Style(style.Grow(3), style.Basis(0), style.MinWidth(0), style.Gap(3)).Children(func() {
-						s.text(14, 1.3).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
-						s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
-					})
-					if k.wide {
-						ui.Box().Style(style.Grow(2), style.Basis(0), style.MinWidth(0)).Children(func() {
-							s.text(12.5, 1.3).Style(style.Width(style.Percent(boneWidth(i+3) * 0.8)))
-						})
-					}
-					ui.Box().Style(style.Width(32), style.Height(32))
-					ui.Row().Style(style.Width(44), style.Justify(style.End)).Children(func() { s.text(12.5, 1.3).Style(style.Width(30)) })
-				})
+	a.listSurface(func() {
+		c := ui.Current()
+		top, _ := a.insets()
+		a.underTop, a.underBottom = false, true
+		ui.Column().Key("skeleton").Style(style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(func() style.Edges {
+			return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12)
+		})).Children(func() {
+			a.startMark()
+			ui.Box().Style(style.Padding(0, 12)).Children(header)
+			ui.DynamicOn(func() int {
+				sz := c.Size().Get()
+				h := trackRowMetricsFor(c, a.route.page, covers).rowHeight
+				return max(8, int(sz.Height/max(1, h)))
+			}, func(rows int) {
+				for i := range rows {
+					a.trackSkeletonRow(s, i, covers, a.route.page)
+				}
+			})
+		})
+		a.locateToolbar(-1, nil)
+	})
+}
+
+// episodeSkeleton 按节目单集的实际页头、间距与行高绘制加载占位。
+func (a *app) episodeSkeleton(s shimmer) {
+	a.listSurface(func() {
+		c := ui.Current()
+		top, _ := a.insets()
+		a.underTop, a.underBottom = false, false
+		ui.Column().Key("episode-skeleton").Style(
+			style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip),
+			style.Padding(func() style.Edges {
+				return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12)
+			}),
+		).Children(func() {
+			a.startMark()
+			ui.Box().Style(style.Padding(0, 12)).Children(func() {
+				a.detailHeaderSkeleton(s, false)
+				ui.Text(T("Episodes")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 12, 0))
+			})
+			type episodeLayout struct {
+				rows int
+				k    episodeRowMetrics
 			}
+			ui.DynamicOn(func() episodeLayout {
+				k := episodeRowMetricsFor(c)
+				return episodeLayout{rows: max(6, int(c.Size().Get().Height/max(1, k.rowHeight))), k: k}
+			}, func(l episodeLayout) {
+				for i := range l.rows {
+					a.episodeSkeletonRow(s, i, l.k)
+				}
+			})
+			a.endMark()
+		})
+	})
+}
+
+func (a *app) episodeSkeletonRow(s shimmer, i int, k episodeRowMetrics) {
+	ui.Row().Key(i).Style(
+		style.Width(style.Fill), style.Height(k.rowHeight), style.MinWidth(0), style.NoShrink(true),
+		style.Padding(trackRowPadY, trackRowPadX), style.Gap(trackRowGap), style.Align(style.Center),
+	).Children(func() {
+		s.bone(6).Style(style.Width(episodeRowCover), style.Height(episodeRowCover))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(trackRowLineGap)).Children(func() {
+			s.text(k.titleSize, episodeRowTitleLead).Style(style.Width(style.Percent(boneWidth(i) * 0.8)))
+			s.text(k.subSize, trackRowSubLead).Style(style.Width(style.Percent(boneWidth(i+5) * 0.55)))
+		})
+		ui.Box().Style(style.Width(episodePlaySlot), style.Height(16), style.NoShrink(true))
+		ui.Row().Style(style.Width(k.durationWidth), style.NoShrink(true), style.Justify(style.End)).Children(func() {
+			s.text(k.durationFont, 1.3).Style(style.Width(k.durationFont * 2.4))
 		})
 	})
 }
 
 func (a *app) playlistHeaderSkeleton(s shimmer) {
-	ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
-		s.bone(14).Style(style.Width(212), style.Height(212))
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-			s.text(12, 1.3).Style(style.Width(36))
-			s.text(30, 1.2).Style(style.Width(style.Percent(48)))
-			s.text(13, 1.3).Style(style.Width(180))
-			ui.Column().Style(style.Margin(2, 0, 0, 0)).Children(func() {
-				s.text(12.5, 1.45).Style(style.Width(style.Percent(78)))
-				s.text(12.5, 1.45).Style(style.Width(style.Percent(52)))
-			})
-			ui.Row().Style(style.Gap(10), style.Margin(10, 0, 0, 0)).Children(func() {
-				s.bone(18).Style(style.Width(92), style.Height(36))
-				s.bone(18).Style(style.Width(120), style.Height(36))
-			})
-		})
+	a.detailHeaderSkeleton(s, false)
+}
+
+func (a *app) detailHeaderSkeleton(s shimmer, round bool) {
+	a.detailHeader(round, func(radius float32) {
+		s.bone(radius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
+	}, func() {
+		s.text(12, 1.3).Style(style.Width(36))
+		s.text(uiTitleSize, 1.28).Style(style.Width(style.Percent(48)))
+		s.text(13, 1.3).Style(style.Width(style.Percent(60)))
+	}, func() {
+		s.bone(uiControlRadius).Style(style.Width(92), style.Height(uiControlHeight), style.NoShrink(true))
+		s.bone(uiControlRadius).Style(style.Width(120), style.Height(uiControlHeight), style.NoShrink(true))
 	})
 }
 
