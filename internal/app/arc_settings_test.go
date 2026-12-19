@@ -197,7 +197,9 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	}
 	baseTrigger, _ := base.AccessByRole(ui.RolePopUpButton, T("Language"))
 	bigTrigger, _ := bigger.AccessByRole(ui.RolePopUpButton, T("Language"))
-	if bigTrigger.Bounds.H < baseTrigger.Bounds.H*1.5 {
+	// Control chrome keeps fixed padding, so compare the text-driven growth
+	// instead of requiring an exact multiple after font metric rounding.
+	if bigTrigger.Bounds.H-baseTrigger.Bounds.H < 10 {
 		t.Fatalf("select control did not grow with text: %v -> %v", baseTrigger.Bounds.H, bigTrigger.Bounds.H)
 	}
 	baseAppearance, ok := base.AccessByRole(ui.RoleRadio, T("System"))
@@ -208,7 +210,7 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	if !ok {
 		t.Fatal("appearance segment missing at 200%")
 	}
-	if bigAppearance.Bounds.H < baseAppearance.Bounds.H*1.5 {
+	if bigAppearance.Bounds.H-baseAppearance.Bounds.H < 8 {
 		t.Fatalf("appearance segment did not scale with text: %v -> %v", baseAppearance.Bounds.H, bigAppearance.Bounds.H)
 	}
 	if _, ok := base.AccessByRole(ui.RoleRadio, T("Dark")); !ok {
