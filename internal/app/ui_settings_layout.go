@@ -1,0 +1,238 @@
+package app
+
+import (
+	"math"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+// settingsPagePad uses the paper panel's inner width: narrower windows keep
+// usable columns without widening the window.
+func settingsPanelWidth(c *ui.Context) float32 {
+	return max(0, c.Size().Get().Width-2*shellInset-settingsSidebarWidth-shellGap)
+}
+
+func settingsPagePad(c *ui.Context) float32 {
+	if settingsPanelWidth(c) < 500 {
+		return 16
+	}
+	return pagePad
+}
+
+func settingsHeaderHeight(c *ui.Context) float32 {
+	safe := topBarOf(c)
+	line := float32(math.Ceil(float64(16 * textScaleNow(c) * 1.25)))
+	return max(safe, line+8)
+}
+
+func settingsRowInnerWidth(c *ui.Context) float32 {
+	return max(0, settingsPanelWidth(c)-2*settingsPagePad(c)-2*16)
+}
+
+func settingsCardInnerWidth(c *ui.Context) float32 {
+	return max(0, settingsPanelWidth(c)-2*settingsPagePad(c)-2*16)
+}
+
+func settingsFeedbackHeight(c *ui.Context) float32 {
+	line := float32(math.Ceil(float64(uiCaptionSize * textScaleNow(c) * 1.4)))
+	return 2 * line
+}
+
+type settingsRowKind uint8
+
+const (
+	settingsRowRegular settingsRowKind = iota
+	settingsRowToggle
+)
+
+type settingsRowMetrics struct {
+	stacked      bool
+	scale        float32
+	controlWidth float32
+}
+
+func settingsRowMetricsFor(c *ui.Context, kind settingsRowKind, preferred func(*ui.Context, float32) float32) settingsRowMetrics {
+	scale := textScaleNow(c)
+	inner := settingsRowInnerWidth(c)
+	w := preferred(c, scale)
+	stacked := false
+	if kind == settingsRowToggle {
+		// The native switch keeps its 36 DIP track; keep the label's 140×S
+		// reading width before wrapping it to its own line.
+		stacked = inner < 140*scale+16+36
+	} else if inner < 420*scale || inner-16-w < 140*scale {
+		stacked = true
+	}
+	return settingsRowMetrics{stacked: stacked, scale: scale, controlWidth: w}
+}
+
+func settingsControlWidthAttr(c *ui.Context, kind settingsRowKind, preferred func(*ui.Context, float32) float32) style.Attr {
+	m := ui.Untrack(func() settingsRowMetrics { return settingsRowMetricsFor(c, kind, preferred) })
+	if m.stacked {
+		return style.Width(style.Fill)
+	}
+	return style.Width(style.Px(m.controlWidth))
+}
+
+// settingsResponsiveRow lays label and control side by side while both keep
+// their minimum reading widths, and stacks them when the row cannot.
+func settingsResponsiveRow(kind settingsRowKind, preferred func(*ui.Context, float32) float32, label func(), control func()) {
+	c := ui.Current()
+	ui.DynamicOn(func() settingsRowMetrics {
+		return settingsRowMetricsFor(c, kind, preferred)
+	}, func(m settingsRowMetrics) {
+		if m.stacked {
+			ui.Column().Style(
+				style.Padding(12, 16), style.Gap(8), style.Align(style.Start), style.MinHeight(48),
+			).Children(func() {
+				label()
+				ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start)).Children(control)
+			})
+			return
+		}
+		ui.Row().Style(
+			style.Padding(12, 16), style.Gap(16), style.Align(style.Center), style.MinHeight(48),
+		).Children(func() {
+			label()
+			ui.Row().Style(style.NoShrink(true), style.Align(style.Center)).Children(control)
+		})
+	})
+}
+
+func settingsDefaultControlWidth(_ *ui.Context, scale float32) float32 {
+	return 170 * scale
+}
+
+func settingsMeasuredWidth(labels []string, fontSize, scale, minWidth, extra float32) float32 {
+	w := minWidth * scale
+	for _, label := range labels {
+		w = max(w, measureTextWidth(label, fontSize*scale)+extra)
+	}
+	return float32(math.Ceil(float64(w)))
+}
+
+func settingsChoiceWidth(c *ui.Context, scale float32, labels []string) float32 {
+	return settingsMeasuredWidth(labels, 13, scale, 170, 46)
+}
+
+func settingsChoiceWidthFn(labels []string) func(*ui.Context, float32) float32 {
+	return func(_ *ui.Context, scale float32) float32 {
+		return settingsMeasuredWidth(labels, 13, scale, 170, 46)
+	}
+}
+
+func settingsSegmentedNatural(scale float32, labels []string) float32 {
+	total := float32(10) // group padding, gaps and border.
+	for _, label := range labels {
+		total += measureTextWidth(label, 13*scale) + 26
+	}
+	return float32(math.Ceil(float64(total)))
+}
+
+func settingsSegmentedFillWidth(scale float32, labels []string) float32 {
+	maxLabel := float32(0)
+	for _, label := range labels {
+		maxLabel = max(maxLabel, measureTextWidth(label, 13*scale))
+	}
+	return float32(math.Ceil(float64(max(170*scale, 10+float32(len(labels))*(maxLabel+26)))))
+}
+
+func settingsSegmentedWidth(scale float32, labels []string) float32 {
+	return settingsSegmentedFillWidth(scale, labels)
+}
+
+func settingsSegmentedWidthFn(labels []string) func(*ui.Context, float32) float32 {
+	return func(_ *ui.Context, scale float32) float32 {
+		return settingsSegmentedWidth(scale, labels)
+	}
+}
+
+// settingsSegmentedLayout measures localized labels and caps the control at
+// the row. Two-option controls share their width equally only when every
+// option still fits without an ellipsis; three-option controls (Appearance)
+// keep each localized option's natural width so a wider label like System is
+// not shortened by an equal split.
+func settingsSegmentedLayout(c *ui.Context, labels []string) (float32, bool) {
+	scale := textScaleNow(c)
+	inner := settingsRowInnerWidth(c)
+	if len(labels) <= 2 {
+		w := min(settingsSegmentedFillWidth(scale, labels), inner)
+		avail := w - 4 - 4*float32(len(labels)-1) - 2
+		share := avail/float32(len(labels)) - 24
+		fill := len(labels) > 0
+		for _, label := range labels {
+			if measureTextWidth(label, 13*scale)+2 > share {
+				fill = false
+				break
+			}
+		}
+		if fill {
+			return w, true
+		}
+	}
+	return min(settingsSegmentedNatural(scale, labels), inner), false
+}
+
+func settingsActionWidth(label string, fontSize, scale float32) float32 {
+	return float32(math.Ceil(float64(max(64, measureTextWidth(label, fontSize*scale)+30))))
+}
+
+func settingsLabelBlock(label, desc string, feedback func() string, pal *ui.Signal[palette]) func() {
+	return func() {
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Text(label).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
+			if desc != "" {
+				ui.Text(desc).Style(
+					style.FontSize(libraryTextSize(12)),
+					style.TextColor(func() style.Color { return pal.Get().muted }),
+					style.LineHeight(1.4),
+				)
+			}
+			if feedback != nil {
+				c := ui.Current()
+				ui.Box().Style(style.Height(func() style.Length { return style.Px(settingsFeedbackHeight(c)) }), style.Width(style.Fill)).Children(func() {
+					ui.Text(feedback).Style(
+						style.FontSize(libraryTextSize(uiCaptionSize)),
+						style.LineHeight(1.4),
+						style.MaxLines(2),
+						style.TextColor(func() style.Color { return pal.Get().accent }),
+					)
+				})
+			}
+		})
+	}
+}
+
+type settingsRowOption func(*settingsRowKind, *func(*ui.Context, float32) float32)
+
+func settingsRowPreferred(preferred func(*ui.Context, float32) float32) settingsRowOption {
+	return func(_ *settingsRowKind, p *func(*ui.Context, float32) float32) { *p = preferred }
+}
+
+func settingsRowToggleOption() settingsRowOption {
+	return func(k *settingsRowKind, _ *func(*ui.Context, float32) float32) { *k = settingsRowToggle }
+}
+
+type settingsRow func(label, desc string, control func(), options ...settingsRowOption)
+
+func settingsRowOptions(options []settingsRowOption) (settingsRowKind, func(*ui.Context, float32) float32) {
+	kind, preferred := settingsRowRegular, settingsDefaultControlWidth
+	for _, option := range options {
+		if option != nil {
+			option(&kind, &preferred)
+		}
+	}
+	return kind, preferred
+}
+
+func settingsRowView(pal *ui.Signal[palette], label, desc string, control func(), options ...settingsRowOption) {
+	settingsRowFeedback(pal, label, desc, control, nil, options...)
+}
+
+// settingsRowFeedback reserves the error slot so a failure never moves the
+// controls below it.
+func settingsRowFeedback(pal *ui.Signal[palette], label, desc string, control func(), feedback func() string, options ...settingsRowOption) {
+	kind, preferred := settingsRowOptions(options)
+	settingsResponsiveRow(kind, preferred, settingsLabelBlock(label, desc, feedback, pal), control)
+}

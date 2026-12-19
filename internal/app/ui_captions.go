@@ -179,7 +179,7 @@ func megabytes(n int64) string {
 	return fmt.Sprintf("%d MB", n>>20)
 }
 
-func (a *app) captionSettings(row func(label, desc string, control func())) {
+func (a *app) captionSettings(row settingsRow) {
 	m := &a.captions.model
 	s := &a.settings
 	row(T("Podcast Captions"), T("Writes down episodes on this device as they play, into captions that scroll. Uses a little more power."), func() {
@@ -201,7 +201,7 @@ func (a *app) captionSettings(row func(label, desc string, control func())) {
 			a.syncCaptions()
 			a.modelChanged()
 		})
-	})
+	}, settingsRowToggleOption())
 	var desc string
 	switch {
 	case m.downloading:
@@ -214,17 +214,17 @@ func (a *app) captionSettings(row func(label, desc string, control func())) {
 	row(T("Speech Recognition Model"), desc, func() {
 		switch {
 		case m.downloading:
-			ui.Button(T("Cancel")).Key("model").OnClick(func() {
+			ui.Button(T("Cancel")).Key("model").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
 				a.cancelModelDownload()
 				a.modelChanged()
 			})
 		case a.modelReady():
-			ui.Button(T("Delete")).Key("model").OnClick(func() {
+			ui.Button(T("Delete")).Key("model").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
 				a.deleteModel()
 				a.modelChanged()
 			})
 		default:
-			ui.Button(T("Download")).Key("model").OnClick(func() {
+			ui.Button(T("Download")).Key("model").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
 				a.startModelDownload()
 				a.modelChanged()
 			})

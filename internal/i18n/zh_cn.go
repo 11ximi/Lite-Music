@@ -541,5 +541,12 @@ var zhCN = map[string]string{
 	"Downloading version %s…":                                "正在下载版本 %s…",
 	"Checking for updates…":                                  "正在检查更新…",
 	"Version %s couldn't start, so Lite went back to %s.":    "版本 %s 无法启动，Lite 已回到 %s。",
-	"Lite %s": "Lite %s",
+	"Lite %s":            "Lite %s",
+	"%s: %s":             "%s：%s",
+	"Shortcut is in use": "组合键已被占用",
+	"Use a modifier combination or a function key": "请使用修饰键组合或功能键",
+	"Key was intercepted by the system":            "按键被系统拦截",
+	"Unsupported key combination":                  "不支持该快捷键",
+	"Esc cancels · Backspace clears":               "Esc 取消 · Backspace 清除",
+	"%d shortcuts failed: %s":                      "%d 个快捷键注册失败：%s",
 }

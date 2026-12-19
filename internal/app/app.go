@@ -132,7 +132,8 @@ type app struct {
 	settingsQuerySig     *ui.Signal[string]
 	settingsSearchBox    ui.Element
 	settingsScroll       *ui.ScrollState
-	settingsUnderTop     bool   // 设置页已滚动到顶部边缘下方
+	settingsNavScroll    *ui.ScrollState
+	shortcutFocus        string // 快捷键按钮当前焦点，用于就地错误反馈
 	settingsToast        string // 设置窗口视口内的一次性提示
 	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
 
