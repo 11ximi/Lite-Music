@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前六批已完成实现、本地检查和截图验收，页面状态适配已收口；阶段 5 首批播放栏与第二批播放页已完成实现、本地/截图验收，待对应 PR 集成与 Windows 真机验收后整体判断阶段完成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前六批已完成实现、本地检查和截图验收，页面状态适配已收口；阶段 5 播放栏、播放页与桌面歌词三批已完成实现、本地/截图验收，待对应 PR 集成与 Windows 真机验收后整体判断阶段完成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -311,6 +311,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 输入与焦点：Tab可进入工具栏，控件内焦点保持显示；色点/吸管有独立主题焦点环，颜色Esc/返回恢复触发器，菜单Esc返回模式按钮，隐藏自定义编辑器移出Tab序列。合法hex即时保存，草稿保留旧有效颜色，完整非法值或Enter/失焦仍不完整时在固定槽显示强调色 `Enter #rrggbb`（新增中文），不逐字符Toast；取色取消安静。使用官方ButtonBase/Segmented/PopoverMenuButton/TextInput/ColorWell，仅Row/Column安排结构，无新增依赖。
 - 字缘与锁定提示：用紧凑单层 `TextShadow(0,1,2)` 替代旧大阴影，从该外观主题text/raised中选择与实际字色对比更高者、alpha0.9；当前行/下一行/逐字/空态同规则。锁定短提示采用raised/hairline/text，不增加常驻状态框；穿透、解锁热键、拖动/显示器记忆、全屏隐藏、取色钩子未改。
 - 验证：新增 `TestArcDesktopLyrics*` 与既有DesktopLyrics/PlayerBarDesktopLyrics连续 `-count=5` 通过，含截图连跑5次；覆盖不移动布局/命中区/字号边界、键盘进入/焦点返回、非法与未完整提交/合法hex、主题隔离/偏好保留、暂停/无歌词零帧和主题阴影。旧Mode/Color/Eyedropper/Window/Snap/Restore/Lock回归保留。完整 `make check` 退出0，包含Go/MyGo vet、全部纯Go测试与六平台编译，日志 `/tmp/lite-arc-desktop/make-check.log`；Windows amd64原生目标count5和全量app通过（`windows-target.log`、`windows-app.log`）。
+- CI：提交 `b922819` 的[远端 CI](https://github.com/11ximi/Lite-Music/actions/runs/50481649659) 全部成功，包含Check and test及六平台打包；功能PR未创建Release。
 - 截图：相同夹具前后各96张，`/tmp/lite-arc-desktop/before`（9168d85隔离工作树）、`/tmp/lite-arc-desktop/after`；Windows原生同名96张在 `D:\tmp\LiteArcDesktopLyrics\frames`。含旧12场景及两外观×单双行×14/26/48字号长短句、工具栏/菜单/调色/自定义/非法输入/色点与输入焦点/锁定提示/逐字/静止，并合成黑白和高反差背景。旧截图夹具在无音频Seek后补 `playChanged`，断言短句是“等你”且不残留旧长句；前后同样修正，功能断言保留在独立测试。产品经理逐张目检48张（前6/后26/Windows16），明确“验收通过可交付，未发现必须修复的视觉问题”。
 - 限制：任意自定义内容色在所有壁纸上仍不能保证对比；Windows原生无窗口测试不替代真实透明、穿透、混合DPI、系统焦点/热键与取色实机验证。无版本/tag/Release或合并动作；设置页与其它浮层继续阶段6。
 
