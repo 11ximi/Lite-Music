@@ -315,6 +315,20 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 截图：相同夹具前后各96张，`/tmp/lite-arc-desktop/before`（9168d85隔离工作树）、`/tmp/lite-arc-desktop/after`；Windows原生同名96张在 `D:\tmp\LiteArcDesktopLyrics\frames`。含旧12场景及两外观×单双行×14/26/48字号长短句、工具栏/菜单/调色/自定义/非法输入/色点与输入焦点/锁定提示/逐字/静止，并合成黑白和高反差背景。旧截图夹具在无音频Seek后补 `playChanged`，断言短句是“等你”且不残留旧长句；前后同样修正，功能断言保留在独立测试。产品经理逐张目检48张（前6/后26/Windows16），明确“验收通过可交付，未发现必须修复的视觉问题”。
 - 限制：任意自定义内容色在所有壁纸上仍不能保证对比；Windows原生无窗口测试不替代真实透明、穿透、混合DPI、系统焦点/热键与取色实机验证。无版本/tag/Release或合并动作；设置页与其它浮层继续阶段6。
 
+## 阶段 6 第一批实施记录
+
+实现 PR：[#36](https://github.com/11ximi/Lite-Music/pull/36)，分支 `feat/arc-settings-chrome`，目标 `dev/2.0`，基于 `b83b9a7`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#35](https://github.com/11ximi/Lite-Music/pull/35)。本批仅覆盖设置窗口与设置页；登录、关闭、歌单命名/删除弹窗、共享菜单/浮层、主窗与设置 Toast 继续后续批次，阶段 6 不整体完成。
+
+- 窗口外壳：改用主题外壳 `8 DIP` 四周/侧栏间隔与 `220 DIP` 侧栏，右侧为不透明 `p.paper()` 圆角纸面、1 DIP hairline；删除旧 `glass.ScrollEdge` 磨砂滚动边缘与独立竖分隔。页标题、快捷键页签/工具栏与固定两行反馈槽在正常布局流固定，内容与侧栏导航各自独立滚动，搜索框固定；切页恢复滚动顶部。
+- 响应式与缩放：新增 `ui_settings_layout.go` 按实际行内宽而非窗口宽度判断：普通行在最小窗或控件后不足 `140×S` 时上下排，开关行仅在文字不足 `140×S` 时换行；上下排 Select/Slider 可铺满，按钮保持自然宽度并整颗换行。标题、标签、说明、错误、导航、按钮、来源、快捷键和更新内容统一随 `TextScale` 缩放一次；Select 按最长本地化选项测量并受行宽约束。
+- 分段控件：General Appearance、Desktop Lyrics Lines 与 Desktop Lyrics Appearance 改用官方 `ui.Segmented`，字号随 `TextScale`，宽度动态测量并限制到行宽；2 项按最长本地化标签验证等分可容纳后才 `FillEqually`，3 项 Appearance 保留各选项自然宽度，避免 200% 时等分导致 `System` 等被省略。废弃该三处的固定 24 高/13 字号旧分段。
+- 来源、快捷键与更新：来源卡删除品牌渐变/黑阴影，统一 `p.surface` tile + `p.accent` 矢量图标与 `p.raised`/hairline，动作在窄窗或放大时移到首行下方并整颗换行、开关不灰化。快捷键反馈改为固定两行槽，显示动作名与简明原因，错误用 `p.accent`、按需 Retry 仍预留同宽槽；全局快捷键多项失败可按焦点行切换原因。更新卡动作槽按最长 Restart/Retry/100% 本地化内容测量，删除固定 92 DIP 槽，状态切换不移动布局。
+- 桌面歌词与文案：保留预设+自定义颜色、官方 `ColorWell`、固定两行错误槽与合法 hex 即时保存，不新增吸管；同步补充快捷键/相对文案的中文译文。
+- 验证：新增 `TestArcSettings*` 覆盖 128 组页面/尺寸/主题/缩放几何与空闲零帧、响应式与 TextScale（含 640×420@200% Appearance 三项存在及文本不截断）、固定反馈/更新稳定、快捷键冲突/Retry/多失败焦点、桌面歌词分段与 hex 校验、真实来源与偏好保留、固定标题/工具栏滚动。目标测试连续 `-count=5` 通过（`/tmp/lite-arc-settings/arc-count5-final.log`）；Windows amd64 原生无窗口测试 `TestArcSettings* -count=5` 与 `internal/app` 全量通过（`/tmp/lite-arc-settings/windows-target-final.log`、`windows-app-final.log`）；`make check` 通过（格式/版本/模块、Go/MyGo vet、全量纯 Go 测试与六平台交叉编译；`/tmp/lite-arc-settings/make-check-final.log`）。首次远端 CI 暴露控件缩放高度断言在小数倍率下的字体度量舍入差异（31→46 被按 1.5 倍硬比较误判），已改为检查由文字驱动的实际高度增长（`ec295d3`）并重跑本地、Windows 与远端检查，未放宽布局断言或修改生产控件。
+- 截图与验收：同夹具前后各 160 张，`/tmp/lite-arc-settings/before` 来自 `b83b9a7` 隔离工作树，`/tmp/lite-arc-settings/after` 为 `MM_FRAMES` 导出；覆盖 8 页 × `780×640/640×420` × 浅深 × 100/125/150/200% 以及搜索、桌面歌词自定义颜色错误/焦点、快捷键冲突/焦点。产品经理首轮逐张检查后指出唯一必须修复项：General → Appearance 仍调用旧 `segmented()`，200% 时 System/Light/Dark 不随字号放大；修复为官方 `ui.Segmented` 并按本地化选项测量/约束后重新导出截图，复验明确“验收通过”，无剩余必须修复项。
+- 集成状态：实现提交 `52184a2`、测试阈值提交 `ec295d3`；[远端 CI 50522674519](https://github.com/11ximi/Lite-Music/actions/runs/50522674519) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
+- 限制：无头截图和 Windows 原生无窗口测试不替代真实窗口 DPI、中文字体回退、系统焦点/读屏、拖动与 Tooltip 实机验收；Linux 平台过滤下 Window Material 行未在截图中覆盖。非阻塞备注 Window Material 选项英文字面量未走 `i18n.T` 为既有问题，留后续处理。未改版本号、创建 tag、发布 Release 或自行合并 PR。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -330,4 +344,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，其余设置浮层、登录/弹窗/Toast 与阶段 7 待实施。本轮未改包版本或创建发布 tag。
