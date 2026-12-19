@@ -1,5 +1,9 @@
 ## Summary
-- 
+-
+
+## Integration target
+- [ ] Arc 2.0 feature: base is `dev/2.0`
+- [ ] Stable change or final Arc integration: base is `main`
 
 ## Verification
 - [ ] `make check`

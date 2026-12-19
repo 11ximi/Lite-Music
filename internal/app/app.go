@@ -52,6 +52,12 @@ type route struct {
 	kind  music.SearchKind
 }
 
+// historyEntry 记录一次页面访问及其滚动状态；同一页面可多次进入并各自保留。
+type historyEntry struct {
+	route      route
+	page, list *ui.ScrollState
+}
+
 // app 是两个窗口共享的状态，所有字段只在主线程读写；
 // 后台协程通过 post 回到主线程。
 type app struct {
@@ -75,8 +81,8 @@ type app struct {
 	captions captionState // 节目字幕及其模型
 
 	route   route
-	history []route
-	forward []route // 返回历史，最近访问的在前
+	history []historyEntry
+	forward []historyEntry // 返回历史，最近访问的在前
 
 	closing     closeDialog  // 主窗口关闭前的选择与记住状态
 	accountOpen bool         // 账号行下拉菜单是否展开
@@ -90,16 +96,18 @@ type app struct {
 	toast      string       // 只显示一次的消息
 	toastErr   bool         // 当前主窗口提示是否为错误样式
 	homeToast  bool         // 下次首页加载完成后提示已刷新
-	dailySpin  spinState    // 推荐卡片上的唱片
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
+	barLayout       barLayout // 当前底栏文字缩放几何，供尚未布局时的封面起点使用。
 	trackListScroll *ui.ScrollState
 	locateCache     locateCache
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。
-	pageScroll      *ui.ScrollState
-	navScroll       *ui.ScrollState
-	scrolled        route           // trackListScroll 和 pageScroll 所属页面
-	browseRowsCache browseRowsCache // 当前浏览页的分行结果，刷新或列数变化后重建
+	pageScroll        *ui.ScrollState
+	navScroll         *ui.ScrollState
+	browseRowsCache   browseRowsCache         // 当前浏览页的分行结果，刷新或列数变化后重建
+	homeRows          homeRowsCache           // 默认首页的分行结果，数量或列数变化后重建
+	homeAnchors       map[*ui.ScrollState]int // 重分列后待恢复的首页歌单锚点，滚动状态在返回时沿用
+	collectionAnchors map[*ui.ScrollState]int // 集合卡片页重分列后待恢复的首个可见项
 
 	mineCollapsed, savedCollapsed bool
 
@@ -124,21 +132,23 @@ type app struct {
 	settingsQuerySig     *ui.Signal[string]
 	settingsSearchBox    ui.Element
 	settingsScroll       *ui.ScrollState
-	settingsUnderTop     bool   // 设置页已滚动到顶部边缘下方
+	settingsNavScroll    *ui.ScrollState
+	shortcutFocus        string // 快捷键按钮当前焦点，用于就地错误反馈
 	settingsToast        string // 设置窗口视口内的一次性提示
 	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
 
 	suggestions suggestState // 搜索框查询对应的建议
 
 	nowPlaying  bool
-	npOpen      bool    // 播放页上次显示的展开状态
-	npT         float32 // 播放页上次显示的展开进度，0 到 1
-	npShift     float32 // 下拉时上次显示的下移距离
-	npPull      float32 // 指针已下拉的距离
-	npHeld      bool    // 指针是否按住播放页以拖动
-	npStill     bool    // 是否原位滑入淡出，而非从播放器封面展开
-	npFrom      ui.Rect // 播放器封面，播放页从此展开
-	npPane      int     // 歌词、队列、舞台、评论或节目简介面板
+	npOpen      bool            // 播放页上次显示的展开状态
+	npT         float32         // 播放页上次显示的展开进度，0 到 1
+	npShift     float32         // 下拉时上次显示的下移距离
+	npPull      float32         // 指针已下拉的距离
+	npHeld      bool            // 指针是否按住播放页以拖动
+	npStill     bool            // 是否原位滑入淡出，而非从播放器封面展开
+	npFrom      ui.Rect         // 播放器封面，播放页从此展开
+	npPane      int             // 歌词、队列、舞台、评论或节目简介面板
+	npTabScroll *ui.ScrollState // 播放页标签栏横向滚动
 	lyricScroll *ui.ScrollState
 	lyricGlide  lyricGlide
 	lyricAt     int
