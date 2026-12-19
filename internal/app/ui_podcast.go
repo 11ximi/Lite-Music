@@ -251,12 +251,15 @@ func (a *app) showRow(show *music.Show) {
 
 // showPane 在播放页以节目简介替代歌词。
 func (a *app) showPane(tr *music.Track) {
+	p := a.pal
 	ui.ScrollView().Key(tr.ID).Style(style.Grow(1), style.Padding(4, 12, 48, 0)).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
+		color := p.text
 		if desc == "" {
 			desc = T("This episode has no description")
+			color = p.muted
 		}
-		ui.Text(desc).Style(style.FontSize(15), style.LineHeight(1.7), style.TextColor(white.Alpha(0.75)))
+		ui.Text(desc).Style(style.FontSize(libraryTextSize(15)), style.LineHeight(1.7), style.TextColor(color))
 	})
 }
 

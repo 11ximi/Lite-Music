@@ -139,14 +139,15 @@ type app struct {
 	suggestions suggestState // 搜索框查询对应的建议
 
 	nowPlaying  bool
-	npOpen      bool    // 播放页上次显示的展开状态
-	npT         float32 // 播放页上次显示的展开进度，0 到 1
-	npShift     float32 // 下拉时上次显示的下移距离
-	npPull      float32 // 指针已下拉的距离
-	npHeld      bool    // 指针是否按住播放页以拖动
-	npStill     bool    // 是否原位滑入淡出，而非从播放器封面展开
-	npFrom      ui.Rect // 播放器封面，播放页从此展开
-	npPane      int     // 歌词、队列、舞台、评论或节目简介面板
+	npOpen      bool            // 播放页上次显示的展开状态
+	npT         float32         // 播放页上次显示的展开进度，0 到 1
+	npShift     float32         // 下拉时上次显示的下移距离
+	npPull      float32         // 指针已下拉的距离
+	npHeld      bool            // 指针是否按住播放页以拖动
+	npStill     bool            // 是否原位滑入淡出，而非从播放器封面展开
+	npFrom      ui.Rect         // 播放器封面，播放页从此展开
+	npPane      int             // 歌词、队列、舞台、评论或节目简介面板
+	npTabScroll *ui.ScrollState // 播放页标签栏横向滚动
 	lyricScroll *ui.ScrollState
 	lyricGlide  lyricGlide
 	lyricAt     int

@@ -54,7 +54,11 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 			case cs.program != captionKey(tr):
 				a.captionsNote(T("Recognizing…"), "", nil)
 			case cs.failed == cs.program:
-				a.captionsNote(T("Couldn't make captions"), "", nil)
+				a.captionsNote(T("Couldn't make captions"), T("Retry"), func() {
+					cs.failed = ""
+					a.syncCaptions()
+					a.modelChanged()
+				}, true)
 			case a.captionsWritten():
 				a.captionsNote(T("No speech found in this episode"), "", nil)
 			default:
@@ -85,45 +89,66 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 		scroll := ui.ScrollView().Key("captions").Style(style.Grow(1), style.Padding(0, 8, k.h*0.5, 0)).TrackScroll(lyricScroll)
 		a.timedLines(scroll, lines, pos, cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
 			if cs.work != nil {
-				ui.Text(T("Recognizing…")).Style(style.FontSize(14), style.FontWeight(600), style.TextColor(white.Alpha(0.35)), style.Padding(16, 12))
+				ui.Text(T("Recognizing…")).Style(
+					style.FontSize(libraryTextSize(14)), style.FontWeight(600), style.TextColor(a.pal.muted),
+					style.Padding(16, 12),
+				)
 			}
 		})
 	})
 }
 
-// captionsNote 在面板中央显示状态，并按需提供操作按钮。
-func (a *app) captionsNote(text, button string, act func()) {
-	ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(18)).Children(func() {
-		ui.Text(text).Style(style.FontSize(22), style.FontWeight(700), style.TextColor(white.Alpha(0.4)))
-		if button != "" {
-			pillButton(nil, button, white.Alpha(0.14), white).OnClick(func() {
-				if act != nil {
-					act()
-				}
-			})
-		}
+// captionsNote 在面板中央显示状态，并按需提供操作按钮；错误态使用强调色与就地重试。
+func (a *app) captionsNote(text, button string, act func(), errorState ...bool) {
+	p := a.pal
+	color := p.muted
+	if len(errorState) > 0 && errorState[0] {
+		color = p.accent
+	}
+	ui.Column().Key("captions-note").Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Padding(0, 16), style.Gap(16)).Children(func() {
+		ui.Text(text).Style(
+			style.FontSize(libraryTextSize(22)), style.FontWeight(600), style.TextColor(color),
+			style.TextAlign(style.Center),
+		)
+		// 始终保留同一操作槽位，失败/重试/识别中文案不上下跳动。
+		ui.Box().Style(style.Height(36), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			if button != "" {
+				a.npActionButton(nil, button, true, 14).OnClick(func() {
+					if act != nil {
+						act()
+					}
+				})
+			}
+		})
 	})
 }
 
 // modelCard 提供模型下载并显示进度。
 func (a *app) modelCard() {
 	m := &a.captions.model
-	ui.Column().Style(style.Grow(1), style.Justify(style.Center), style.Gap(14), style.Padding(0, 12, 48, 12), style.MaxWidth(440)).Children(func() {
-		ui.Text(T("Captions for Podcasts")).Style(style.FontSize(24), style.FontWeight(800), style.LetterSpacing(-0.3))
+	p := a.pal
+	ui.Column().Style(
+		style.Grow(1), style.Justify(style.Center), style.Gap(14), style.Padding(0, 12, 48, 12), style.MaxWidth(440),
+	).Children(func() {
+		ui.Text(T("Captions for Podcasts")).Style(
+			style.FontSize(libraryTextSize(24)), style.FontWeight(700), style.TextColor(p.text),
+		)
 		ui.Text(Tf("Download the speech recognition model, about %s, and episodes are written down on this device as they play, scrolling like lyrics. Click a line to go there. The audio is never uploaded.", megabytes(speech.ModelSize()))).
-			Style(style.FontSize(14), style.LineHeight(1.6), style.TextColor(white.Alpha(0.6)))
+			Style(style.FontSize(libraryTextSize(14)), style.LineHeight(1.6), style.TextColor(p.muted))
 		if m.downloading {
 			share := float32(0)
 			if m.total > 0 {
 				share = float32(m.done) / float32(m.total)
 			}
-			ui.Box().Style(style.Height(6), style.Radius(3), style.Background(white.Alpha(0.14)), style.Margin(6, 0, 0, 0)).Children(func() {
-				ui.Box().Style(style.Height(6), style.Radius(3), style.Width(style.Percent(share*100)), style.Background(white.Alpha(0.85)))
+			ui.Box().Style(style.Height(6), style.Radius(3), style.Background(p.hover), style.Margin(6, 0, 0, 0)).Children(func() {
+				ui.Box().Style(style.Height(6), style.Radius(3), style.Width(style.Percent(share*100)), style.Background(p.accent))
 			})
 			ui.Row().Style(style.Align(style.Center)).Children(func() {
-				ui.Text(Tf("Downloading %s / %s", megabytes(m.done), megabytes(m.total))).Style(style.FontSize(12.5), style.FontFeatures("tnum"), style.TextColor(white.Alpha(0.5)))
+				ui.Text(Tf("Downloading %s / %s", megabytes(m.done), megabytes(m.total))).Style(
+					style.FontSize(libraryTextSize(12.5)), style.FontFeatures("tnum"), style.TextColor(p.muted),
+				)
 				ui.Spacer()
-				pillButton(nil, T("Cancel"), white.Alpha(0.14), white).OnClick(func() {
+				a.npActionButton(nil, T("Cancel"), false, 13).OnClick(func() {
 					a.cancelModelDownload()
 					a.modelChanged()
 				})
@@ -131,14 +156,14 @@ func (a *app) modelCard() {
 			return
 		}
 		if m.err != "" {
-			ui.Text(m.err).Style(style.FontSize(13), style.TextColor(style.Hex("#ff8a80")))
+			ui.Text(m.err).Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.accent))
 		}
 		label := T("Download Model")
 		if m.err != "" {
 			label = T("Retry")
 		}
 		ui.Row().Style(style.Margin(6, 0, 0, 0)).Children(func() {
-			pillButton(nil, label, white, style.Hex("#141416")).OnClick(func() {
+			a.npActionButton(nil, label, true, 14).OnClick(func() {
 				a.startModelDownload()
 				a.modelChanged()
 			})

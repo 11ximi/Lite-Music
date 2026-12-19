@@ -22,15 +22,15 @@ const (
 )
 
 func (a *app) pageShimmer() shimmer {
-	s := shimmer{base: style.RGBA(0, 0, 0, 0.06), sheen: style.RGBA(0, 0, 0, 0.022)}
-	if a.pal.dark {
-		s.base, s.sheen = white.Alpha(0.07), white.Alpha(0.13)
-	}
+	p := a.pal
+	s := shimmer{base: p.controlBorder.Alpha(0.14), sheen: p.controlBorder.Alpha(0.07)}
 	return s.in()
 }
 
 func npShimmer() shimmer {
-	return shimmer{base: white.Alpha(0.1), sheen: white.Alpha(0.2)}.in()
+	c := ui.Current()
+	p := ui.Untrack(func() palette { return paletteFor(c.Theme()) })
+	return shimmer{base: p.controlBorder.Alpha(0.22), sheen: p.controlBorder.Alpha(0.38)}.in()
 }
 
 func (s shimmer) in() shimmer {

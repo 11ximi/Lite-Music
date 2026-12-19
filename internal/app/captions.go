@@ -336,9 +336,16 @@ func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 		return
 	}
 	if err != nil {
-		cs.failed = w.program
+		if cs.failed != w.program {
+			cs.failed = w.program
+			a.showToast(T("Couldn't make captions"), true)
+		}
 		a.saveTranscript()
+		a.modelChanged()
 		return
+	}
+	if cs.failed == w.program {
+		cs.failed = ""
 	}
 	to := w.until
 	if to == 0 {
