@@ -69,10 +69,25 @@ func (a *app) searchField() {
 
 	// 输入框延伸到图标下方，点击任意位置都能聚焦。
 	field := ui.Row().Style(style.Height(32), style.Radius(9), style.Align(style.Stretch), style.Margin(0, 0, 14, 0))
+	popupScroll := ui.NewScrollState()
 	var in *ui.TextInputElement
 	field.Children(func() {
 		cb := ui.ComboboxBase(qSig)
 		in = cb.Input
+		in.OnKey(func(k ui.KeyEvent) bool {
+			if k.Mods != 0 || !cb.Open() {
+				return false
+			}
+			switch k.Key {
+			case ui.KeyPageUp:
+				popupScroll.ScrollTo(0, 0)
+				return true
+			case ui.KeyPageDown:
+				popupScroll.ScrollTo(0, popupScroll.MaxY())
+				return true
+			}
+			return false
+		})
 		in.Placeholder(T("Search")).OnSubmit(func() {
 			if q := strings.TrimSpace(qSig.Peek()); q != "" {
 				cb.SetOpen(false)
@@ -161,36 +176,29 @@ func (a *app) searchField() {
 			}
 		})
 
-		// 弹窗与侧栏菜单配色一致，依次显示标题、选项和清除历史。
+		// 弹窗与侧栏菜单共用 Arc 浮层表面与行规格，依次显示标题、选项和清除历史。
 		cb.Popup(func(panel ui.Element) {
-			panel.Style(
-				style.Padding(5), style.Gap(1), style.MaxWidth(sidebarWidth+60),
-				style.Radius(12), style.BorderWidth(0.5),
-				style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: style.RGBA(0, 0, 0, 0.2)}),
-				style.Dynamic(func() style.Attr {
-					a.watchModel()
-					c.Theme()
-					pop := popoverColors(a.pal.dark)
-					return style.Of(style.Background(pop.fill), style.BorderColor(pop.edge))
-				}),
-			)
+			attrs := append(popoverPanelAttrs(a, c), style.MinWidth(sidebarWidth-28), style.MaxWidth(sidebarWidth+60))
+			panel.Style(attrs...).TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true)
 			ui.Dynamic(func() {
 				a.watchModel()
 				c.Theme()
-				p := a.pal
-				pop := popoverColors(p.dark)
 				q := strings.TrimSpace(qSig.Get())
 				s := &a.suggestions
 				header := func(label string) {
-					ui.Text(label).Style(style.FontSize(11), style.FontWeight(600), style.TextColor(p.faint), style.SingleLine(true), style.Padding(4, 8, 2, 8))
+					ui.Text(label).Style(popoverTitleAttrs(a, c)...)
+				}
+				divider := func() {
+					ui.Box().Style(popoverDividerAttrs(a, c)...)
 				}
 				option := func(key, value, label string, weight int) {
-					row := cb.Item(value).Key(key).Label(label).Style(
-						style.Height(26), style.Padding(0, 8), style.Radius(6), style.Align(style.Center),
-						style.Checked(style.Background(p.press)),
-					)
+					row := cb.Item(value).Key(key).Label(label).FocusRing(false).Style(popoverRowAttrs(a, c)...)
 					row.Children(func() {
-						ui.Text(label).Style(style.FontSize(13), style.FontWeight(style.Weight(weight)), style.TextColor(p.text), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+						ui.Text(label).Style(
+							style.FontSize(popoverFont(c, 14)), style.FontWeight(style.Weight(weight)),
+							style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.text })),
+							style.SingleLine(true), style.MinWidth(0), style.Shrink(1),
+						)
 					})
 					row.OnClick(func() {
 						a.choose(key, q)
@@ -202,10 +210,11 @@ func (a *app) searchField() {
 					}
 					panel.Label(T("Recent Searches"))
 					header(T("Recent Searches"))
-					for _, h := range a.settings.SearchHistory {
+					history := a.settings.SearchHistory[:min(len(a.settings.SearchHistory), 10)]
+					for _, h := range history {
 						option("history:"+h, h, h, 400)
 					}
-					ui.Box().Style(style.Height(0.5), style.Margin(4, 8), style.Background(pop.edge))
+					divider()
 					option("clear", "", T("Clear Recent Searches"), 400)
 					return
 				}
@@ -213,13 +222,13 @@ func (a *app) searchField() {
 				// 原查询排在首位，Enter 按原文搜索。
 				option("query", q, Tf("Search for “%s”", q), 500)
 				if s.query == q && len(s.items) > 0 {
-					ui.Box().Style(style.Height(0.5), style.Margin(4, 8), style.Background(pop.edge))
+					divider()
 					for _, item := range s.items {
 						option("suggest:"+item, item, item, 400)
 					}
 				}
 			})
-		}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 6})
+		}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 6, EdgeMargin: 8})
 	})
 	field.Style(style.Dynamic(func() style.Attr {
 		a.watchModel()

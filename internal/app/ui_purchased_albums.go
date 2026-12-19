@@ -63,15 +63,22 @@ func (a *app) loadPurchasedAlbums(lib *library) {
 func (a *app) purchasedAlbumsPage() {
 	lib := a.library
 	if !lib.can("purchasedAlbums") {
-		a.centered(T("This source doesn't support purchased albums"), nil)
+		a.infoState("purchased-unsupported", iconShoppingBag, T("This source doesn't support purchased albums"))
 		return
 	}
 	if lib.needsSignIn && lib.signedOut() {
-		a.centered(Tf("Sign in to %s to see this", lib.name()), nil)
+		a.pageState(pageStateSpec{
+			key: "purchased-sign-in", tone: stateSignIn, placement: stateFull, icon: iconUser,
+			title: Tf("Sign in to %s to see this", lib.name()),
+			actions: []pageStateAction{{
+				key: "sign-in", label: T("Sign In"), icon: iconUser, primary: true,
+				onClick: func() { a.promptSignIn(lib) },
+			}},
+		})
 		return
 	}
-	a.scrollPage(func() {
-		ui.Row().Style(s.Padding(0, 12, 0, 12), s.Gap(12), s.Align(s.Start)).Children(func() {
+	header := func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Start)).Children(func() {
 			ui.Box().Style(s.Grow(1)).Children(func() { a.heading(a.builtinTitle("purchasedAlbums"), "") })
 			iconButton(iconRefresh, 16, a.pal.muted, T("Refresh Purchased Albums")).Key("refresh-purchased").
 				Disabled(lib.purchasedAlbumsPaged.loading).OnClick(func() {
@@ -80,10 +87,27 @@ func (a *app) purchasedAlbumsPage() {
 				a.modelChanged()
 			})
 		})
-		ui.Box().Style(s.Padding(0, 12, 0, 12)).Children(func() { a.albumGrid(lib.purchasedAlbums) })
-		a.pageFoot(&lib.purchasedAlbumsPaged, func() { a.loadPurchasedAlbums(lib) })
-		if lib.purchasedAlbumsPaged.loaded && len(lib.purchasedAlbums) == 0 {
-			a.empty(T("Albums you purchase on NetEase will show here"))
-		}
+	}
+	albums := lib.purchasedAlbums
+	if len(albums) == 0 && !lib.purchasedAlbumsPaged.loaded && lib.purchasedAlbumsPaged.loading {
+		a.collectionSkeleton(a.pageShimmer(), collectionSkeletonSpec{grid: true, minWidth: 156, header: header})
+		return
+	}
+	empty := ""
+	if lib.purchasedAlbumsPaged.loaded && len(albums) == 0 {
+		empty = T("Albums you purchase on NetEase will show here")
+	}
+	a.virtualCollection(collectionSpec{
+		grid: true, minWidth: 156, count: len(albums),
+		itemKey: func(i int) string { return albums[i].ID },
+		header:  header,
+		item:    func(i int) { a.albumCard(&albums[i]) },
+		footer: func() {
+			a.pageFoot(&lib.purchasedAlbumsPaged, func() {
+				a.loadPurchasedAlbums(lib)
+				a.modelChanged()
+			}, empty)
+		},
+		paged: &lib.purchasedAlbumsPaged,
 	})
 }

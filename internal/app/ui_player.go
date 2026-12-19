@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/audio"
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -26,8 +25,9 @@ func secs(s float64) time.Duration { return time.Duration(s * float64(time.Secon
 
 // scrubber 显示播放进度，悬停时加粗并显示滑块，点击或拖动松手时跳转。
 // 启用烟雾时显示随音量增强的彗星光迹、发光头部和上升烟雾。
-func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, smoke style.Color) ui.Element {
+func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, smoke style.Color, bottomBar ...bool) ui.Element {
 	c := ui.Current()
+	bar := len(bottomBar) > 0 && bottomBar[0]
 	pl := a.pl
 	initVal := st.v
 	if !st.active && !st.held {
@@ -44,6 +44,9 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		return max(pl.Duration().Seconds(), 1)
 	}).Style(style.Height(height), style.Cursor(style.CursorPointer)).FocusRing(false).Label(T("Progress"))
 
+	if bar {
+		s.FocusRing(true).FocusRingOffset(0).Style(style.Padding(0, 6))
+	}
 	s.OnHover(hovered.Set)
 	// 按下和松手事件无论指针位置都交给轨道，并继续传递到跟随指针的滑块。
 	s.OnPointer(func(ev ui.PointerEvent) {
@@ -87,13 +90,13 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 	})
 
 	thickAnim := ui.AnimateTo(func() float32 {
-		if hovered.Get() || held.Get() {
+		if hovered.Get() || held.Get() || bar && s.FocusVisible() {
 			return 6
 		}
 		return 4
 	}, ui.Snappy)
 	knobAnim := ui.AnimateTo(func() float32 {
-		if hovered.Get() || held.Get() {
+		if hovered.Get() || held.Get() || bar && s.FocusVisible() {
 			return 1
 		}
 		return 0
@@ -102,11 +105,16 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 	smokeAnim := ui.AnimateTo(func() float32 {
 		a.watchPlay()
 		a.watchModel()
-		if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !active.Get() {
+		if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !active.Get() && (!bar || c.WindowActive().Get() && !c.Preferences().ReduceMotion) {
 			return 1
 		}
 		return 0
-	}, ui.Animation{Duration: 600 * time.Millisecond})
+	}, ui.Animation{Duration: func() time.Duration {
+		if bar {
+			return 120 * time.Millisecond
+		}
+		return 600 * time.Millisecond
+	}()})
 
 	winActive := c.WindowActive()
 	ui.Watch(func() float64 {
@@ -132,6 +140,10 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 	})
 
 	s.Draw(func(p *ui.Painter, r ui.Rect) {
+		if bar {
+			r.X += 6
+			r.W = max(0, r.W-12)
+		}
 		dur := pl.Duration().Seconds()
 		thick := thickAnim.Peek()
 		knob := knobAnim.Peek()
@@ -153,7 +165,10 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W * float32(got), H: thick}, track, thick/2)
 		}
 		played := ui.Rect{X: r.X, Y: y, W: max(thick, head-r.X), H: thick}
-		if smoking > 0.01 {
+		if bar && smoking > 0.01 {
+			p.Fill(played, fill, thick/2)
+			p.Clip(ui.Rect{X: r.X - 6, Y: r.Y, W: r.W + 12, H: r.H}, 0, func() { drawBarSmoke(p, head, cy, smoke, smoking, float32(a.volume)) })
+		} else if smoking > 0.01 {
 			p.FillGradient(played, ui.LinearGradient{Angle: 90, Oklab: true,
 				From: fill.Mix(smoke, smoking).Alpha(0.3), To: fill.Mix(smoke, 0.8*smoking)}, thick/2)
 			lv, live := pl.Levels()
@@ -170,7 +185,9 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 		}
 		if knob > 0.01 {
 			k := 12 * knob
-			p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.3))
+			if !bar {
+				p.Shadow(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, k/2, 0, 1, 3, 0, style.RGBA(0, 0, 0, 0.3))
+			}
 			p.Fill(ui.Rect{X: head - k/2, Y: r.Y + (r.H-k)/2, W: k, H: k}, fill, k/2)
 		}
 		switch {
@@ -285,6 +302,8 @@ func (a *app) volumeButton(color style.Color) {
 	openSig := ui.NewSignal(a.volumeOpen)
 	btnHovered := ui.NewSignal(false)
 	panelHovered := ui.NewSignal(false)
+	buttonFocused := ui.NewSignal(false)
+	panelFocused := ui.NewSignal(false)
 	sliderHeld := ui.NewSignal(false)
 	var closeCancel func()
 	cancelClose := func() {
@@ -296,14 +315,11 @@ func (a *app) volumeButton(color style.Color) {
 	ui.OnCleanup(cancelClose)
 
 	updateHover := func() {
-		hot := btnHovered.Peek() || panelHovered.Peek() || sliderHeld.Peek()
+		hot := btnHovered.Peek() || panelHovered.Peek() || sliderHeld.Peek() || buttonFocused.Peek() || panelFocused.Peek()
 		a.volumeHot = hot
-		if !btnHovered.Peek() {
-			a.volumeDismissed = false
-		}
 		if hot {
 			cancelClose()
-			if !a.volumeDismissed && (btnHovered.Peek() || openSig.Peek()) {
+			if !a.volumeDismissed && (btnHovered.Peek() || buttonFocused.Peek() || openSig.Peek()) {
 				a.volumeOpen = true
 				openSig.Set(true)
 			}
@@ -312,7 +328,7 @@ func (a *app) volumeButton(color style.Color) {
 		if openSig.Peek() && closeCancel == nil {
 			closeCancel = c.After(time.Millisecond, func() {
 				closeCancel = nil
-				if !btnHovered.Peek() && !panelHovered.Peek() && !sliderHeld.Peek() {
+				if !btnHovered.Peek() && !panelHovered.Peek() && !sliderHeld.Peek() && !buttonFocused.Peek() && !panelFocused.Peek() {
 					a.volumeOpen = false
 					a.volumeHot = false
 					openSig.Set(false)
@@ -328,21 +344,23 @@ func (a *app) volumeButton(color style.Color) {
 			a.volumeOpen = false
 			a.volumeHot = false
 			panelHovered.Set(false)
+			panelFocused.Set(false)
 			sliderHeld.Set(false)
-			if btnHovered.Peek() {
-				a.volumeDismissed = true
-			}
+			// Focus returns after the panel is disposed. Suppress that synthetic
+			// transition too; only a new anchor hover/focus cycle can reopen it.
+			a.volumeDismissed = true
 		}
 	})
 
-	b := roundButton(16, color, T("Mute")).Key("volume-button").Label(func() string {
+	label := func() string {
 		a.watchPlay()
 		a.watchModel()
 		if a.volume == 0 {
 			return T("Unmute")
 		}
 		return T("Mute")
-	})
+	}
+	b := a.barButton(nil, T("Mute"), 32, func() bool { a.watchModel(); return a.volume == 0 }).Key("volume-button").Label(label).Tooltip(label)
 	b.Children(func() {
 		ui.DynamicOn(func() *ui.SVG {
 			a.watchPlay()
@@ -353,7 +371,17 @@ func (a *app) volumeButton(color style.Color) {
 		})
 	})
 	b.OnHover(func(in bool) {
+		if !buttonFocused.Peek() {
+			a.volumeDismissed = false
+		}
 		btnHovered.Set(in)
+		updateHover()
+	})
+	ui.Watch(b.FocusVisible, func(on, _ bool) {
+		if !on && !openSig.Peek() && !btnHovered.Peek() {
+			a.volumeDismissed = false
+		}
+		buttonFocused.Set(on)
 		updateHover()
 	})
 	b.OnClick(func() {
@@ -367,16 +395,19 @@ func (a *app) volumeButton(color style.Color) {
 		pop := popoverColors(a.pal.dark)
 		panel.Key("volume-popover").Style(
 			style.Direction(style.Vertical),
-			style.Width(52),
-			style.Padding(11, 0, 12, 0),
-			style.Radius(12),
+			style.Width(func() float32 { return max(64, float32(math.Ceil(float64(40*textScaleNow(c))))+24) }),
+			style.Padding(12, 0),
+			style.Radius(uiPanelRadius),
 			style.Background(pop.fill),
-			style.BorderWidth(0.5),
+			style.BorderWidth(1),
 			style.BorderColor(pop.edge),
-			style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: -6, Color: style.RGBA(0, 0, 0, 0.28)}),
+			style.Shadow(style.BoxShadow{X: 0, Y: 10, Blur: 28, Spread: -6, Color: a.pal.cardShade}),
 			style.Align(style.Center),
 			style.Gap(8),
 		).Label(T("Volume"))
+		ui.Watch(panel.FocusWithin, func(on, _ bool) { panelFocused.Set(on); updateHover() })
+		// The pointer-only bridge spans the placement gap without changing panel geometry.
+		ui.Box().Style(style.Position(style.Absolute), style.Bottom(-8), style.Left(0), style.Right(0), style.Height(8)).OnHover(func(on bool) { panelHovered.Set(on); updateHover() })
 		panel.OnHover(func(in bool) {
 			panelHovered.Set(in)
 			updateHover()
@@ -388,7 +419,7 @@ func (a *app) volumeButton(color style.Color) {
 			a.watchModel()
 			return fmt.Sprintf("%d%%", int(a.volume*100+0.5))
 		}).Style(
-			style.FontSize(12), style.FontWeight(500), style.FontFeatures("tnum"),
+			style.FontSize(libraryTextSize(12)), style.LineHeight(1.25), style.FontWeight(500), style.FontFeatures("tnum"),
 			style.TextColor(func() style.Color {
 				a.watchPlay()
 				a.watchModel()
@@ -397,7 +428,7 @@ func (a *app) volumeButton(color style.Color) {
 				}
 				return a.pal.text
 			}),
-			style.Width(36), style.TextAlign(style.Center),
+			style.Width(libraryTextSize(40)), style.TextAlign(style.Center),
 		)
 		slider := a.nativeVolumeSlider(pop)
 		slider.OnPointer(func(ev ui.PointerEvent) {
@@ -412,18 +443,7 @@ func (a *app) volumeButton(color style.Color) {
 				updateHover()
 			}
 		})
-	}, ui.Placement{Side: ui.SideTop, Align: style.Center})
-}
-
-type popover struct {
-	fill, edge, track, knob style.Color
-}
-
-func popoverColors(dark bool) popover {
-	if dark {
-		return popover{fill: style.Hex("#2b2b2e"), edge: style.RGBA(255, 255, 255, 0.14), track: style.RGBA(255, 255, 255, 0.16), knob: style.Hex("#ececec")}
-	}
-	return popover{fill: style.Hex("#f6f6f6"), edge: style.RGBA(0, 0, 0, 0.12), track: style.RGBA(0, 0, 0, 0.12), knob: style.Hex("#ffffff")}
+	}, ui.Placement{Side: ui.SideTop, Align: style.Center, Offset: 8, EdgeMargin: 8})
 }
 
 func (a *app) nativeVolumeSlider(pop popover) ui.Element {
@@ -432,8 +452,8 @@ func (a *app) nativeVolumeSlider(pop popover) ui.Element {
 	pressed := ui.NewSignal(false)
 	s := ui.SliderBase(volSig, 0.0, 1.0, ui.SliderOptions{Orientation: ui.Vertical, Step: 0.01}).
 		Key("volume").
-		Style(style.Width(knob+8), style.Height(124), style.Padding(knob/2, 0, knob/2, 0)).
-		FocusRing(false).Label(T("Volume"))
+		Style(style.Width(32), style.Height(124), style.Padding(knob/2, 0, knob/2, 0)).
+		Label(T("Volume"))
 	s.OnChange(func() {
 		a.setVolume(volSig.Peek())
 		a.playChanged()
@@ -474,14 +494,12 @@ func (a *app) nativeVolumeSlider(pop popover) ui.Element {
 		p.Fill(ui.Rect{X: x, Y: top - track/2, W: track, H: foot - top + track}, pop.track, track/2)
 		p.Fill(ui.Rect{X: x, Y: y, W: track, H: foot - y + track/2}, accent, track/2)
 		k := ui.Rect{X: r.X + (r.W-knob)/2, Y: y - knob/2, W: knob, H: knob}
-		p.Shadow(k, knob/2, 0, 0.5, 1.5, 0, style.RGBA(0, 0, 0, 0.3))
-		p.Shadow(k, knob/2, 0, 1, 4, 0, style.RGBA(0, 0, 0, 0.12))
 		fill := pop.knob
 		if pressed.Peek() {
-			fill = fill.Mix(style.RGB(0, 0, 0), 0.06)
+			fill = a.pal.press
 		}
 		p.Fill(k, fill, knob/2)
-		p.Border(k, style.RGBA(0, 0, 0, 0.08), 0.5, knob/2)
+		p.Border(k, pop.edge, 1, knob/2)
 	})
 	return s
 }
@@ -657,217 +675,6 @@ func (a *app) transport(color, dim, on style.Color, size float32) {
 		})
 		bRepeat.OnClick(func() {
 			pl.CycleRepeat()
-		})
-	})
-}
-
-// playerBar 在内容底部显示曲目信息、控制、进度和音量。
-func (a *app) playerBar() {
-	c := ui.Current()
-	pl := a.pl
-	a.tickTimes()
-
-	// 底层有内容时显示磨砂边缘及顶部细线。
-	edgeOp := ui.AnimateTo(func() float32 {
-		a.watchModel()
-		if a.isUnderBottom() {
-			return 1
-		}
-		return 0
-	}, ui.Animation{Duration: 180 * time.Millisecond})
-
-	edge := ui.Box().Key("bottom-edge").Style(
-		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0),
-		style.Height(playerBarHeight),
-		ui.LiveOpacity(edgeOp),
-	)
-	ui.Effect(func() {
-		a.watchModel()
-		c.Theme()
-		c.Vibrancy().Get()
-		edge.Material(glass.ScrollEdge{Hard: true, Bottom: true, Background: a.settings.edgeBackgroundOf(c, a.pal.bg)})
-	})
-
-	// 控制区保持居中，两侧平分剩余空间；窄屏中控制区可缩到 140 逻辑像素，歌曲区仍保留封面、部分标题和心形按钮。
-	const controls = 4*32 + 3*4 // 桌面歌词、歌词、队列和扬声器
-	ui.DynamicOn(func() palette {
-		a.watchModel()
-		c.Theme()
-		return a.pal
-	}, func(p palette) {
-		ui.Row().Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0), style.Height(playerBarHeight), style.Padding(0, 20, 0, 20), style.Gap(20), style.Align(style.Center)).Children(func() {
-			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(150)).Children(func() {
-				type trackKey struct {
-					has     bool
-					id      string
-					src     string
-					name    string
-					img     string
-					loading bool
-					err     string
-					liked   bool
-					canLike bool
-				}
-				ui.DynamicOn(func() trackKey {
-					a.watchPlay()
-					a.watchModel()
-					tr := pl.Current()
-					if tr == nil {
-						return trackKey{}
-					}
-					return trackKey{
-						has:     true,
-						id:      tr.ID,
-						src:     tr.Source,
-						name:    tr.Name,
-						img:     tr.Album.ImageURL,
-						loading: pl.Loading(),
-						err:     pl.Err(),
-						liked:   a.isLiked(tr),
-						canLike: a.trackLib(tr).canLike(tr),
-					}
-				}, func(tk trackKey) {
-					tr := pl.Current()
-					if !tk.has || tr == nil {
-						ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
-							ui.Box().Style(style.Width(48), style.Height(48), style.Radius(8), style.Background(p.hover), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-								ui.Icon(iconNote).Style(style.Width(18), style.Height(18), style.TextColor(p.faint))
-							})
-							ui.Text(T("Not Playing")).Style(style.FontSize(13), style.TextColor(p.muted))
-						})
-						return
-					}
-					infoHovered := ui.NewSignal(false)
-					info := ui.ButtonBase().Key("info").Style(style.Gap(12), style.Align(style.Center), style.Shrink(1), style.MinWidth(0)).FocusRing(false).Label(T("Open Now Playing"))
-					info.OnHover(infoHovered.Set)
-					var mini ui.Element
-					info.Children(func() {
-						// 播放页从封面展开时，播放器隐藏自己的封面。
-						mini = ui.Box().Key("mini-cover").Style(
-							style.Width(48), style.Height(48), style.NoShrink(true),
-							ui.LiveOpacity(func() float32 {
-								a.watchModel()
-								if a.npT > 0 && !a.npStill {
-									return 0
-								}
-								return 1
-							}),
-						)
-						ui.Effect(func() {
-							a.watchModel()
-							c.Size().Get()
-							if b := mini.LayoutBounds(); b.W > 0 {
-								a.npFrom = b
-							}
-						})
-						mini.Children(func() {
-							imgURL := tr.Album.ImageURL
-							ui.DynamicOn(func() *ui.Bitmap {
-								a.watchModel()
-								return bitmap(a.art.get(sized(imgURL, 120), false))
-							}, func(*ui.Bitmap) {
-								a.cover(imgURL, 120, 48, npFromRadius).Style(style.Shadow(style.BoxShadow{X: 0, Y: 2, Blur: 8, Spread: 0, Color: p.cardShade}))
-							})
-							ui.Show(infoHovered.Get, func() {
-								ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(style.RGBA(0, 0, 0, 0.35)), style.TextColor(style.RGB(255, 255, 255))).Children(func() {
-									ui.Icon(iconDown).Style(style.Width(18), style.Height(18), style.Rotate(180))
-								})
-							})
-						})
-						ui.Column().Style(style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
-							ui.Text(tr.Name).Style(style.FontSize(13.5), style.FontWeight(600), style.SingleLine(true))
-							// 等待原因替代歌手名显示。
-							var sub string
-							color := p.muted
-							switch {
-							case tk.loading:
-								sub = T("Buffering…")
-							case tk.err != "":
-								sub, color = tk.err, p.accent
-							}
-							if sub == "" {
-								a.artistLinks(tr, p.muted, p.text).Style(style.FontSize(12), style.SingleLine(true))
-							} else {
-								ui.Text(sub).Style(style.FontSize(12), style.TextColor(color), style.SingleLine(true))
-							}
-						})
-					})
-					info.OnClick(func() {
-						if mini.Valid() {
-							if b := mini.LayoutBounds(); b.W > 0 {
-								a.npFrom = b
-							}
-						}
-						a.nowPlaying = true
-						a.modelChanged()
-					})
-					a.likeButton(tr, 16, p.muted).Style(style.Margin(0, 0, 0, 4), style.NoShrink(true))
-				})
-			})
-
-			ui.Column().Style(style.Width(440), style.Shrink(1), style.MinWidth(300), style.Gap(0), style.Align(style.Stretch)).Children(func() {
-				a.transport(p.text, p.muted, p.accent, 18)
-				ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(-4, 0, 0, 0)).Children(func() {
-					ui.Text(func() string {
-						a.watchPlay()
-						return clock(pl.Position())
-					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(34), style.TextAlign(style.End))
-					a.scrubber(&a.barScrub, p.press, p.text.Alpha(0.75), 14, p.accent).Key("bar-scrub").Style(style.Grow(1))
-					ui.Text(func() string {
-						a.watchPlay()
-						return clock(pl.Duration())
-					}).Style(style.FontSize(10.5), style.FontFeatures("tnum"), style.TextColor(p.faint), style.Width(34))
-				})
-			})
-
-			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(controls), style.Justify(style.End), style.Align(style.Center), style.Gap(4)).Children(func() {
-				// 桌面歌词入口放在播放栏，不必先打开设置。
-				if desktopLyricsAvailable() {
-					bDL := roundButton(16, p.muted, T("Desktop Lyrics")).Key("desktop-lyrics").Style(
-						style.TextColor(func() style.Color {
-							a.watchModel()
-							if a.settings.DesktopLyrics {
-								return p.accent
-							}
-							return p.muted
-						}),
-					)
-					bDL.Children(func() { ui.Icon(iconDesktopLyrics).Style(style.Width(16), style.Height(16)) })
-					bDL.OnClick(func() {
-						a.setDesktopLyrics(!a.settings.DesktopLyrics)
-						a.modelChanged()
-					})
-				}
-				bLyr := roundButton(16, p.muted, T("Lyrics")).Key("lyrics").Label(func() string {
-					a.watchPlay()
-					if tr := pl.Current(); tr != nil && tr.ShowID != "" {
-						return T("About This Episode")
-					}
-					return T("Lyrics")
-				}).Style(
-					style.TextColor(func() style.Color {
-						a.watchModel()
-						if a.nowPlaying {
-							return p.accent
-						}
-						return p.muted
-					}),
-				)
-				bLyr.Children(func() { ui.Icon(iconLyrics).Style(style.Width(16), style.Height(16)) })
-				bLyr.OnClick(func() {
-					if pl.Current() != nil {
-						a.nowPlaying, a.npPane = true, a.lyricsPaneChosen()
-						a.modelChanged()
-					}
-				})
-				iconButton(iconQueue, 16, p.muted, T("Queue")).Key("queue").OnClick(func() {
-					if pl.Current() != nil {
-						a.nowPlaying, a.npPane = true, paneQueue
-						a.modelChanged()
-					}
-				})
-				a.volumeButton(p.text.Alpha(0.75))
-			})
 		})
 	})
 }

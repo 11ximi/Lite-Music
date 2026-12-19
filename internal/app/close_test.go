@@ -103,8 +103,14 @@ func TestMainCloseTrayUnavailable(t *testing.T) {
 	a.requestMainClose()
 	a.closing.remember = true
 	a.performMainClose("tray")
-	if !a.closing.open || a.settings.CloseAction != "" || a.toast == "" {
-		t.Fatalf("托盘失败后状态错误：%+v，%q，%q", a.closing, a.settings.CloseAction, a.toast)
+	if !a.closing.open || a.settings.CloseAction != "" || a.closing.err == "" {
+		t.Fatalf("托盘失败后状态错误：%+v，%q，%q", a.closing, a.settings.CloseAction, a.closing.err)
+	}
+	// Without an open dialog the tray failure still uses the viewport toast.
+	a.closing = closeDialog{}
+	a.performMainClose("tray")
+	if a.closing.open || a.settings.CloseAction != "" || a.toast == "" {
+		t.Fatalf("托盘直接关闭失败未提示：%+v，%q，%q", a.closing, a.settings.CloseAction, a.toast)
 	}
 }
 

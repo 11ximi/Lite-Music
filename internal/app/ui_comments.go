@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -13,16 +14,17 @@ import (
 
 // commentState 保存当前歌曲或节目的分页评论。
 type commentState struct {
-	track   string // 评论所属音源和 ID
-	lib     *library
-	id      string // 曲目 ID
-	list    []music.Comment
-	total   int
-	more    bool
-	loaded  bool
-	loading bool
-	err     string
-	scroll  *ui.ScrollState
+	track    string // 评论所属音源和 ID
+	lib      *library
+	id       string // 曲目 ID
+	list     []music.Comment
+	total    int
+	more     bool
+	loaded   bool
+	loading  bool
+	err      string
+	reported string // 已通过视口 Toast 提示过的错误，避免重复
+	scroll   *ui.ScrollState
 }
 
 // commentsFor 在曲目变化后加载首批评论，播放页显示时调用以获取标签计数。
@@ -54,9 +56,14 @@ func (a *app) loadComments() {
 			cs.loading = false
 			if err != nil {
 				cs.err = a.problem(lib, err, T("Couldn't load the comments"))
+				if cs.err != "" && cs.err != cs.reported && !errors.Is(err, music.ErrSignIn) && !errors.Is(err, music.ErrSetup) {
+					cs.reported = cs.err
+					a.showToast(cs.err, true)
+				}
 				return
 			}
 			cs.loaded = true
+			cs.reported = ""
 			// 新评论会使分页偏移，过滤已显示过的条目。
 			seen := make(map[string]bool, len(cs.list))
 			for _, cm := range cs.list {
@@ -108,7 +115,7 @@ type rollState struct {
 const rollLine = 16
 
 // rollCount 按位滚动变化的数字，增大向上、减小向下，未变化的位保持不动。
-func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
+func rollCount(st *rollState, countFn func() int, fgFn func() style.Color, scale float32) {
 	textMemo := ui.NewMemo(func() string {
 		n := countFn()
 		if n != st.n {
@@ -129,6 +136,7 @@ func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
 		}
 		return out
 	}, slices.Equal)
+	line := rollLine * scale
 	// 按行裁剪，使滚出的字符不可见。
 	ui.Row().Style(style.Overflow(style.ClipY)).Children(func() {
 		ui.For(slotsMemo, func(k int) int { return k }, func(k int) {
@@ -139,7 +147,7 @@ func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
 			}
 			slot := ui.Box().Key(k).Style(
 				ui.Animate(&ui.Transition{Animation: roll, Size: true, Pose: true, Opacity: true}),
-				style.Enter(style.Y(dir*rollLine), style.Collapse(true), style.Opacity(0)),
+				style.Enter(style.Y(dir*line), style.Collapse(true), style.Opacity(0)),
 				style.Exit(style.Collapse(true), style.Opacity(0)),
 			).ChildExit(style.Dynamic(func() style.Attr {
 				textMemo.Get()
@@ -147,7 +155,7 @@ func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
 				if !st.up {
 					d = -1
 				}
-				return style.Of(style.Y(-d*rollLine), style.Opacity(0))
+				return style.Of(style.Y(-d*line), style.Opacity(0))
 			}))
 			slot.Children(func() {
 				ui.DynamicOn(func() rune {
@@ -166,11 +174,11 @@ func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
 						d = -1
 					}
 					ui.Text(string(ch)).Key(ch).Style(
-						style.FontSize(13), style.FontWeight(600), style.FontFeatures("tnum"),
+						style.FontSize(libraryTextSize(13)), style.LineHeight(1.2), style.FontWeight(600), style.FontFeatures("tnum"),
 						style.TextColor(fgFn),
 						ui.Animate(&ui.Transition{Animation: roll, Colors: true, Pose: true, Opacity: true}),
-						style.Enter(style.Y(d*rollLine), style.Opacity(0)),
-						style.Exit(style.Y(-d*rollLine), style.Opacity(0)),
+						style.Enter(style.Y(d*line), style.Opacity(0)),
+						style.Exit(style.Y(-d*line), style.Opacity(0)),
 					)
 				})
 			})
@@ -181,9 +189,10 @@ func rollCount(st *rollState, countFn func() int, fgFn func() style.Color) {
 // count 按当前语言缩写计数。
 func count(n int) string { return i18n.Count(n) }
 
-// commentsPane 滚动加载评论，音源支持时提供输入框。
+// commentsPane 滚动加载评论，音源支持时提供点赞。
 func (a *app) commentsPane(tr *music.Track) {
 	c := ui.Current()
+	p := a.pal
 	cs := a.commentsFor(tr)
 	ui.DynamicOn(func() bool {
 		a.watchModel()
@@ -201,23 +210,30 @@ func (a *app) commentsPane(tr *music.Track) {
 					})
 					return
 				}
-				ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Grow(1), style.Align(style.Center), style.Justify(style.Center), style.Padding(0, 16), style.Gap(14)).Children(func() {
 					switch {
 					case cs.err != "":
-						ui.Text(cs.err).Style(style.FontSize(15), style.TextColor(white.Alpha(0.5)))
-						pillButton(iconComment, T("Retry"), white.Alpha(0.14), white).Key("retry").OnClick(func() {
+						ui.Text(cs.err).TooltipTruncated().Style(
+							style.FontSize(libraryTextSize(15)), style.TextColor(p.accent),
+							style.TextAlign(style.Center), style.MaxLines(3),
+						)
+						a.npActionButton(iconComment, T("Retry"), true, 14).Key("retry").OnClick(func() {
 							a.loadComments()
 						})
 					default:
-						ui.Icon(iconComment).Style(style.Width(40), style.Height(40), style.TextColor(white.Alpha(0.3)))
-						ui.Text(T("No comments yet")).Style(style.FontSize(17), style.FontWeight(600), style.TextColor(white.Alpha(0.45)))
+						ui.Icon(iconComment).Style(style.Width(40), style.Height(40), style.TextColor(p.muted))
+						ui.Text(T("No comments yet")).Style(
+							style.FontSize(libraryTextSize(17)), style.FontWeight(600), style.TextColor(p.muted),
+						)
 					}
 				})
 			})
 			return
 		}
 		scrollState := ensureScroll(&cs.scroll)
-		scroll := ui.ScrollView().Key("comments").Style(style.Grow(1), style.Padding(4, 8, 48, 0)).TrackScroll(scrollState)
+		scroll := ui.ScrollView().Key("comments").Style(
+			style.Grow(1), style.Padding(4, 8, 48, 0),
+		).TrackScroll(scrollState)
 		var endBox ui.Element
 		scroll.Children(func() {
 			ui.Column().Style(style.Gap(2)).Children(func() {
@@ -231,19 +247,24 @@ func (a *app) commentsPane(tr *music.Track) {
 					if cs.loading {
 						commentSkeleton(npShimmer(), 2)
 					}
-					ui.Row().Key("foot").Style(style.Height(56), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Row().Key("foot").Style(
+						style.MinHeight(56), style.Padding(0, 4), style.Wrap(true),
+						style.Align(style.Center), style.Justify(style.Center), style.Gap(8),
+					).Children(func() {
 						switch {
 						case cs.loading:
 						case cs.err != "":
-							retry := ui.ButtonBase().Key("retry").Style(style.Padding(6, 14), style.Radius(999), style.Background(white.Alpha(0.1))).Label(T("Retry"))
-							retry.Children(func() {
-								ui.Text(T("Couldn't load. Click to try again.")).Style(style.FontSize(12.5), style.TextColor(white.Alpha(0.7)))
-							})
-							retry.OnClick(func() {
+							ui.Text(cs.err).TooltipTruncated().Style(
+								style.MaxWidth(360), style.MaxLines(2), style.FontSize(libraryTextSize(12.5)),
+								style.TextColor(p.accent),
+							)
+							a.npActionButton(iconComment, T("Retry"), false, 13).Key("retry").OnClick(func() {
 								a.loadComments()
 							})
 						case !cs.more:
-							ui.Text(T("That's all the comments")).Style(style.FontSize(12), style.TextColor(white.Alpha(0.35)))
+							ui.Text(T("That's all the comments")).Style(
+								style.FontSize(libraryTextSize(12)), style.TextColor(p.muted),
+							)
 						}
 					})
 				})
@@ -299,41 +320,51 @@ func (a *app) commentsPane(tr *music.Track) {
 }
 
 func (a *app) commentRow(cm *music.Comment, now time.Time) {
+	p := a.pal
 	ui.Row().Key(cm.ID).Style(style.Padding(12), style.Gap(12), style.Radius(12), style.Align(style.Start)).Children(func() {
-		a.avatar(cm.AvatarURL, 34, white.Alpha(0.1))
+		a.avatar(cm.AvatarURL, 34, p.surface)
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(cm.Author).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(white.Alpha(0.6)), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(cm.Author).TooltipTruncated().Style(
+					style.FontSize(libraryTextSize(13)), style.FontWeight(600), style.TextColor(p.muted),
+					style.SingleLine(true), style.Shrink(1), style.MinWidth(0),
+				)
 				ui.Spacer()
 				a.commentLike(cm)
 			})
-			ui.Text(cm.Text).Style(style.FontSize(15), style.LineHeight(1.55), style.TextColor(white.Alpha(0.92)))
+			ui.Text(cm.Text).Style(
+				style.FontSize(libraryTextSize(15)), style.LineHeight(1.55), style.TextColor(p.text),
+			)
 			if cm.Time > 0 {
-				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(style.FontSize(11.5), style.TextColor(white.Alpha(0.38)))
+				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(
+					style.FontSize(libraryTextSize(11.5)), style.TextColor(p.muted),
+				)
 			}
 		})
 	})
 }
 
-// commentLike 按音源能力显示点赞按钮与计数，已点赞显示红色。
+// commentLike 按音源能力显示点赞按钮与计数，已点赞显示强调色。
 func (a *app) commentLike(cm *music.Comment) {
+	p := a.pal
 	can := a.comments.lib.can("likeComment")
 	if !can && cm.Likes == 0 {
 		return
 	}
-	label, fg := T("Like"), white.Alpha(0.42)
-	hoverFg := white.Alpha(0.75)
+	label, fg := T("Like"), p.muted
+	hoverFg := p.text
 	if cm.Liked {
-		label, fg, hoverFg = T("Unlike"), a.pal.accent, a.pal.accent
+		label, fg, hoverFg = T("Unlike"), p.accent, p.accent
 	} else if !can {
 		hoverFg = fg
 	}
 	b := ui.ButtonBase().Key("like").Style(
-		style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(999), style.Align(style.Center),
-		style.TextColor(fg),
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
-		style.Hover(style.TextColor(hoverFg)),
-	).FocusRing(false).Label(label).Disabled(!can)
+		style.Gap(4), style.Padding(3, 6), style.Margin(-3, -6), style.Radius(6), style.Align(style.Center),
+		style.TextColor(fg), style.Background(style.Transparent),
+		style.Hover(style.Background(p.hover), style.TextColor(hoverFg)),
+		style.Pressed(style.Background(p.press)),
+		style.Disabled(style.Opacity(1)),
+	).Label(label).Disabled(!can)
 	b.Children(func() {
 		icon := iconThumb
 		if cm.Liked {
@@ -341,7 +372,7 @@ func (a *app) commentLike(cm *music.Comment) {
 		}
 		ui.Icon(icon).Style(style.Width(13), style.Height(13))
 		if cm.Likes > 0 {
-			ui.Text(count(cm.Likes)).Style(style.FontSize(12), style.FontFeatures("tnum"))
+			ui.Text(count(cm.Likes)).Style(style.FontSize(libraryTextSize(12)), style.FontFeatures("tnum"))
 		}
 	})
 	id := cm.ID
