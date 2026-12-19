@@ -1,6 +1,6 @@
 # Lite 2.0：Arc 风格改造
 
-状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前六批已完成实现、本地检查和截图验收，页面状态适配已收口；待对应 PR 集成与 Windows 真机验收后整体判断阶段完成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
+状态：已启动；基建 PR #23、阶段 1 PR #24、阶段 2 PR #25 与阶段 3 PR #26 待合入；阶段 1 至阶段 3 的实现、本地自动验证与截图视觉验收已完成，等待功能 PR 的 CI 与集成。阶段 4 前六批已完成实现、本地检查和截图验收，页面状态适配已收口；阶段 5 首批播放栏与第二批播放页已完成实现、本地/截图验收，待对应 PR 集成与 Windows 真机验收后整体判断阶段完成。本文是后续功能 PR 的共同依据，自动测试与截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
@@ -284,6 +284,24 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 限制：880最小窗200%下标题/歌手省略较多，是保留全部常用入口与完整时钟的取舍；640×420不属于本批主窗验收。无头Smoke夹具没有真实音频，不能替代真机音频/电平。Windows真实窗口、混合DPI、字体回退、系统读屏与媒体键待实机验证；未改版本、创建tag、发布Release或自行合并PR。
 
+## 阶段 5 第二批实施记录
+
+实现 PR：[#34](https://github.com/11ximi/Lite-Music/pull/34)，分支 `feat/arc-now-playing`，目标 `dev/2.0`，基于 `feat/arc-player-bar` 的 `4f3c4b1`，携带尚未合并的依赖链 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#33](https://github.com/11ximi/Lite-Music/pull/33)。本批完成全窗播放页及其歌词、队列、评论、节目/字幕、舞台与封面墙面板；播放器、音源、队列协议、只读能力和用户偏好保持原语义，阶段 5 仍不整体勾选。
+
+- 主题与外壳：根层改为跟随浅/深主题的不透明 `p.paper()` 纸面，Close 与标签栏常驻，顶部保留系统安全区拖动带；删除整屏封面 bloom/backdrop、玻璃磨砂遮罩和投影，统一使用 `text`/`muted`/`surface`/`raised`/`selected`/`accent`/`controlBorder`/`focus`。`ui_nowplaying_layout.go` 统一布局：两窗 `W=848/1132` 时分栏左列 `clamp(240,0.34W,360)`、列间距 `32/40`、封面按高度收缩（96–320）；`W<640`（含 640×420）单列，信息行与上区控制改为独立纵向滚动，面板最小 140 DIP，Tab 聚焦可滚入。文字仅做一次 `libraryTextSize` 缩放：标题 `22S/600` 单槽、歌手 `15S`、时钟 `52S`、transport 180、音量滑杆 28 DIP 命中；标题/歌手行槽为 `ceil(28S)/ceil(22S)`（标题行最小 32）。
+- 标签与焦点：标签左对齐分栏面板起点，Stage/Wall 保持同一水平位置；标签按钮 `32 DIP` 高、字号 `13S`、选中 `p.selected + p.accent`；宽度不足时使用单行横向 `ScrollView`（隐藏滚动条），Focus 自动滚动到可见。标签与歌词行/队列播放覆盖层使用 `FocusRingOffset(-2)` 内收焦点环，避免滚动视口裁边；Close 顶部增加到 42 DIP 让焦点环完整。
+- 分栏信息与控制：封面保留 GrowFromCover 展开、拖甩切歌与播放方向滑入，删除倾斜反光、呼吸缩放和阴影；Like 通过 `barButton`/原 `toggleLike` 保留失败回滚与只读能力，菜单沿用 `songItems`；进度复用 `SliderBase` 主题外观与 Seek/末尾保护；`npClockTick` 仅在播放时每 250ms 刷新时钟，缓冲文案就地替换剩余时长；音量水平滑杆保留滚轮、静音、零值恢复与持久化。错误在副信息槽以强调色显示并保留原行高。
+- 歌词/热评：当前行 `p.accent`、其他行 `p.muted`，保留逐字 `RichText` 进度、翻译、日文 `Lang`、点击 Seek（会刷新播放修订）、静音区热评与 `lyricGlide` 必要滚动缓和；删除行缩放/弹跳/弹簧动画；行按钮暴露 `AccessSelected`。热评卡改为主题 `p.raised` + `p.hairline`；高缩放下正文最大 28px/4 行、元信息最大 16px，`captionsNote` 固定 36 DIP 操作槽避免状态跳动。
+- 队列：虚拟 `ui.List` 稳定键，行最小 52 DIP、38 DIP 封面、标题 14S/500、副信息 12.5S、时长 `52S`、独立 28 DIP 菜单按钮；当前行 `p.selected` + `p.accent` 标题与固定 20 DIP 播放标记槽；不可播行禁用播放按钮并在副信息显示强调色原因与 Tooltip，保留右键菜单、只读隔离、清空/定位工具栏与来源标签。队列工具移至标签栏尾部。
+- 评论：主题头像/正文/时间/点赞与错误重试，保留分页去重、加载预取、点赞失败回滚；加载失败在同错误字符串下只上报一次视口 Toast（`commentState.reported`），成功清理；错误标题/说明使用 `p.accent`，Retry 键盘聚焦。
+- 节目与字幕：`showPane` 使用主题文字/弱化空态并随 S 缩放；`captionsNote` 默认保持 `p.muted`，真实转写失败改用 `p.accent` + 就地 Retry；`captionDone` 仅在首次进入失败时 `showToast` 一次并 `modelChanged`，成功清理失败状态；`captionsNote` 固定操作槽使 Retry/识别中同一中心位置。模型下载卡、进度条、取消/下载/错误重试统一主题。
+- 舞台：保留 Flow / Steps / Tilt 排版、Sparks 偏好、当前行/翻译/下一行；删除逐词 blur/glow、随机旋转摇摆、逐词烟花与持续动画；当前行按词的时间离散更新并调度下一个词/行，仅播放时存在定时更新。Sparks 为当前行周围静态主题短线，不请求持续帧。底部控制条改为主题进度/transport/信息。
+- 封面墙：保留顶部当前歌曲封面前置信息、Like/菜单、两行静态歌词、虚拟网格、拖动惯性/触控板/点击播放与当前曲目强调环；删除 `glass.Blur` 上下遮罩、黑渐变、行摇摆定时器、悬停抬升与黑投影；悬停说明改为 `p.raised` 不透明条，不可播显示原因；极矮窗口（640×420@200%）放不下完整头部与一行封面时收起头部，底部栏仍保留当前曲目。
+- 组件核对与范围：继续使用锁定 MyGo `v1.0.0-beta.13` 的 ButtonBase/SliderBase/ScrollView/List/PopoverBase/Draggable；未引入依赖或 cgo。用户显式选择的唱盘/磁带 `PlayerStyle` 属于独立美术皮肤，保留自身装饰性硬编码颜色（源检查范围排除 `ui_retro.go`）。
+- 测试：新增 `internal/app/arc_nowplaying_test.go`：两窗×浅深×100/125/150/200% 几何/像素/单行槽，640×420 100/200% 单列与 Tab 滚入，主题对比与源码禁用 token（`//go:embed` 同步用于 Windows），标签横向滚动/Focus 可见，歌词 Selected/Seek/焦点，焦点环四边像素扫描，字幕失败 Retry 槽位稳定，评论失败 Toast 去重/Retry，1000 行虚拟队列/不可播，Stage/Wall 暂停静止零帧/悬停字幕/点击，封面开合。旧测试更新：单层关闭/滑动使用纸面像素、flick 起点改空白 gap、Wall 静止点击/悬停与封面角色筛选、Backdrop 测试改为断言不建 backdrop。`TestArcNowPlaying*` Linux 连续 `-count=5` 通过，`internal/app` 全量通过，最终 `make check` 退出 0（`/tmp/lite-arc-nowplaying/make-check.log`、`make-check.exit`；全量日志 `/tmp/lite-arc-nowplaying/all-tests3.log`、`new-count5-2.log`）。Windows amd64 交叉测试程序 `/mnt/d/tmp/LiteArcNowPlaying/app.test.exe` 原生运行：`TestArcNowPlaying* -count=5` 通过（`/tmp/lite-arc-nowplaying/windows-arc.log`），复制 `testdata/animated.webp` 后 `internal/app` 全量通过（`/tmp/lite-arc-nowplaying/windows-app.log`）。
+- 截图与验收：同夹具前后各 84 张，`/tmp/lite-arc-nowplaying/before`（`4f3c4b1` 隔离工作树）与 `/tmp/lite-arc-nowplaying/after`（`MM_FRAMES=... go test -run '^TestArcNowPlayingFrames$' ./internal/app`）。矩阵覆盖 880×580/1180×780 × 浅深 × 100/125/150/200%、无封面、电台、缓冲、错误、队列（浅深/200%/混合源/不可播/800）、歌词空/焦点/200%、评论列表/空/加载失败/分页失败、节目 About、字幕 model/note/lines/failed 浅深、舞台三样式/Sparks/200%、Wall 300/7 浅深/悬停/200%、640×420 单列与 Stage/Wall 200%、671/672 边界、Close/Queue/Progress/Volume/Like 焦点、热评卡 1180 与 640×420 200%。产品经理首轮检查发现三项必须修复：标题/歌手重复缩放、字幕失败弱色无 Retry、标签/歌词焦点环被滚动容器裁切；修复（单次缩放、`p.accent`+Retry+36 DIP 槽、`FocusRingOffset(-2)`+Close 顶部留白）后复验明确“**验收通过可交付，无剩余必须修复项**”。非阻塞观察：200% 标签横向滚动无渐隐提示、窄窗电台 chip 可换行、评论计数间距可再调、队列行 play 焦点环无独立截图。
+- 限制：本批仅覆盖播放页截图视觉与无头/原生自动测试，不代表阶段 5 整体完成；Windows 真实窗口混合 DPI、中文字体回退、系统焦点/读屏、真实悬停/拖甩及音频/转写运行仍待实机；640×420@200% 上区独立滚动需滚动或 Tab 进入控制，热评/电台在高缩放下有字号上限，极矮 Wall 收起头部为已接受取舍。未改版本号、创建 tag、发布 Release 或自行合并 PR。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -299,4 +317,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 首批播放栏已实现并通过本地/截图验收，播放页、歌词与队列及阶段 6–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 首批播放栏与第二批播放页已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6–7 待实施。本轮未改包版本或创建发布 tag。
