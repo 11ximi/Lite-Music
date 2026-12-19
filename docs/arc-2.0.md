@@ -343,6 +343,19 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 非阻塞观察与限制：640×420@200% 托盘错误出现后 Remember 复选框在滚动区下方需滚动可见（错误与动作始终可见）；`Creating…` 文案使主按钮自然变宽约 30px；极窄 200% 下三个动作换为两行；长重命名在单行输入框内随光标横向滚动，属既有输入行为。Windows 真实 DPI、字体回退、系统焦点/读屏、拖动与 Tooltip 仍待实机验证；也未创建 tag/Release 或合并 PR。
 - 集成状态：实现提交 `25e1adc`、测试等待修复 `f97c7bf`；[远端 CI 50529881802](https://github.com/11ximi/Lite-Music/actions/runs/50529881802) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
 
+## 阶段 6 第三批实施记录
+
+实现 PR：[#38](https://github.com/11ximi/Lite-Music/pull/38)，分支 `feat/arc-popovers`，目标 `dev/2.0`，基于 `36c889f`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#37](https://github.com/11ximi/Lite-Music/pull/37)。本批统一自定义 popover 与原生菜单；Toast 收口、Tooltip（阶段 7）、搜索框本体与其它 `pillButton` 调用方不在本批，阶段 6 仍不整体完成。
+
+- 共享浮层 token：`ui_kit.go` 新增 `popoverPanelAttrs`/`popoverRowAttrs`/`popoverTitleAttrs`/`popoverDividerAttrs`/`popoverPalette`/`popoverInk`/`popoverFont`/`styleMenu`。面板为不透明 `p.raised`、1 DIP `p.controlBorder`、14 DIP 圆角、Padding5/Gap0、单一 `{0,8,24,-4:p.cardShade}` 投影；默认最大高度 `400×S` 并按窗口可用空间（EdgeMargin 8）裁剪，Overflow Scroll；行 MinHeight `30×S`、Padding0,8、Radius8、Gap8，文字/图标/快捷键 `14×S/14×S/12×S`，标题 `11×S/600/p.muted`，分隔线 1 DIP/Margin4,8/`p.hairline`；Hover `p.hover`、Pressed `p.press`、Focused/FocusVisible/Checked `p.selected`、Disabled 透明；全部移除旧黑色阴影、0.5 DIP 边框和固定字号/高度。
+- 音源切换、账号菜单、搜索历史/建议接入共享 helper，保留官方 `SelectBase`/`PopoverBase`/`ComboboxBase`；popup placement 加 EdgeMargin8；面板/行颜色用 `style.Dynamic` 跟随当前主题，已打开的账号菜单切深色即时更新。账号菜单 100% 等宽账号行 204 DIP，200% 用 MinWidth 自然加宽至约 263 DIP，避免 `Settings…`/`Ctrl+,` 截断；账号行改由 `dialogsChanged`/`watchDialogs` 驱动，Esc 焦点回账号按钮。
+- 搜索：历史最多 10 条 + 分隔线 + 清除行；空查询无历史不弹层；有查询始终至少 `Search for “…”`，加载/失败不加 spinner/横幅；长项单行省略且完整 Label 保留。输入框 `OnKey` 在弹层打开时把 PageUp/PageDown 滚到首/末建议，Home/End 与折叠态完全透传；MyGo beta.13 `ComboboxParts` 未导出高亮 setter，PageUp/PageDown 只滚动不迁移内部高亮，产品经理已接受该公开 API 边界。
+- 原生菜单：`styleMenu` 应用于歌曲右键/More、歌单 More/侧栏右键、队列/清除待播与舞台样式菜单：raised 面板、1 DIP 边框、14 圆角、Padding5、token 阴影、行 MinHeight30×当前S/Padding0,8/Radius8、hairline 分隔线；保留 MyGo 高亮 Accent 满填充与 Danger 可读回退，保留禁用项语义；未新增动画，空闲零帧。
+- 验证：新增 `TestArcPopoverSurfaceContrastAndPixels`、`TestArcPopoverRowsScaleAndUpdateTheme`、`TestArcSearchHistoryAndSuggestionPopup`、`TestArcNativeMenuThemeAndKeyboard`、`TestArcPopoverFocusAndIdle`，覆盖像素表面/边框/圆角、正文/次级文字/边框对比度、TextScale 行高与标签增长、打开态切主题、历史 10 项与滚动/清除行、PageUp/PageDown 滚动与 Home/End/输入、失败仅 query 行、五类原生菜单 raised 像素与 900/640 两窗、行高与键盘高亮/Esc 回焦、空闲零帧；目标连续 `-count=5` 通过（`/tmp/lite-arc-popovers/target-count5.log`）。`make check` 通过（`/tmp/lite-arc-popovers/make-check.log`）；Windows amd64 原生目标连续 5 次与 `internal/app` 全量通过（`windows-target.log`、`windows-app.log`）；`TestVolumePopoverFrames` 与 `TestDesktopLyricsFrames` 回归通过（`regression-volume`、`regression-desktop`）。
+- 截图与验收：同夹具前后各 111 张，`/tmp/lite-arc-popovers/before` 来自 `36c889f` 隔离工作树，`/after` 为 `MM_FRAMES` 导出；覆盖音源/账号/历史/建议/仅 query、歌曲右键/歌单 More/侧栏右键/队列/清除待播/舞台菜单 × `900×600/640×420` × 浅深 × `100/200%`、150% 抽样、底部滚动、键盘焦点与高亮、壁纸/玻璃。产品经理首轮指出 900×600@100% 历史/建议因 MaxHeight 320 被迫滚动并切掉 Clear 行/第 10 条建议；将共享 MaxHeight 提到 400×S 并补 900×600@100% 自然高度/清除行可见断言后重新导出，复验明确“验收通过，可交付”。
+- 非阻塞与限制：原生菜单高亮保持 MyGo Accent 满填充；PageUp/PageDown 仅滚动弹层；640×420@200% 下 Clear 行单行省略为 `Clear Recent Sear…`（Label 完整）；无头帧中部分原生菜单贴窗口边缘的裁切为 MyGo 放置/测试帧限制，需 Windows 实机确认真实多屏边缘避让；真实 DPI/字体/系统焦点读屏/悬停滚轮仍待实机。
+- 集成状态：实现提交 `ea771c2`；[远端 CI 50536828633](https://github.com/11ximi/Lite-Music/actions/runs/50536828633) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -358,4 +371,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页、第二批模态弹窗均已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，共享菜单/浮层、Toast 收口与阶段 7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页、第二批模态弹窗、第三批共享菜单与浮层均已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，Toast 收口与阶段 7 待实施。本轮未改包版本或创建发布 tag。
