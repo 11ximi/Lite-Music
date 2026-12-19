@@ -241,15 +241,21 @@ func (a *app) settingsView() {
 	}
 
 	type settingsChromeKey struct {
-		rev      uint64
-		dark     bool
-		vibrancy bool
+		rev                uint64
+		dark               bool
+		vibrancy           bool
+		highContrast       bool
+		reduceTransparency bool
+		textScale          float32
 	}
 	ui.Watch(func() settingsChromeKey {
 		return settingsChromeKey{
-			rev:      a.watchModel(),
-			dark:     c.Theme().Dark,
-			vibrancy: c.Vibrancy().Get(),
+			rev:                a.watchModel(),
+			dark:               c.Theme().Dark,
+			vibrancy:           c.Vibrancy().Get(),
+			highContrast:       c.Preferences().HighContrast,
+			reduceTransparency: c.Preferences().ReduceTransparency,
+			textScale:          c.Preferences().TextScale,
 		}
 	}, func(_, _ settingsChromeKey) {
 		nextTheme, p := a.computeThemeOf(c, c.Theme(), false)
@@ -405,14 +411,17 @@ func (a *app) settingsView() {
 					style.Width(style.Fill), style.Height(style.Fill), style.Gap(8),
 					style.Dynamic(func() style.Attr {
 						pad := max(24, headerHeightFn()+6)
-						return style.Padding(pad, 28, settingsBottomPad, 28)
+						side := float32(28)
+						if c.Size().Get().Width < 720 {
+							side = 16
+						}
+						return style.Padding(pad, side, settingsBottomPad, side)
 					}),
 				).Children(func() {
 					type bodyKey struct {
 						page, query, lang string
 						tab               int
 						customColor       bool
-						wallpaperErr      string
 						hasNotch          bool
 						hasDesktop        bool
 						hasPodcasts       bool
@@ -428,18 +437,17 @@ func (a *app) settingsView() {
 						p := palSig.Get()
 						q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
 						k := bodyKey{
-							page:         a.settingsPage,
-							query:        q,
-							lang:         a.settings.Language,
-							tab:          a.settingsShortcutTab,
-							customColor:  a.settings.DesktopLyricsColor == "custom",
-							wallpaperErr: a.wallpaper.err,
-							hasNotch:     a.notch != nil,
-							hasDesktop:   desktopLyricsAvailable(),
-							hasPodcasts:  a.captionsShown() && a.anyCan("shows"),
-							hasComments:  a.anyCan("comments"),
-							hasMaterial:  windowMaterialAvailable,
-							dark:         p.dark,
+							page:        a.settingsPage,
+							query:       q,
+							lang:        a.settings.Language,
+							tab:         a.settingsShortcutTab,
+							customColor: a.settings.DesktopLyricsColor == "custom",
+							hasNotch:    a.notch != nil,
+							hasDesktop:  desktopLyricsAvailable(),
+							hasPodcasts: a.captionsShown() && a.anyCan("shows"),
+							hasComments: a.anyCan("comments"),
+							hasMaterial: windowMaterialAvailable,
+							dark:        p.dark,
 						}
 						if q != "" || a.settingsPage == "shortcuts" {
 							k.shortcutState = a.shortcutsStateKey()
@@ -570,6 +578,7 @@ func (a *app) settingsView() {
 		appToastViewport(
 			func() palette { return palSig.Peek() },
 			func() float32 { return settingsSidebarWidth + 1 },
+			func() float32 { return 0 },
 			func() float32 { return 16 },
 			380,
 		)
@@ -632,16 +641,16 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 // settingsNavItem 打开设置页并退出搜索。
 func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, selected bool) {
 	b := ui.ButtonBase().Key(sec.id).Style(
-		style.Height(32), style.Padding(0, 9, 0, 9), style.Gap(9), style.Radius(8),
+		style.Height(32), style.Padding(0, 9), style.Gap(9), style.Radius(uiControlRadius),
 		style.Align(style.Center), style.Justify(style.Start),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
 			if selected {
-				return style.Background(p.press)
+				return style.Background(p.selected)
 			}
 			return style.Hover(style.Background(p.hover))
 		}),
-	).FocusRing(false).Label(sec.title)
+	).Label(sec.title)
 	b.Children(func() {
 		ui.Icon(sec.icon).Style(
 			style.Width(15), style.Height(15),
@@ -710,14 +719,19 @@ func (a *app) settingsGroup(pal *ui.Signal[palette], sec settingsSection, title,
 	}
 	p := pal.Peek()
 	ui.Column().Key(sec.id).Style(
-		style.Radius(12),
-		style.Background(func() style.Color { return pal.Get().bg }),
+		style.Radius(uiPanelRadius),
+		style.Background(func() style.Color { return pal.Get().raised }),
 		style.BorderWidth(1),
 		style.BorderColor(func() style.Color { return pal.Get().hairline }),
 	).Dividers(style.Rule{Width: 1, Color: p.hairline}).Children(draw)
 }
 
 func settingsRowView(pal *ui.Signal[palette], label, desc string, control func()) {
+	settingsRowFeedback(pal, label, desc, control, nil)
+}
+
+// settingsRowFeedback 让异步错误占用预留槽位，更新时不重建整张设置卡片。
+func settingsRowFeedback(pal *ui.Signal[palette], label, desc string, control func(), feedback func() string) {
 	ui.Row().Style(style.Padding(12, 16), style.Gap(16), style.Align(style.Center), style.MinHeight(48)).Children(func() {
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Text(label).Style(style.FontSize(13.5), style.FontWeight(500))
@@ -727,6 +741,10 @@ func settingsRowView(pal *ui.Signal[palette], label, desc string, control func()
 					style.TextColor(func() style.Color { return pal.Get().muted }),
 					style.LineHeight(1.4),
 				)
+			}
+			if feedback != nil {
+				ui.Text(feedback).Style(style.FontSize(uiCaptionSize), style.LineHeight(1.3), style.Height(32), style.MaxLines(2),
+					style.TextColor(func() style.Color { return pal.Get().accent }))
 			}
 		})
 		control()
@@ -916,35 +934,32 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 				})
 			})
 		}
-		row(T("Wallpaper"), T("Choose a local image for the main window. A copy is kept in the app."), func() {
-			ui.Column().Style(style.Width(170), style.Gap(8)).Children(func() {
-				ui.Button(T("Choose Wallpaper")).Key("choose-wallpaper").Style(style.Width(170), style.FontSize(12)).
-					Disabled(func() bool {
-						a.watchModel()
-						return a.wallpaper.busy
-					}).
-					OnClick(func() {
-						a.chooseWallpaper()
-					})
-				ui.Button(T("Remove Wallpaper")).Key("clear-wallpaper").Style(style.Width(170), style.FontSize(12)).
-					Disabled(func() bool {
-						a.watchModel()
-						return s.Wallpaper == "" && !a.wallpaper.busy
-					}).
-					OnClick(func() {
-						a.clearWallpaper()
-					})
+		wallpaperDesc := T("Choose a local image for the main window. A copy is kept in the app.")
+		block(T("Wallpaper")+" "+wallpaperDesc, func() {
+			settingsRowFeedback(pal, T("Wallpaper"), wallpaperDesc, func() {
+				ui.Column().Style(style.Width(170), style.Gap(8)).Children(func() {
+					ui.Button(T("Choose Wallpaper")).Key("choose-wallpaper").Style(style.Width(170), style.FontSize(12)).
+						Disabled(func() bool {
+							a.watchModel()
+							return a.wallpaper.busy
+						}).
+						OnClick(func() {
+							a.chooseWallpaper()
+						})
+					ui.Button(T("Remove Wallpaper")).Key("clear-wallpaper").Style(style.Width(170), style.FontSize(12)).
+						Disabled(func() bool {
+							a.watchModel()
+							return s.Wallpaper == "" && !a.wallpaper.busy
+						}).
+						OnClick(func() {
+							a.clearWallpaper()
+						})
+				})
+			}, func() string {
+				a.watchModel()
+				return a.wallpaper.err
 			})
 		})
-		if a.wallpaper.err != "" {
-			block(T("Wallpaper"), func() {
-				ui.Text(a.wallpaper.err).Style(
-					style.FontSize(12),
-					style.TextColor(func() style.Color { return pal.Get().accent }),
-					style.Padding(12, 16),
-				)
-			})
-		}
 		row(T("Wallpaper Visibility"), T("Lower visibility keeps text easier to read."), func() {
 			opSig := ui.NewSignal(s.WallpaperOpacity)
 			ui.Watch(func() float64 {

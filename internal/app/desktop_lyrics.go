@@ -236,7 +236,7 @@ func (a *app) desktopLyricsView() {
 			base = ui.LightTheme()
 		}
 		theme := *base
-		theme.Font = uiFont
+		theme.Font = brandFont
 		return &theme
 	}
 	initLook := a.desktopLyricsLook()
