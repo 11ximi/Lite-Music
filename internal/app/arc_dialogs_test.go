@@ -558,8 +558,10 @@ func TestArcNameDialogKeyboardAndBusy(t *testing.T) {
 	release := make(chan struct{})
 	a := editTestApp()
 	ch := posts(a)
+	started := make(chan struct{}, 2)
 	fake(a).create = func(name string) (*music.Playlist, error) {
 		calls.Add(1)
+		started <- struct{}{}
 		<-release
 		return &music.Playlist{ID: "12", Name: name}, nil
 	}
@@ -591,6 +593,11 @@ func TestArcNameDialogKeyboardAndBusy(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Enter did not submit the playlist")
+	}
 	if calls.Load() != 1 {
 		t.Fatalf("Enter did not submit once: %d", calls.Load())
 	}
