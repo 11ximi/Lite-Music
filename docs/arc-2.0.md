@@ -267,6 +267,23 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 限制与非阻塞观察：setup-error 在 640×420@200% 首屏主按钮需滚动后完整操作，顶部图标滚动离屏可接受；长服务名在部分分数缩放下可能出现单字尾行。Windows 真机 DPI、字体回退、系统焦点/辅助技术朗读及真实滚动行为仍待实机验证。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
+## 阶段 5 首批实施记录
+
+实现 PR：[#33](https://github.com/11ximi/Lite-Music/pull/33)，分支 `feat/arc-player-bar`，目标 `dev/2.0`，基于 `a7fffba`，依赖尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#32](https://github.com/11ximi/Lite-Music/pull/32)。本批完成底部播放栏及其进度/专属音量弹层，播放页、歌词正文、舞台、队列面板、桌面歌词窗口与阶段 6 设置/其它浮层继续后续批次；不改播放器、音源或队列协议。
+
+- 两排与安全区：新增 `ui_player_bar.go`，上排为信息/独立 Like、180 DIP transport、140 DIP工具区，下排为完整已播放/总时长及全宽进度。100/125/150/200% 文字缩放下总高为 84/84/88/104 DIP，上下 padding4、左右16；上排段间距按内容宽800断点取12/8，按钮32（播放36）、封面48不收缩。时钟槽52×scale，字号12×scale、tabular numbers、固定行高ceil(15×scale)、单行；标题13.5/600、副信息12随缩放并保留截断 Tooltip。列表、集合、骨架、整页状态和 Toast 统一用 `playerBarHeightOf` 预留真实高度，封面展开实际/估算起点跟随上排。
+- 表面与独立动作：固定不透明纸面+主题顶边，删除底栏 `glass.ScrollEdge`、滚动边缘透明动画、封面黑罩/投影、按钮与播放图标的缩放。信息区封面按钮、标题点击回退、歌手链接、Like 独立命中与可访问，官方 `Painter.FocusRing` 绘制整个信息区焦点。底栏 Like 仍调用原喜欢/失败回滚逻辑，只保留颜色反馈；其它 pane 的 `likeButton`、`roundButton`、transport 外观不变。工具区保持 Desktop Lyrics / Lyrics或About This Episode / Queue / Volume，无平台能力保留桌面歌词空槽；模式及实际活动pane用选中表面和强调色，无当前曲目/无时长/只读按能力禁用或不构建写入口。
+- 进度与烟迹：复用 beta.13 `SliderBase` 的指针/键盘/无障碍和原 Seek 提交/取消/末尾保护，可选底栏外观提供28 DIP命中区与稳定焦点环、hover/held/focus轨道6/滑块12、两端留6，主题accent/controlBorder，无黑阴影。其它调用方仍用旧 scrubber。底栏 Smoke 保留默认与保存值，最多12缕主题色短烟迹、播放头后24与上下6范围、最高透明度0.35与30fps；仅正常前台播放且未拖动时运行，停/缓冲/失焦120ms消散，关闭或减少动态效果静态；其它播放页烟雾不变。
+- 音量完整路径：沿用 `PopoverBase` 与原音量静音/滚轮/捕获/持久化/零值恢复，宽64/74/84/104随文字缩放，百分比12×scale、32×124滑杆、20滑块，主题raised/controlBorder/cardShade，Offset与EdgeMargin8。删除硬编码黑阴影/边框，指针桥连接8 DIP间隙；键盘聚焦按钮可展开但不抢焦点，Tab进滑杆、Home/End/箭头调节，Esc返回按钮并抑制恢复焦点导致的重开，真正离开后的新焦点周期可再次展开。
+
+组件核对：锁定 MyGo `v1.0.0-beta.13`，`ButtonBase`、`SliderBase`、`PopoverBase` 已承担输入、焦点、捕获和辅助技术；Row/Column只组织结构。自绘属于控件表面，继续沿用已有进度预览/松手提交，不复制滑杆手势；Smoke只是已有用户偏好的局部绘制。未新增依赖或放宽CI。
+
+验证：`TestArcPlayerBar*` 在 Linux 连续 `-count=5`，含截图连跑5次；覆盖两窗口四缩放的真实边界/目标/时钟/进度、独立喜欢/歌手、只读/空态、实际活动pane、Seek/拖出、音量键盘/悬停桥/Esc/新焦点周期、Smoke偏好及暂停零装饰帧。保留原 Volume/Control/ArcShell/Space 等回归；Windows amd64 原生目标 `-count=5` 和 `internal/app` 全量通过（`/tmp/lite-arc-bar-windows-target.log`、`/tmp/lite-arc-bar-windows-app.log`）。最终 `make check` 通过，包含格式/版本/模块、Go/MyGo vet、全量纯Go测试、六平台编译，日志 `/tmp/lite-arc-player-bar-make-check.log`、退出文件0。Windows字体时钟使用官方FixedLineHeight对齐槽高；旧时钟下方像素检查止于主面板圆角内，保留单行、宽度、边界和进度最小宽断言。
+
+截图：Linux前后各208张，`/tmp/lite-arc-player-bar/before` 为 `a7fffba` 隔离工作树及相同夹具，`/tmp/lite-arc-player-bar/after` 为后图；Windows原生同名208张位于 `/mnt/d/tmp/LiteArcPlayerBar/frames`。每场景含整窗与底栏原尺寸裁切，覆盖880×580/1180×780、浅深、100/125/150/200%，播放/暂停/缓冲/错误/空/长文/无空格/播客、只读/已喜欢/桌面歌词、焦点、两端、hover/held、壁纸/高对比和Smoke开/关/暂停/减少动态效果四个时间点。产品经理初轮抽查128张，发现Esc恢复焦点重开与Shuffle截图误中页头同名按钮；修复关闭时序抑制，改从底栏Like按Tab进入Shuffle并断言实际焦点位置，相关目标连跑30次，重生前后及Windows图。复验12张和最终日志后结论：“阶段5第一批验收通过可交付，无剩余必须修复项”。结论不代表阶段5整体完成。
+
+限制：880最小窗200%下标题/歌手省略较多，是保留全部常用入口与完整时钟的取舍；640×420不属于本批主窗验收。无头Smoke夹具没有真实音频，不能替代真机音频/电平。Windows真实窗口、混合DPI、字体回退、系统读屏与媒体键待实机验证；未改版本、创建tag、发布Release或自行合并PR。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -282,4 +299,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 首批播放栏已实现并通过本地/截图验收，播放页、歌词与队列及阶段 6–7 待实施。本轮未改包版本或创建发布 tag。
