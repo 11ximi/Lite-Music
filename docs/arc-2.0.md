@@ -356,6 +356,20 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 非阻塞与限制：原生菜单高亮保持 MyGo Accent 满填充；PageUp/PageDown 仅滚动弹层；640×420@200% 下 Clear 行单行省略为 `Clear Recent Sear…`（Label 完整）；无头帧中部分原生菜单贴窗口边缘的裁切为 MyGo 放置/测试帧限制，需 Windows 实机确认真实多屏边缘避让；真实 DPI/字体/系统焦点读屏/悬停滚轮仍待实机。
 - 集成状态：实现提交 `ea771c2`；[远端 CI 50536828633](https://github.com/11ximi/Lite-Music/actions/runs/50536828633) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
 
+## 阶段 6 第四批实施记录
+
+实现 PR：[#39](https://github.com/11ximi/Lite-Music/pull/39)，分支 `feat/arc-toasts`，目标 `dev/2.0`，基于 `cd37063`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#38](https://github.com/11ximi/Lite-Music/pull/38)。本批仅收口主窗与设置 Toast，并修正播放页 Toast 对底部控制条的遮挡；Tooltip 留阶段 7，菜单、弹窗与业务触发条件/去重语义不在本批重做，阶段 6 不整体完成。
+
+- 统一表面与文本：`ui_kit.go` 的 `appToastViewport` 改为不透明 `p.raised`、1 DIP `p.controlBorder`；错误面为 `p.raised` 混 `p.accent`（浅 5%/深 8%）、1 DIP 实线 `p.accent` 边框与 6×6 强调圆点，圆点顶部按 `12.5×S×1.4` 首行居中；标题 `12.5×S/500/1.4` 使用 `p.text`，删除进出场/颜色动画与固定字号，文字与面板随系统 `TextScale` 实时缩放；`pal()` 同时读取 `c.Theme()` 与高对比偏好，囊括 opened toast 的主题/对比度更新且不重建、不重置计时。长文本 `Shrink+MinWidth(0)+BreakAll` 自动换行/增高。
+- 视口与滚动：Toast 视口绝对锚定窗口安全区，宽度上限 `min(420 主窗 / 380 设置, 可用宽−32)`，高度上限 `H−bottom−8`，`Overflow Scroll`、垂直滚动条、`FollowEnd()` 与 8 DIP 间距；长无空格与多条溢出只在窗口内滚动，不越界。
+- Action：`ActionButton` 改透明背景、`p.accent` 文本、`Height Auto`、`Padding(2,8)`、`Radius 6`、`NoShrink`、`MaxWidth` 为限宽的 40%、`BreakAll` 与居中；hover/press 用 `p.hover/p.press`，焦点环显式 `p.focus`、2 DIP、offset 2 并随主题动态更新；保留鼠标、Enter/Space、Esc、点击后关闭与聚焦/悬停暂停计时。
+- 设置页：`settingsBottomPad(c)` 由 60 常量改为 `max(60, 24+18+ceil(12.5×S×1.4))`；另以 `toastH` 实测当前提示层可见高度，底部 padding 取 `max(公式, toastH+16)`，让滚到底的最后一张卡片连同底部内边距/圆角完整留在 Toast 上方。设置 Toast 的 ID 改为消息文本，与主窗一致：同消息原位重置时间，不同消息堆叠最新三条（`c.AddToast` 本身保留最新三条上限）。
+- 播放页避让：新增 `nowPlayingToastBottom`。split 模式按居中左列实际布局计算 `controlsTop`，Toast 底边位于 `controlsTop−8` 之上，避开进度、时钟、transport 与音量行；Stage/Wall 位于 `npBottomPad+bottomBarH+8` 的底栏上方；640 单列保持 bottom 28，位于标签栏下方与歌词面板内，不压标签栏/控制区。Tag 栏/Close 与各控件通过可见控件矩形两两不相交断言。
+- 验证：新增 `arc_toasts_test.go` 覆盖 `TestArcToastThemeGeometryAndScale`、`TestArcToastScaleAndLivePreferences`、`TestArcToastMultiHoverAndScroll`、`TestArcToastFocusAndBadgeColors`、`TestArcToastActionKeyboardTimerAndLayout`、`TestArcToastNowPlayingClearance`、`TestArcToastSettingsBottomClearance`、`TestArcToastIdleAndReducedMotion`、`TestArcToastWallpaperGlassOpaque`：主题面/边框/填充像素、文本与标题缩放增长、BreakAll 无横向溢出、动态深色/高对比/缩放不重置计时、同消息重置、主/设置多 Toast 顺序与栈内滚动、Action 鼠标/Enter/Space/Esc/长标签/焦点环像素、1180/880/640 × 100/200% × Lyrics/Stage/Wall 控件避让、设置滚到底卡片留白、壁纸/glass 不透明对比与空闲/关闭零帧。目标 `TestArcToast*` 连续 `-count=5` 通过（`/tmp/lite-arc-toasts/target-count5-final.log`）；`make check` 通过（格式/版本/模块、Go/MyGo vet、全量纯 Go 测试与六平台交叉编译；`/tmp/lite-arc-toasts/make-check-final.log`，退出码 0）；Windows amd64 原生无窗口 `TestArcToast* -count=5` 与 `internal/app` 全量通过（`/tmp/lite-arc-toasts/windows-toast-final.log`、`windows-app-final.log`）。
+- 截图与验收：同夹具前后截图，`/tmp/lite-arc-toasts/before-full` 172 张来自 `cd37063` 隔离工作树，`/after-full` 177 张为 `MM_FRAMES` 导出（含新增 5 张 action 场景）。覆盖主窗 `1180×780/880×580/640×420`、设置 `780×640/640×420` × 浅/深/高对比 × `100/150/200%`，含 info/error、长无空格、主/设置多 Toast、壁纸/glass、reduced-motion、action 长标签/焦点、Stage/Wall 以及设置滚动到底。产品经理逐图验收结论“验收通过（可交付 PR，附 3 条非阻塞建议）”；采纳其设置卡片完整露出建议改为 `toastH+16`，并补 Stage/Wall 截图与断言后复导出。
+- 非阻塞观察与限制：`BreakAll` 仍可能产生词内断行或句号孤行，属 MyGo 当前公开换行能力（前评审已接受）；880 split 宽度下 Toast 仍可瞬时覆盖信息行 Like/More（测试显式排除，底部控制条均已避开）；无头截图与 Windows 原生无窗口测试不替代真实 DPI、字体回退、系统焦点/读屏与悬停滚轮验收；未改版本号、未创建 tag 或发布 Release，也未自行合并 PR。
+- 集成状态：实现提交 `16085a9`；[远端 CI 50544171681](https://github.com/11ximi/Lite-Music/actions/runs/50544171681) 的 `Check and test` 与六平台打包（Windows amd64/arm64、macOS amd64/arm64、Linux amd64/arm64）全部成功，功能 PR 未创建 Release。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -371,4 +385,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页、第二批模态弹窗、第三批共享菜单与浮层均已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，Toast 收口与阶段 7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页、第二批模态弹窗、第三批共享菜单与浮层、第四批 Toast 收口均已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，阶段 7 待实施。本轮未改包版本或创建发布 tag。
