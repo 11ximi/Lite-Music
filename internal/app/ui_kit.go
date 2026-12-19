@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -63,6 +64,29 @@ func (p palette) paper() style.Color {
 	paper := p.bg
 	paper.A = 255
 	return paper
+}
+
+// desktopLyricsTextShadow selects the stronger opposite edge from the same
+// theme. A small edge helps on wallpaper without adding a background pane.
+func desktopLyricsTextShadow(ink style.Color, p palette) style.Color {
+	luminance := func(c style.Color) float64 {
+		linear := func(v uint8) float64 {
+			x := float64(v) / 255
+			if x <= 0.04045 {
+				return x / 12.92
+			}
+			return math.Pow((x+0.055)/1.055, 2.4)
+		}
+		return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
+	}
+	contrast := func(c style.Color) float64 {
+		x, y := luminance(ink), luminance(c)
+		return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+	}
+	if contrast(p.text) > contrast(p.raised) {
+		return p.text.Alpha(0.9)
+	}
+	return p.raised.Alpha(0.9)
 }
 
 func (p palette) solidShell() style.Color {

@@ -509,6 +509,7 @@ var zhCN = map[string]string{
 	"Sand":                      "暖沙",
 	"Custom Color":              "自定义",
 	"Custom Lyrics Color":       "自定义歌词颜色",
+	"Enter #rrggbb":             "请输入 #rrggbb",
 	"Choose Lyrics Color":       "选择歌词颜色",
 	"Pick Color from Screen":    "从屏幕取色",
 	"Always on Top":             "始终置顶",
