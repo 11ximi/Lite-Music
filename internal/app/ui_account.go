@@ -102,7 +102,7 @@ func (a *app) promptSignInAt(lib *library, inSettings bool) {
 		a.showMain()
 	}
 	a.signIn = signInDialog{open: true, inSettings: inSettings, lib: lib, gen: a.signIn.gen + 1}
-	a.redraw()
+	a.dialogsChanged()
 }
 
 // startSignIn 在后台等待音源登录，关闭对话框后成功的结果仍然生效。
@@ -115,7 +115,7 @@ func (a *app) startSignIn() {
 	d.waiting, d.err, d.last = true, "", d.err
 	d.prompt, d.qr = music.SignInPrompt{}, nil
 	d.asked = time.Time{}
-	a.modelChanged()
+	a.dialogsChanged()
 	gen := d.gen
 	if a.signInOver != nil {
 		owner := a.win
@@ -185,12 +185,17 @@ func (a *app) signOut(lib *library) {
 	}()
 }
 
+// closeSignInWindow 关闭音源登录网页；测试可替换以验证 Cancel 与 Esc 的差异。
+var closeSignInWindow = func(a *app, id string) {
+	a.closeSignInPage(id)
+}
+
 // signInDialog 显示正在登录的音源及等待状态。
 func (a *app) signInDialog(p palette) {
 	c := ui.Current()
 	open := ui.NewSignal(a.signIn.open)
 	ui.Watch(func() bool {
-		a.watchModel()
+		a.watchDialogs()
 		return a.signIn.open
 	}, func(next, _ bool) {
 		if open.Peek() != next {
@@ -200,20 +205,21 @@ func (a *app) signInDialog(p palette) {
 	ui.Watch(open.Get, func(next, prev bool) {
 		if next != prev && a.signIn.open != next {
 			a.signIn.open = next
-			a.modelChanged()
+			a.dialogsChanged()
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(style.Background(style.RGBA(0, 0, 0, 0.35)))
-		// 内容高度变化立即跟随；此前弹簧动画会让错误文字持续半秒在亚像素位置移动。
-		panel.Key("sign-in").Style(
-			style.Width(360), style.Padding(24), style.Radius(18), style.Gap(10),
-			style.Background(p.bg), style.BorderWidth(1), style.BorderColor(p.hairline),
-			style.Shadow(style.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: style.RGBA(0, 0, 0, 0.4)}),
-			ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}),
-			style.Enter(style.Opacity(0), style.Scale(0.94)),
-			style.Exit(style.Opacity(0), style.Scale(0.96)),
-		)
+		backdrop.Style(style.Background(dialogScrim(p)))
+		title := func() string {
+			a.watchDialogs()
+			name := ""
+			if a.signIn.lib != nil {
+				name = a.signIn.lib.name()
+			}
+			return Tf("Sign in to %s", name)
+		}
+		panel.Key("sign-in").Label(title)
+
 		var settleCancel func()
 		cancelSettle := func() {
 			if settleCancel != nil {
@@ -224,7 +230,7 @@ func (a *app) signInDialog(p palette) {
 		ui.OnCleanup(cancelSettle)
 
 		effWaiting := func() bool {
-			a.watchModel()
+			a.watchDialogs()
 			d := &a.signIn
 			if !d.waiting {
 				return false
@@ -242,7 +248,7 @@ func (a *app) signInDialog(p palette) {
 		}
 
 		ui.Effect(func() {
-			a.watchModel()
+			a.watchDialogs()
 			d := &a.signIn
 			if d.waiting && d.prompt.Text == "" && d.qr == nil {
 				if d.asked.IsZero() {
@@ -252,7 +258,7 @@ func (a *app) signInDialog(p palette) {
 					if settleCancel == nil {
 						settleCancel = c.After(left, func() {
 							settleCancel = nil
-							a.modelChanged()
+							a.dialogsChanged()
 						})
 					}
 					return
@@ -261,68 +267,90 @@ func (a *app) signInDialog(p palette) {
 			cancelSettle()
 		})
 
-		ui.Text(func() string {
-			a.watchModel()
-			name := ""
-			if a.signIn.lib != nil {
-				name = a.signIn.lib.name()
-			}
-			return Tf("Sign in to %s", name)
-		}).Style(style.FontSize(17), style.FontWeight(700))
-
-		ui.Text(func() string {
-			a.watchModel()
-			d := &a.signIn
-			waiting := effWaiting()
-			switch {
-			case d.err != "":
-				return d.err
-			case waiting && d.prompt.Text != "":
-				return d.prompt.Text
-			case waiting && d.lib != nil && a.signInPages[d.lib.id] != nil:
-				return T("Continue in the window that opened.")
-			case waiting:
-				return T("Waiting for you to finish signing in…")
-			case d.last != "":
-				return d.last
-			default:
-				return T("Use your music service's app to scan the sign-in QR code.")
-			}
-		}).Style(style.FontSize(13), style.TextColor(p.muted), style.LineHeight(1.45))
-
-		ui.DynamicOn(func() *qr.Code {
-			a.watchModel()
-			d := &a.signIn
-			if d.qr != nil && effWaiting() && d.err == "" {
-				return d.qr
-			}
-			return nil
-		}, func(code *qr.Code) {
-			if code == nil {
-				return
-			}
-			// 无论主题都使用白底，便于相机识别。
-			ui.Row().Style(style.Justify(style.Center), style.Margin(6, 0, 2, 0)).Children(func() {
-				ui.Box().Style(style.Width(208), style.Height(208), style.Radius(12), style.Background(style.Hex("#ffffff"))).
-					Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
+		var cancel ui.Element
+		dialogShell(c, p, panel, 360, "sign-in-body", func() {
+			dialogTitleText(title)
+			ui.ZStack().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start)).Children(func() {
+				// Reserve the help copy's height so waiting and short errors do
+				// not shrink the centered modal and move its actions.
+				ui.Text(T("Use your music service's app to scan the sign-in QR code.")).
+					AccessHidden(true).
+					Style(
+						style.Width(style.Fill), style.MinWidth(0), style.Opacity(0),
+						style.FontSize(libraryTextSize(13)), style.LineHeight(1.45),
+					)
+				ui.Text(func() string {
+					a.watchDialogs()
+					d := &a.signIn
+					waiting := effWaiting()
+					switch {
+					case d.err != "":
+						return d.err
+					case waiting && d.prompt.Text != "":
+						return d.prompt.Text
+					case waiting && d.lib != nil && a.signInPages[d.lib.id] != nil:
+						return T("Continue in the window that opened.")
+					case waiting:
+						return T("Waiting for you to finish signing in…")
+					case d.last != "":
+						return d.last
+					default:
+						return T("Use your music service's app to scan the sign-in QR code.")
+					}
+				}).Style(
+					style.Width(style.Fill), style.MinWidth(0),
+					style.FontSize(libraryTextSize(13)), style.LineHeight(1.45),
+					style.TextColor(func() style.Color {
+						a.watchDialogs()
+						if a.signIn.err != "" {
+							return p.accent
+						}
+						return p.muted
+					}),
+				)
 			})
-		})
 
-		ui.Row().Style(style.Gap(10), style.Justify(style.End), style.Margin(8, 0, 0, 0)).Children(func() {
-			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			ui.DynamicOn(func() *qr.Code {
+				a.watchDialogs()
+				d := &a.signIn
+				if d.qr != nil && effWaiting() && d.err == "" {
+					return d.qr
+				}
+				return nil
+			}, func(code *qr.Code) {
+				if code == nil {
+					return
+				}
+				// 无论主题都使用白底，便于相机识别。
+				ui.Row().Style(style.Justify(style.Center)).Children(func() {
+					ui.Box().Role(ui.RoleImage).Label(T("Sign-in QR Code")).Style(
+						style.Width(208), style.Height(208), style.NoShrink(true),
+						style.Radius(12), style.Background(style.Hex("#ffffff")),
+					).Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
+				})
+			})
+		}, nil, func() {
+			cancel = dialogButton(p, "sign-in-cancel", dialogLabel(T("Cancel")), false, nil, func() {
 				d := &a.signIn
 				d.open = false
 				open.Set(false)
 				// 主动结束登录时也关闭网页；仅收起对话框时保留网页以完成登录。
 				if d.lib != nil {
-					a.closeSignInPage(d.lib.id)
+					closeSignInWindow(a, d.lib.id)
 				}
-				a.modelChanged()
+				a.dialogsChanged()
 			})
+			cancel.AutoFocus(ui.FocusOptions{FocusVisible: true})
 			ui.Show(func() bool { return !effWaiting() }, func() {
-				pillButton(nil, T("Sign In"), p.accent, p.onAccent).OnClick(func() {
+				dialogButton(p, "sign-in-submit", dialogLabel(T("Sign In")), true, nil, func() {
 					a.startSignIn()
+					cancel.Focus()
 				})
+			})
+			ui.Show(effWaiting, func() {
+				ui.Box().Style(style.Width(func() style.Length {
+					return style.Px(dialogActionWidth(T("Sign In"), textScaleNow(c)))
+				}))
 			})
 		})
 	})

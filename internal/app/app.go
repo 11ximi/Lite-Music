@@ -202,6 +202,7 @@ type app struct {
 	modelRev  *ui.Signal[uint64]
 	playRev   *ui.Signal[uint64]
 	updateRev *ui.Signal[uint64]
+	dialogRev *ui.Signal[uint64]
 
 	upd updateState // 自动更新状态
 
@@ -222,6 +223,24 @@ func (a *app) watchModel() uint64 {
 
 func (a *app) modelChanged() {
 	rev := a.ensureModelRev()
+	rev.Set(rev.Peek() + 1)
+}
+
+func (a *app) ensureDialogRev() *ui.Signal[uint64] {
+	if a.dialogRev == nil {
+		a.dialogRev = ui.NewSignal(uint64(0))
+	}
+	return a.dialogRev
+}
+
+// watchDialogs follows modal state without rebuilding the page behind it.
+func (a *app) watchDialogs() {
+	a.watchModel()
+	a.ensureDialogRev().Get()
+}
+
+func (a *app) dialogsChanged() {
+	rev := a.ensureDialogRev()
 	rev.Set(rev.Peek() + 1)
 }
 

@@ -187,7 +187,7 @@ func (a *app) view() {
 			inSettings bool
 		}
 		ui.DynamicOn(func() signInDialogKey {
-			a.watchModel()
+			a.watchDialogs()
 			c.Theme()
 			return signInDialogKey{pal: a.pal, inSettings: a.signIn.inSettings}
 		}, func(k signInDialogKey) {
@@ -196,13 +196,14 @@ func (a *app) view() {
 			}
 		})
 
-		ui.DynamicOn(func() uint64 {
-			a.watchModel()
-			return a.ensureModelRev().Peek()
-		}, func(uint64) {
+		ui.DynamicOn(func() palette {
+			a.watchDialogs()
+			c.Theme()
+			return a.pal
+		}, func(p palette) {
 			a.playlistNameDialog()
 			a.deletePlaylistDialog()
-			a.closeMainDialog(a.pal)
+			a.closeMainDialog(p)
 		})
 
 		appToastViewport(

@@ -590,7 +590,7 @@ func (a *app) settingsView() {
 			p          palette
 		}
 		ui.DynamicOn(func() signInKey {
-			a.watchModel()
+			a.watchDialogs()
 			return signInKey{inSettings: a.signIn.inSettings, p: palSig.Peek()}
 		}, func(k signInKey) {
 			if k.inSettings {

@@ -78,9 +78,10 @@ var zhCN = map[string]string{
 
 	"Couldn't reach this source":                                "无法连接此音源",
 	"Use your music service's app to scan the sign-in QR code.": "请使用音乐服务的手机 App 扫描二维码登录。",
-	"Music Library": "音乐资料库",
-	"Music Source":  "音源",
-	"Music Sources": "音源",
+	"Sign-in QR Code":                                           "登录二维码",
+	"Music Library":                                             "音乐资料库",
+	"Music Source":                                              "音源",
+	"Music Sources":                                             "音源",
 
 	"Keyboard Shortcuts":                      "快捷键",
 	"Shortcuts work while the app is focused": "快捷键在应用获得焦点时生效",
