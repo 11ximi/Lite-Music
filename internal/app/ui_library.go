@@ -76,7 +76,7 @@ func detailTitle(title string) {
 // listSurface 为列表保留固定工具槽，定位入口不再覆盖行内容。槽位不属于虚拟列表行，
 // 当前曲目进出本列表时保持视口高度不变。
 func (a *app) listSurface(content func()) {
-	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 0, playerBarHeight, 0)).Children(content)
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(func() style.Edges { return style.Pad(0, 0, playerBarHeightOf(ui.Current()), 0) })).Children(content)
 }
 
 func (a *app) locateToolbar(at int, scrollTo func(int)) {

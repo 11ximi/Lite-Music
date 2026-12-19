@@ -142,7 +142,7 @@ func (a *app) virtualCollection(spec collectionSpec) {
 		return collectionRowKey{kind: r.kind, id: id}
 	}
 
-	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 0, playerBarHeight, 0)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(func() style.Edges { return style.Pad(0, 0, playerBarHeightOf(c), 0) })).Children(func() {
 		list = ui.List(rowsFn, rowKey, func(r collectionRow, _ ui.ListRow) {
 			if r.last {
 				defer a.endMark()
@@ -277,7 +277,7 @@ func (a *app) collectionSkeleton(s shimmer, spec collectionSkeletonSpec) {
 	top, _ := a.insets()
 	a.underTop, a.underBottom = false, false
 	sideMemo := ui.NewMemo(func() float32 { return pagePadding(c) - 12 })
-	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(0, 0, playerBarHeight, 0)).Children(func() {
+	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(func() style.Edges { return style.Pad(0, 0, playerBarHeightOf(c), 0) })).Children(func() {
 		ui.Column().Key("collection-skeleton").Style(
 			style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip),
 			style.Padding(func() style.Edges { return style.Pad(top+pageGap, sideMemo.Get(), 32, sideMemo.Get()) }),

@@ -176,7 +176,7 @@ func (a *app) showPage() {
 		})
 		ui.Text(T("Episodes")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 12, 0))
 	}
-	top, bottom := a.insets()
+	top, _ := a.insets()
 	a.underTop, a.underBottom = false, false
 	rows := len(d.episodes) + 2
 	indices := make([]int, rows)
@@ -207,8 +207,8 @@ func (a *app) showPage() {
 		}
 	}).Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
 		Style(style.Grow(1), style.Padding(func() style.Edges {
-			return style.Pad(top+pageGap, pagePadding(c)-12, bottom+32, pagePadding(c)-12)
-		})).ScrollbarInsets(style.Pad(top, 0, bottom, 0))
+			return style.Pad(top+pageGap, pagePadding(c)-12, playerBarHeightOf(c)+32, pagePadding(c)-12)
+		})).ScrollbarInsets(style.Pad(top, 0, playerBarHeight, 0))
 }
 
 func episodeCount(n int) string {

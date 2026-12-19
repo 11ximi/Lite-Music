@@ -98,6 +98,7 @@ type app struct {
 	homeToast  bool         // 下次首页加载完成后提示已刷新
 	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
 
+	barLayout       barLayout // 当前底栏文字缩放几何，供尚未布局时的封面起点使用。
 	trackListScroll *ui.ScrollState
 	locateCache     locateCache
 	// 页面和侧栏的滚动位置在播放页覆盖、底层停止构建期间保留。

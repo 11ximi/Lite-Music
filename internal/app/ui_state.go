@@ -128,13 +128,13 @@ func (a *app) pageState(spec pageStateSpec) {
 	top, _ := a.insets()
 	ui.Column().Style(
 		style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
-		style.Padding(top, 0, playerBarHeight, 0),
+		style.Padding(func() style.Edges { return style.Pad(top, 0, playerBarHeightOf(c), 0) }),
 	).Children(func() {
 		ui.ScrollView().Key(spec.key).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 			ui.Column().Style(
 				style.Width(style.Fill), style.MinWidth(0),
 				style.MinHeight(func() float32 {
-					return max(0, c.Size().Get().Height-2*shellInset-2*shellBorder-top-playerBarHeight)
+					return max(0, c.Size().Get().Height-2*shellInset-2*shellBorder-top-playerBarHeightOf(c))
 				}),
 				style.Padding(func() style.Edges { return style.Pad(8, pagePadding(c)) }),
 				style.Align(style.Center), style.Justify(style.Center),

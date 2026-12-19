@@ -117,7 +117,7 @@ func TestArcShellMinimumPlaybackAndPopovers(t *testing.T) {
 		}
 		// 时钟下方保持空白，不能有折出的第二行字形。
 		baseY := int(clock.Y) - 4
-		for y := int(math.Ceil(float64(clock.Y+clock.H))) + 1; y <= int(clock.Y+clock.H+12); y++ {
+		for y := int(math.Ceil(float64(clock.Y+clock.H))) + 1; y <= min(int(clock.Y+clock.H+12), int(panel.Y+panel.H)-shellBorder-4); y++ {
 			for x := int(clock.X); x < int(clock.X+clock.W); x++ {
 				bg, px := img.RGBAAt(x, baseY), img.RGBAAt(x, y)
 				if int(absDiff(px.R, bg.R))+int(absDiff(px.G, bg.G))+int(absDiff(px.B, bg.B)) > 48 {

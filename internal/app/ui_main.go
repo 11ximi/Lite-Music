@@ -226,7 +226,7 @@ func (a *app) view() {
 				if a.nowPlaying {
 					return 28
 				}
-				return float32(playerBarHeight + shellInset + 14)
+				return playerBarHeightOf(c) + shellInset + 14
 			},
 			420,
 		)
@@ -637,7 +637,7 @@ func (a *app) insets() (top, bottom float32) {
 
 func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
 	top = mainHeaderHeight(c.TitleBar().Get())
-	return top, playerBarHeight
+	return top, playerBarHeightOf(c)
 }
 
 const topEdgePad = 6
