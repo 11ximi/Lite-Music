@@ -232,6 +232,7 @@ func (a *app) settingsView() {
 	})
 	chrome := ui.NewSignalFunc(initPair.t, func(x, y *ui.Theme) bool { return reflect.DeepEqual(x, y) })
 	palSig := ui.NewSignal(initPair.p)
+	toastH := ui.NewSignal[float32](0)
 	qSig := a.settingsQuerySignal()
 	if ui.Untrack(func() bool { return a.settings.translucentOf(c) }) {
 		c.Root().Style(style.Background(style.Transparent))
@@ -298,7 +299,7 @@ func (a *app) settingsView() {
 				}
 				msg := a.settingsToast
 				a.settingsToast, a.settingsToastErr = "", false
-				c.AddToast(ui.Toast{ID: "settings-toast", Title: msg, Type: kind})
+				c.AddToast(ui.Toast{ID: msg, Title: msg, Type: kind})
 			})
 		}
 		q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
@@ -507,7 +508,15 @@ func (a *app) settingsView() {
 						style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(8),
 						style.Dynamic(func() style.Attr {
 							side := settingsPagePad(c)
-							return style.Padding(16, side, settingsBottomPad, side)
+							// 滚到底时最后一张卡片要留在提示上方；长错误会折成多行，
+							// 因此至少为当前提示的可见高度让出空间。
+							bottom := settingsBottomPad(c)
+							if h := toastH.Get(); h > 0 {
+								// Leave the final card's bottom padding and
+								// rounded border clear of the toast too.
+								bottom = max(bottom, h+16)
+							}
+							return style.Padding(16, side, bottom, side)
 						}),
 					).Children(func() {
 						type bodyKey struct {
@@ -604,14 +613,22 @@ func (a *app) settingsView() {
 			func() float32 { return shellInset },
 			func() float32 { return shellInset + 16 },
 			380,
+			func(h float32) {
+				if math.Abs(float64(toastH.Peek()-h)) > 0.5 {
+					toastH.Set(h)
+				}
+			},
 		)
 	})
 }
 
 const settingsSidebarWidth = 220
 
-// settingsBottomPad 给视口内的提示留出位置，滚到底时最后一张卡片不会被它盖住。
-const settingsBottomPad = 60
+// settingsBottomPad 按当前文本缩放给视口内的 Toast 留出位置，滚到底时
+// 最后一张卡片不会被它盖住。
+func settingsBottomPad(c *ui.Context) float32 {
+	return max(60, float32(math.Ceil(float64(24+18+12.5*textScaleNow(c)*1.4))))
+}
 
 // settingsSearch 跨全部设置页面搜索。
 func (a *app) settingsSearch(pal *ui.Signal[palette]) {

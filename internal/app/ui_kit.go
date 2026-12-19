@@ -648,11 +648,35 @@ func (a *app) showSettingsToast(msg string, isErr bool) {
 	a.modelChanged()
 }
 
-// appToastViewport 按 Lite-Music 深浅主题统一渲染浮层提示，避免默认反色白块，
-// 并按窗口布局锚定在内容区居中、避开侧栏分割线和底部播放栏。
-func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float32, maxWidth float32) {
+// appToastViewport 按 Lite-Music 主题渲染视口内提示；面板不透明、无动画，
+// 文本随系统缩放并限制在窗口安全区内，长内容只在窗口内滚动。
+func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float32, maxWidth float32, onHeight func(float32)) {
 	c := ui.Current()
+	limit := func() float32 {
+		return max(0, min(maxWidth, c.Size().Get().Width-leftFn()-rightFn()-32))
+	}
+	pal := func() palette {
+		c.Theme()
+		_ = c.Preferences().HighContrast
+		return pFn()
+	}
 	ui.ToastViewportBase(func(viewport ui.Element) {
+		if onHeight != nil {
+			var el ui.Element
+			last := float32(-1)
+			viewport = viewport.Ref(&el)
+			ui.Effect(func() {
+				if !el.Valid() {
+					return
+				}
+				h := el.Size().Get().Height
+				if math.Abs(float64(h-last)) < 0.5 {
+					return
+				}
+				last = h
+				c.Post(func() { onHeight(h) })
+			})
+		}
 		viewport.Style(
 			style.Position(style.Absolute),
 			style.Left(func() style.Length { return style.Px(leftFn()) }),
@@ -660,48 +684,78 @@ func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float
 			style.Bottom(func() style.Length { return style.Px(bottomFn()) }),
 			style.Align(style.Center),
 			style.Gap(8),
-		)
+			style.MaxHeight(func() float32 { return max(0, c.Size().Get().Height-bottomFn()-8) }),
+			style.Overflow(style.Scroll),
+		).FollowEnd().KeepScrollbars(true).ScrollbarAxes(false, true)
 	}, func(toast ui.ToastParts) {
-		p := pFn()
 		isErr := toast.Type == toastTypeError
-		fill, border, shadowColor := p.raised, p.controlBorder, p.cardShade
-		shadowY, shadowBlur := float32(8), float32(24)
-		if isErr {
-			if p.dark {
-				fill = fill.MixOklab(p.accent, 0.08)
-				border = p.accent.Alpha(0.45)
-			} else {
-				fill = fill.MixOklab(p.accent, 0.05)
-				border = p.accent.Alpha(0.35)
-			}
-		}
 		toast.Root.Style(
 			style.Direction(style.Horizontal),
 			style.Align(style.Start),
 			style.Gap(8),
 			style.Padding(9, 14),
 			style.Radius(uiPanelRadius),
-			style.MaxWidth(func() style.Length {
-				return style.Px(max(0, min(maxWidth, c.Size().Get().Width-leftFn()-rightFn()-32)))
+			style.MaxWidth(func() style.Length { return style.Px(limit()) }),
+			style.Dynamic(func() style.Attr {
+				p := pal()
+				fill, border := p.raised, p.controlBorder
+				if isErr {
+					if p.dark {
+						fill = fill.MixOklab(p.accent, 0.08)
+					} else {
+						fill = fill.MixOklab(p.accent, 0.05)
+					}
+					border = p.accent
+				}
+				return style.Of(
+					style.Background(fill),
+					style.BorderWidth(1), style.BorderColor(border),
+					style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: p.cardShade}),
+					style.TextColor(p.text),
+				)
 			}),
-			style.Background(fill),
-			style.BorderWidth(1),
-			style.BorderColor(border),
-			style.Shadow(style.BoxShadow{X: 0, Y: shadowY, Blur: shadowBlur, Spread: -4, Color: shadowColor}),
-			style.TextColor(p.text),
-			ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Opacity: true, Pose: true}),
-			style.Enter(style.Opacity(0), style.Y(8), style.Scale(0.96)),
-			style.Exit(style.Opacity(0), style.Y(4), style.Scale(0.98)),
 		)
 		if isErr {
-			ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(p.accent), style.Margin(6, 0, 0, 0), style.NoShrink(true))
+			ui.Box().Style(
+				style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true),
+				style.MarginTop(func() float32 { return max(0, 12.5*textScaleNow(c)*1.4/2-3) }),
+				style.Background(func() style.Color { return pal().accent }),
+			)
 		}
-		ui.Text(toast.Title).Style(style.FontSize(12.5), style.FontWeight(500), style.LineHeight(1.4), style.TextColor(p.text), style.Shrink(1), style.MinWidth(0))
+		ui.Text(toast.Title).Style(
+			style.FontSize(func() float32 { return 12.5 * textScaleNow(c) }),
+			style.FontWeight(500), style.LineHeight(1.4),
+			style.TextColor(func() style.Color { return pal().text }),
+			style.Shrink(1), style.MinWidth(0), style.BreakAll(true),
+		)
 		if toast.Action != "" {
-			toast.ActionButton().Style(
-				style.Padding(2, 8), style.Radius(6), style.TextColor(p.accent), style.FontWeight(600),
-			).Children(func() {
-				ui.Text(toast.Action).Style(style.FontSize(12.5))
+			b := toast.ActionButton()
+			b.FocusRingOffset(2)
+			initialPal := ui.Untrack(pal)
+			b.FocusRingColor(initialPal.focus)
+			ui.Watch(func() style.Color { return pal().focus }, func(col, _ style.Color) {
+				b.FocusRingColor(col)
+			})
+			b.Style(
+				style.Height(style.Auto), style.Padding(2, 8), style.Radius(6),
+				style.NoShrink(true),
+				style.MaxWidth(func() style.Length { return style.Px(limit() * 0.4) }),
+				style.Dynamic(func() style.Attr {
+					p := pal()
+					return style.Of(
+						style.Background(style.Transparent),
+						style.TextColor(p.accent),
+						style.Hover(style.Background(p.hover)),
+						style.Pressed(style.Background(p.press)),
+					)
+				}),
+			)
+			b.Children(func() {
+				ui.Text(toast.Action).Style(
+					style.FontSize(func() float32 { return 12.5 * textScaleNow(c) }),
+					style.FontWeight(600), style.LineHeight(1.4),
+					style.TextAlign(style.Center), style.BreakAll(true),
+				)
 			})
 		}
 	})

@@ -207,7 +207,11 @@ func (a *app) view() {
 		})
 
 		appToastViewport(
-			func() palette { return a.pal },
+			func() palette {
+				a.watchModel()
+				c.Theme()
+				return a.pal
+			},
 			func() float32 {
 				a.watchModel()
 				if a.nowPlaying {
@@ -225,11 +229,12 @@ func (a *app) view() {
 			func() float32 {
 				a.watchModel()
 				if a.nowPlaying {
-					return 28
+					return nowPlayingToastBottom(c, a)
 				}
 				return playerBarHeightOf(c) + shellInset + 14
 			},
 			420,
+			nil,
 		)
 	})
 }

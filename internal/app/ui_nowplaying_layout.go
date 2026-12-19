@@ -190,3 +190,22 @@ func (a *app) npActionButton(icon *ui.SVG, label string, primary bool, size floa
 	})
 	return b
 }
+
+// nowPlayingToastBottom keeps playback toasts clear of the visible bottom
+// controls: the split-pane transport and the stage/wall bottom bar.
+func nowPlayingToastBottom(c *ui.Context, a *app) float32 {
+	a.watchModel()
+	l := npLayoutFor(c, c.Size().Get().Width, c.Size().Get().Height)
+	if a.npPane == paneStage || a.npPane == paneWall {
+		return npBottomPad + l.bottomBarH + 8
+	}
+	if l.split {
+		// The left column centers its stack; measure where the transport
+		// controls start instead of assuming they sit at the window bottom.
+		stack := l.cover + l.coverGap + l.infoH + l.infoGap + l.controlsH
+		top := l.bodyTop + (l.bodyH-stack)/2
+		controlsTop := top + l.cover + l.coverGap + l.infoH + l.infoGap
+		return l.h - (controlsTop - 8)
+	}
+	return 28
+}
