@@ -302,6 +302,18 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - CI 与截图验收：提交 `265cf68` 的[远端 CI](https://github.com/11ximi/Lite-Music/actions/runs/50478236098) `Check and test` 及六平台打包全部通过（Release 准备步骤按功能 PR 跳过）。同夹具前后各 84 张，`/tmp/lite-arc-nowplaying/before`（`4f3c4b1` 隔离工作树）与 `/tmp/lite-arc-nowplaying/after`（`MM_FRAMES=... go test -run '^TestArcNowPlayingFrames$' ./internal/app`）。矩阵覆盖 880×580/1180×780 × 浅深 × 100/125/150/200%、无封面、电台、缓冲、错误、队列（浅深/200%/混合源/不可播/800）、歌词空/焦点/200%、评论列表/空/加载失败/分页失败、节目 About、字幕 model/note/lines/failed 浅深、舞台三样式/Sparks/200%、Wall 300/7 浅深/悬停/200%、640×420 单列与 Stage/Wall 200%、671/672 边界、Close/Queue/Progress/Volume/Like 焦点、热评卡 1180 与 640×420 200%。产品经理首轮检查发现三项必须修复：标题/歌手重复缩放、字幕失败弱色无 Retry、标签/歌词焦点环被滚动容器裁切；修复（单次缩放、`p.accent`+Retry+36 DIP 槽、`FocusRingOffset(-2)`+Close 顶部留白）后复验明确“**验收通过可交付，无剩余必须修复项**”。非阻塞观察：200% 标签横向滚动无渐隐提示、窄窗电台 chip 可换行、评论计数间距可再调、队列行 play 焦点环无独立截图。
 - 限制：本批仅覆盖播放页截图视觉与无头/原生自动测试，不代表阶段 5 整体完成；Windows 真实窗口混合 DPI、中文字体回退、系统焦点/读屏、真实悬停/拖甩及音频/转写运行仍待实机；640×420@200% 上区独立滚动需滚动或 Tab 进入控制，热评/电台在高缩放下有字号上限，极矮 Wall 收起头部为已接受取舍。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
+## 阶段 5 第三批实施记录
+
+实现 PR：[#35](https://github.com/11ximi/Lite-Music/pull/35)，分支 `feat/arc-desktop-lyrics`，基于 `9168d85`，目标 `dev/2.0`，携带尚未合并的 #23–#34。本批完成桌面歌词独立窗口的工具栏、调色与可访问性改造；Windows 平台钩子和设置页控件保持原行为。阶段 5 仍待集成与真机验收，不整体勾选。
+
+- 主题与偏好：按桌面歌词独立 dark/light 外观使用 `paletteFor` + `applyTheme`，Chrome 统一 raised/hairline/controlBorder/text/muted 与 hover/press/selected/focus，工具栏使用界面字体，歌词显式保留 0xProto。900×220 透明窗口、14–48 字号、单双行、三种滚动方式、逐字时序和长句单行缩放不变；预设与自定义内容色不覆写，浅色原有55%压暗保留，锚点改为主题文字色。
+- 稳定几何：工具栏/调色条共用居中的748×44底部槽（x76/y166），圆角14、内边距6/10；模式144、分段184、外观64、颜色32、字号组100、Lock64，安静按钮32高/圆角8，字号边界按钮禁用。调色原位替换工具栏，删除另叠面板及上移歌词逻辑；返回32、色点28×28内点14/间距4、hex90、ColorWell32、吸管32、固定错误槽144。
+- 输入与焦点：Tab可进入工具栏，控件内焦点保持显示；色点/吸管有独立主题焦点环，颜色Esc/返回恢复触发器，菜单Esc返回模式按钮，隐藏自定义编辑器移出Tab序列。合法hex即时保存，草稿保留旧有效颜色，完整非法值或Enter/失焦仍不完整时在固定槽显示强调色 `Enter #rrggbb`（新增中文），不逐字符Toast；取色取消安静。使用官方ButtonBase/Segmented/PopoverMenuButton/TextInput/ColorWell，仅Row/Column安排结构，无新增依赖。
+- 字缘与锁定提示：用紧凑单层 `TextShadow(0,1,2)` 替代旧大阴影，从该外观主题text/raised中选择与实际字色对比更高者、alpha0.9；当前行/下一行/逐字/空态同规则。锁定短提示采用raised/hairline/text，不增加常驻状态框；穿透、解锁热键、拖动/显示器记忆、全屏隐藏、取色钩子未改。
+- 验证：新增 `TestArcDesktopLyrics*` 与既有DesktopLyrics/PlayerBarDesktopLyrics连续 `-count=5` 通过，含截图连跑5次；覆盖不移动布局/命中区/字号边界、键盘进入/焦点返回、非法与未完整提交/合法hex、主题隔离/偏好保留、暂停/无歌词零帧和主题阴影。旧Mode/Color/Eyedropper/Window/Snap/Restore/Lock回归保留。完整 `make check` 退出0，包含Go/MyGo vet、全部纯Go测试与六平台编译，日志 `/tmp/lite-arc-desktop/make-check.log`；Windows amd64原生目标count5和全量app通过（`windows-target.log`、`windows-app.log`）。
+- 截图：相同夹具前后各96张，`/tmp/lite-arc-desktop/before`（9168d85隔离工作树）、`/tmp/lite-arc-desktop/after`；Windows原生同名96张在 `D:\tmp\LiteArcDesktopLyrics\frames`。含旧12场景及两外观×单双行×14/26/48字号长短句、工具栏/菜单/调色/自定义/非法输入/色点与输入焦点/锁定提示/逐字/静止，并合成黑白和高反差背景。旧截图夹具在无音频Seek后补 `playChanged`，断言短句是“等你”且不残留旧长句；前后同样修正，功能断言保留在独立测试。产品经理逐张目检48张（前6/后26/Windows16），明确“验收通过可交付，未发现必须修复的视觉问题”。
+- 限制：任意自定义内容色在所有壁纸上仍不能保证对比；Windows原生无窗口测试不替代真实透明、穿透、混合DPI、系统焦点/热键与取色实机验证。无版本/tag/Release或合并动作；设置页与其它浮层继续阶段6。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -317,4 +329,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 首批播放栏与第二批播放页已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6–7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6–7 待实施。本轮未改包版本或创建发布 tag。
