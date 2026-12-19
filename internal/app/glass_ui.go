@@ -37,8 +37,8 @@ func sidebarGlass(p palette, wallpaper bool, s settings) ui.Material {
 	if wallpaper {
 		const defaultT = float32((materialDefaultOpacity - materialMinOpacity) / (materialMaxOpacity - materialMinOpacity))
 		if t < defaultT {
-			// 上限取 0.4（模糊约 6 DIP 以上），调到最透时壁纸仍保持足够磨砂，不干扰侧栏文字。
-			clarity := (1 - t/defaultT) * 0.4
+			// 共享外壳比独立侧栏面积更大，上限取 0.2，低不透明度下也保持足够的壁纸压暗与模糊。
+			clarity := (1 - t/defaultT) * 0.2
 			return glass.Glass{Clarity: clarity}
 		}
 		extra := (t - defaultT) / (1 - defaultT)

@@ -9,9 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 窗口先创建为支持材质的透明表面，再按用户选择切换，保证 Windows 可在运行中启用玻璃。
-const materialBackground = "light-dark(#ffffff, #141416)"
-
 const (
 	// 限制不透明度下限为 0.50，保证在深浅主题和不同桌面背景下侧栏与文字都清晰可读。
 	materialMinOpacity     = 0.50
@@ -90,6 +87,10 @@ func (s settings) materialOpacity(wallpaper bool) (bg, sidebar float32) {
 }
 
 func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return 1, 1
+	}
 	v := float32(s.materialOpacityValue())
 	switch s.WindowMaterial {
 	case "glass":
@@ -129,6 +130,10 @@ func (s settings) translucent() bool {
 }
 
 func (s settings) translucentOf(c *ui.Context) bool {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return false
+	}
 	switch s.WindowMaterial {
 	case "glass":
 		return c.Vibrancy().Get()
@@ -153,5 +158,5 @@ func materialDescription() string {
 	if !windowMaterialAvailable {
 		return T("Glass requires system support; otherwise an opaque background is used")
 	}
-	return T("Changes apply immediately; text and controls stay opaque")
+	return T("Adjust the window shell opacity; music content stays opaque")
 }

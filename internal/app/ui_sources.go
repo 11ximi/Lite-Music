@@ -1,7 +1,7 @@
 package app
 
 import (
-	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/local"
@@ -17,41 +17,55 @@ var (
 )
 
 // sourceCard 显示内置音源的账号和控制项。
-func (a *app) sourceCard(lib *library, p palette, signIn func(*library)) {
+func (a *app) sourceCard(lib *library, pal *ui.Signal[palette], signIn func(*library)) {
 	enabled := a.sourceEnabled(lib)
-	a.sourceFrame(p, lib, enabled, func() {
-		sourceTile(lib.id)
-	}, func() {
-		ui.Row().Style(s.Gap(6), s.Align(s.Baseline), s.MinWidth(0)).Children(func() {
-			ui.Text(lib.name()).Style(s.FontSize(14.5), s.FontWeight(600), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
-		})
-		if enabled && !lib.needsSetup && lib.account != nil {
-			ui.Text(Tf("Signed in as %s", lib.account.Name)).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
-		}
-		if enabled && lib.needsSetup {
-			notice(p, setupNotice(lib))
-		}
-	}, func() {
+	var actions func()
+	if enabled {
 		switch {
-		case !enabled:
 		case lib.account == nil && lib.accountUnknown():
 			// 尚未使用的音源还没返回账号：此时查询，避免向已登录用户显示登录按钮。
 			a.loadAccount(lib)
 		case lib.account != nil && lib.can("signOut"):
-			ui.Button(T("Sign Out")).Key("sign-out").OnClick(func() {
-				a.signOut(lib)
-			})
+			actions = func() {
+				ui.Button(T("Sign Out")).Key("sign-out").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+					a.signOut(lib)
+				})
+			}
 		case lib.account == nil && lib.can("signIn"):
-			ui.PrimaryButton(T("Sign In")).Key("sign-in").OnClick(func() {
-				signIn(lib)
-			})
+			actions = func() {
+				ui.PrimaryButton(T("Sign In")).Key("sign-in").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+					signIn(lib)
+				})
+			}
 		}
-		a.sourceSwitch(lib)
-	}, nil)
+	}
+	ink := func() style.Color {
+		if enabled {
+			return pal.Get().text
+		}
+		return pal.Get().muted
+	}
+	a.sourceFrame(pal, lib, enabled, func() {
+		sourceTile(pal, lib.id)
+	}, func() {
+		ui.Text(lib.name()).TooltipTruncated().Style(
+			style.FontSize(libraryTextSize(14.5)), style.FontWeight(600), style.LineHeight(1.3),
+			style.MaxLines(2), style.TextColor(ink), style.MinWidth(0),
+		)
+		if enabled && !lib.needsSetup && lib.account != nil {
+			ui.Text(Tf("Signed in as %s", lib.account.Name)).TooltipTruncated().Style(
+				style.FontSize(libraryTextSize(12)), style.TextColor(func() style.Color { return pal.Get().muted }),
+				style.LineHeight(1.35), style.MaxLines(2), style.MinWidth(0),
+			)
+		}
+		if enabled && lib.needsSetup {
+			notice(pal, setupNotice(lib))
+		}
+	}, actions, nil)
 }
 
 // localCard 显示本地音源找到的歌曲和音乐文件夹。
-func (a *app) localCard(lib *library, p palette) {
+func (a *app) localCard(lib *library, pal *ui.Signal[palette]) {
 	folders := a.local.Folders()
 	enabled := a.sourceEnabled(lib)
 	status := T("Add the folders where your music lives")
@@ -63,17 +77,19 @@ func (a *app) localCard(lib *library, p palette) {
 	var body func()
 	if enabled && len(folders) > 0 {
 		body = func() {
-			ui.Column().Style(s.Gap(2), s.Margin(-6, -8)).Children(func() {
+			ui.Column().Style(style.Gap(2)).Children(func() {
 				for _, dir := range folders {
 					dir := dir
 					row := ui.Row().Key(dir).Style(
-						s.Height(36), s.Padding(0, 8, 0, 8), s.Gap(10), s.Radius(8), s.Align(s.Center),
-						s.Hover(s.Background(p.hover)),
+						style.MinHeight(36), style.Padding(6, 8), style.Gap(10), style.Radius(8), style.Align(style.Center),
+						style.Hover(style.Background(pal.Peek().hover)),
 					)
 					row.Children(func() {
-						ui.Icon(iconFolder).Style(s.Width(15), s.Height(15), s.TextColor(p.muted), s.NoShrink(true))
-						ui.Text(dir).Style(s.FontSize(12.5), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0))
-						iconButton(iconX, 13, p.muted, Tf("Remove %s", dir)).Key("remove").Tooltip(T("Remove")).OnClick(func() {
+						ui.Icon(iconFolder).Style(style.Width(15), style.Height(15), style.NoShrink(true), style.TextColor(func() style.Color { return pal.Get().muted }))
+						ui.Text(dir).TooltipTruncated().Style(
+							style.FontSize(libraryTextSize(12.5)), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0),
+						)
+						iconButton(iconX, 13, pal.Peek().muted, Tf("Remove %s", dir)).Key("remove").Tooltip(T("Remove")).OnClick(func() {
 							a.local.RemoveFolder(dir)
 							a.modelChanged()
 						})
@@ -82,70 +98,100 @@ func (a *app) localCard(lib *library, p palette) {
 			})
 		}
 	}
-	a.sourceFrame(p, lib, enabled, func() {
-		sourceTile(lib.id)
-	}, func() {
-		ui.Text(T("Local Files")).Style(s.FontSize(14.5), s.FontWeight(600), s.SingleLine(true))
-		ui.Text(status).Style(s.FontSize(12), s.TextColor(p.muted), s.SingleLine(true))
-	}, func() {
-		if enabled && len(folders) > 0 {
-			ui.Button(T("Rescan")).Key("rescan").Disabled(a.local.Scanning()).OnClick(func() {
-				a.local.Rescan()
-				a.modelChanged()
-			})
-		}
-		if enabled {
-			ui.Button(T("Add Folder…")).Key("add-folder").OnClick(func() {
+	var actions func()
+	if enabled {
+		actions = func() {
+			if len(folders) > 0 {
+				ui.Button(T("Rescan")).Key("rescan").Style(style.FontSize(libraryTextSize(13))).Disabled(a.local.Scanning()).OnClick(func() {
+					a.local.Rescan()
+					a.modelChanged()
+				})
+			}
+			ui.Button(T("Add Folder…")).Key("add-folder").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
 				a.addMusicFolder()
 			})
 		}
-		a.sourceSwitch(lib)
-	}, body)
+	}
+	ink := func() style.Color {
+		if enabled {
+			return pal.Get().text
+		}
+		return pal.Get().muted
+	}
+	a.sourceFrame(pal, lib, enabled, func() {
+		sourceTile(pal, lib.id)
+	}, func() {
+		ui.Text(T("Local Files")).Style(style.FontSize(libraryTextSize(14.5)), style.FontWeight(600), style.LineHeight(1.3), style.TextColor(ink))
+		ui.Text(status).Style(style.FontSize(libraryTextSize(12)), style.TextColor(func() style.Color { return pal.Get().muted }), style.LineHeight(1.35))
+	}, actions, body)
 }
 
-// sourceFrame 显示音源标识、说明、控制项和可选内容；停用时仅控制项保持不透明。
-func (a *app) sourceFrame(p palette, lib *library, enabled bool, tile, about, controls, body func()) {
+// sourceFrame 显示音源标识、说明、控制项和可选内容；停用时仅开关保持不透明。
+func (a *app) sourceFrame(pal *ui.Signal[palette], lib *library, enabled bool, tile, about, actions, body func()) {
+	c := ui.Current()
 	fade := float32(1)
 	if !enabled {
-		fade = 0.5
+		fade = 0.55
 	}
-	card := ui.Column().Style(s.Radius(16), s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline), s.Shadow(s.BoxShadow{X: 0, Y: 2, Blur: 6, Spread: 0, Color: s.RGBA(0, 0, 0, 0.03)}))
-	card.Children(func() {
-		ui.Row().Style(s.Padding(16, 18), s.Gap(14), s.Align(s.Center), s.MinHeight(sourceTileSize+32)).Children(func() {
-			ui.Box().Style(s.NoShrink(true), s.Opacity(fade)).Children(tile)
-			ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4), s.Opacity(fade)).Children(about)
-			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(controls)
+	header := func(withActions bool) {
+		ui.Row().Style(style.Padding(14, 16), style.Gap(14), style.Align(style.Center)).Children(func() {
+			ui.Box().Style(style.NoShrink(true), style.Opacity(fade)).Children(tile)
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(about)
+			if withActions && actions != nil {
+				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(actions)
+			}
+			ui.Box().Style(style.NoShrink(true)).Children(func() { a.sourceSwitch(lib) })
 		})
-		if body == nil {
-			return
-		}
-		ui.Box().Style(s.Height(1), s.Background(p.hairline))
-		ui.Column().Style(s.Padding(16, 18, 18, 18+sourceTileSize+14), s.Gap(14)).Children(body)
+	}
+	ui.DynamicOn(func() bool {
+		return settingsCardInnerWidth(c) < 400*textScaleNow(c)
+	}, func(stacked bool) {
+		ui.Column().Key("source-card-"+lib.id).Style(
+			style.Radius(uiPanelRadius),
+			style.Background(func() style.Color { return pal.Get().raised }),
+			style.BorderWidth(1),
+			style.BorderColor(func() style.Color { return pal.Get().hairline }),
+		).Children(func() {
+			header(!stacked && actions != nil)
+			if stacked && actions != nil {
+				ui.Box().Style(style.Width(style.Fill), style.Dynamic(func() style.Attr {
+					return style.Padding(0, 16, 14, 16)
+				})).Children(func() {
+					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.GapX(8), style.GapY(8), style.Align(style.Center)).Children(actions)
+				})
+			}
+			if body != nil {
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(func() style.Color { return pal.Get().hairline }))
+				ui.Column().Style(style.Padding(10, 16, 14, 16), style.Gap(10)).Children(body)
+			}
+		})
 	})
 }
 
-// sourceTile 使用统一的矢量音乐图标；未知音源使用耳机，标识不随名称改变。
-func sourceTile(id string) {
+// sourceTile 使用单一语义主题 tile，依靠矢量图标与完整名称区分音源。
+func sourceTile(pal *ui.Signal[palette], id string) {
 	icon := iconSourceHeadphones
-	top, bottom := s.RGB(48, 164, 155), s.RGB(25, 119, 128)
 	switch id {
 	case netease.ID:
 		icon = iconSourceCloud
-		top, bottom = s.RGB(241, 112, 124), s.RGB(206, 66, 96)
 	case local.ID:
 		icon = iconSourceLocal
-		top, bottom = s.RGB(111, 139, 240), s.RGB(86, 99, 201)
 	}
-	ui.Box().Style(s.Width(sourceTileSize), s.Height(sourceTileSize), s.Radius(13), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), ui.GradientFill(ui.LinearGradient{From: top, To: bottom, Angle: 150})).
-		Children(func() {
-			ui.Icon(icon).Style(s.Width(26), s.Height(26), s.TextColor(s.RGB(255, 255, 255)))
-		})
+	ui.Box().Style(
+		style.Width(sourceTileSize), style.Height(sourceTileSize), style.Radius(12), style.NoShrink(true),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Background(func() style.Color { return pal.Get().surface }),
+	).Children(func() {
+		ui.Icon(icon).Style(style.Width(24), style.Height(24), style.TextColor(func() style.Color { return pal.Get().accent }))
+	})
 }
 
 // notice 用强调色和圆点显示音源的前置要求。
-func notice(p palette, text string) {
-	ui.Row().Style(s.Gap(6), s.Align(s.Start), s.Margin(2, 0, 0, 0)).Children(func() {
-		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(p.accent), s.Margin(5, 0, 0, 0), s.NoShrink(true))
-		ui.Text(text).Style(s.FontSize(12), s.TextColor(p.accent), s.LineHeight(1.4), s.Shrink(1), s.MinWidth(0))
+func notice(pal *ui.Signal[palette], text string) {
+	ui.Row().Style(style.Gap(6), style.Align(style.Start), style.Margin(2, 0, 0, 0)).Children(func() {
+		ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Margin(6, 0, 0, 0), style.NoShrink(true),
+			style.Background(func() style.Color { return pal.Get().accent }))
+		ui.Text(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(func() style.Color { return pal.Get().accent }),
+			style.LineHeight(1.4), style.Shrink(1), style.MinWidth(0))
 	})
 }

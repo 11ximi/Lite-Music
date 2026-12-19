@@ -4,14 +4,14 @@ import (
 	"math"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 )
 
-// 封面墙显示队列，支持全向拖动、甩动惯性和触控板跟手滚动，点击封面播放；顶部封面逐渐模糊并融入当前歌曲区域。
+// 封面墙显示队列，支持全向拖动、甩动惯性和触控板跟手滚动，点击封面播放；
+// 顶部显示当前歌曲信息与两行歌词，卡片保持静止，不再摇摆、抬升或模糊背景。
 
 const (
 	wallTile  = 112
@@ -60,9 +60,9 @@ type wallLayout struct {
 	bounds     ui.Rect
 }
 
-// layWall 使首行避开顶部磨砂区、末行避开底部控制；长队列形成可双向移动的宽墙，短队列按所需宽度居中。
+// layWall 使长队列形成可双向移动的宽墙，短队列按所需宽度居中。
 func layWall(n int, w, h, top, foot float32) wallLayout {
-	const pad = 48
+	const pad = 40
 	fit := max(1, int((w-2*pad+wallGap)/wallPitch))
 	cols := max(min(n, fit), int(math.Ceil(math.Sqrt(float64(n)*2.5))))
 	cols = max(1, min(cols, n))
@@ -89,7 +89,7 @@ func (l wallLayout) cell(i int) ui.Point {
 	return ui.Point{X: float32(i%l.cols) * wallPitch, Y: float32(i/l.cols) * wallPitch}
 }
 
-// centre 计算使第 i 首封面尽量居于上下边界中间的偏移。
+// centre 计算使第 i 首封面尽量居于可移动区域中间的偏移。
 func (l wallLayout) centre(i int, w, h, top, foot float32) ui.Point {
 	at := l.cell(i)
 	return l.clamp(ui.Point{X: w/2 - at.X - wallTile/2, Y: (top+h-foot)/2 - at.Y - wallTile/2})
@@ -102,50 +102,8 @@ func (l wallLayout) shows(i int, off ui.Point, w, h, top, foot float32) bool {
 	return x >= 0 && x+wallTile <= w && y >= top && y+wallTile <= h-foot
 }
 
-// wallPane 铺满播放页，当前歌曲在上方，控制在底部。
-func (a *app) wallPane(accentFn func() s.Color, pointerIn *ui.Signal[bool]) {
-	c := ui.Current()
-	// 当前歌曲从左上标签栏下方开始。
-	topFn := func() float32 { return topBarOf(c) + npTabsHeight }
-	songHFn := func() float32 { return min(max(c.Size().Get().Height*0.36, 200), 320) }
-	// 墙面延伸到磨砂区下方，但静止时首尾行避开顶部磨砂和底部模糊区。
-	const frost, foot = 72, 112
-	wallYFn := func() float32 { return topFn() + songHFn() - frost/2 }
-	a.wall(wallYFn, func() float32 { return c.Size().Get().Width }, func() float32 { return c.Size().Get().Height - wallYFn() }, frost, foot, frost)
-	// 封面向上时逐渐模糊并叠加同一背景，磨砂顶部完全不透明，与上方无缝衔接。
-	frostBox := a.npRise(ui.Box().Key("wall-frost"), 2).Style(
-		s.Position(s.Absolute),
-		s.Top(func() s.Length { return s.Px(wallYFn()) }),
-		s.Left(0), s.Right(0), s.Height(frost),
-	).PassThrough(true).
-		Material(glass.Blur{Radius: 16, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 180}}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			sz := c.Size().Peek()
-			a.backdropOver(p, ui.Rect{W: sz.Width, H: sz.Height}, r, func(t float32) float32 {
-				return 1 - smoothstep(0.1, 0.85, t)
-			})
-		})
-	// 控件下方的封面模糊并大幅淡出，保证控制可读。
-	footBox := a.npRise(ui.Box().Key("wall-foot"), 2).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(foot)).PassThrough(true).
-		Material(glass.Blur{Radius: 14, Mask: &ui.LinearGradient{From: s.RGB(0, 0, 0), To: s.Transparent, Angle: 0}}).
-		Draw(func(p *ui.Painter, r ui.Rect) {
-			sz := c.Size().Peek()
-			a.backdropOver(p, ui.Rect{W: sz.Width, H: sz.Height}, r, func(t float32) float32 { return 0.7 * smoothstep(0, 0.9, t) })
-		})
-	ui.Effect(func() {
-		a.watchModel()
-		a.watchPlay()
-		c.Size().Get()
-		frostBox.Repaint()
-		footBox.Repaint()
-	})
-	a.wallSong(topFn, songHFn)
-	a.wallBar(accentFn)
-	a.npRise(reveal(npTabsRow(), pointerIn), 0).Children(func() { a.paneTabs() })
-}
-
-// wallSong 在墙面上方显示呼吸封面、曲名、当前歌词和下一行。
-func (a *app) wallSong(topFn, hFn func() float32) {
+// wallSong 在墙面上方显示当前封面的静态信息、操作与两行歌词。
+func (a *app) wallSong(l npLayout, p palette) {
 	c := ui.Current()
 	pl := a.pl
 	lyricTick := ui.NewSignal(uint64(0))
@@ -171,89 +129,35 @@ func (a *app) wallSong(topFn, hFn func() float32) {
 		pos := pl.Position()
 		cur := lyrics.Index(lines, pos)
 		if cur+1 < len(lines) {
-			delay := max(time.Millisecond, lines[cur+1].At-pos+20*time.Millisecond)
-			lyricCancel = c.After(delay, func() {
+			lyricCancel = c.After(max(time.Millisecond, lines[cur+1].At-pos+20*time.Millisecond), func() {
 				lyricCancel = nil
 				lyricTick.Set(lyricTick.Peek() + 1)
 			})
 		}
 	})
 
+	coverSize := min(float32(96), l.wallHeaderH-16)
+	if coverSize < 56 {
+		coverSize = 56
+	}
 	ui.Row().Key("wall-song").Style(
-		s.Position(s.Absolute),
-		s.Top(func() s.Length { return s.Px(topFn()) }),
-		s.Left(0), s.Right(0),
-		s.Height(func() s.Length { return s.Px(hFn()) }),
-		s.Padding(0, 72), s.Gap(36), s.Justify(s.Center), s.Align(s.Center),
+		s.Width(s.Fill), s.Height(l.wallHeaderH), s.NoShrink(true), s.MinWidth(0),
+		s.Padding(8, 0), s.Gap(16), s.Align(s.Center),
 	).Children(func() {
-		// 此处不使用可倾斜甩动的播放页封面，指针应移动墙面。
-		sizeFn := func() float32 { return hFn() - 48 }
-		// 飞入按角落缩放，呼吸按中心缩放，因此用两层容器分开处理。
-		fly := ui.Box().Key("wall-song-cover").Style(
-			s.Width(func() s.Length { return s.Px(sizeFn()) }),
-			s.Height(func() s.Length { return s.Px(sizeFn()) }),
-			s.NoShrink(true),
-		)
-		a.npMorph(fly).Children(func() {
-			cov := ui.Box().Style(
-				s.Width(s.Fill), s.Height(s.Fill),
-				s.Radius(func() float32 { return a.npRadius(16, sizeFn()) }),
-				s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 50, Spread: -12, Color: s.RGBA(0, 0, 0, 0.55)}),
-			)
-			a.npBreathe(cov, func() float32 {
-				a.watchPlay()
-				if !pl.Playing() {
-					return 0.92
-				}
-				return 1
-			})
-			bmpFn := func() *ui.Bitmap {
-				a.watchModel()
-				a.watchPlay()
-				tr := pl.Current()
-				if tr == nil {
-					return nil
-				}
-				return bitmap(a.art.get(sized(tr.Album.ImageURL, 600), true))
+		ui.DynamicOn(func() uint64 {
+			return a.watchModel() ^ (a.watchPlay() << 1)
+		}, func(uint64) {
+			tr := pl.Current()
+			if tr == nil {
+				return
 			}
-			inAnim := coverFade(bmpFn)
-			cov.Style(s.Background(func() s.Color {
-				if inAnim.Get() < 1 {
-					return white.Alpha(0.08)
-				}
-				return s.Transparent
-			}))
-			cov.Children(func() {
-				ui.DynamicOn(bmpFn, func(bmp *ui.Bitmap) {
-					if bmp == nil {
-						return
-					}
-					ui.Image(bmp).Fit(ui.Cover).Style(
-						s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
-						s.Radius(func() float32 { return a.npRadius(16, sizeFn()) }),
-						ui.LiveOpacity(inAnim),
-					)
-				})
-			})
+			a.cover(tr.Album.ImageURL, 240, coverSize, 12).Style(s.NoShrink(true))
 		})
-		a.npRise(ui.Column().Style(s.Width(440), s.Shrink(1), s.MinWidth(0), s.Gap(4)), 1).Children(func() {
-			ui.DynamicOn(func() uint64 {
-				return a.watchModel() ^ (a.watchPlay() << 1)
-			}, func(uint64) {
-				tr := pl.Current()
-				if tr == nil {
-					return
-				}
-				if r := pl.Radio(); r != "" {
-					a.radioChip(r)
-				}
-				ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Text(tr.Name).Style(s.FontSize(26), s.FontWeight(800), s.LetterSpacing(-0.4), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
-					a.likeButton(tr, 20, white.Alpha(0.7)).Key("like")
-					a.songMenu(tr, 20, white.Alpha(0.7)).Key("more").Style(s.Margin(0, -8, 0, 0))
-				})
-				a.artistLinks(tr, white.Alpha(0.6), white, true).Style(s.FontSize(14), s.SingleLine(true))
-			})
+		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(0)).Children(func() {
+			a.npTitleRow(l.titleRowH, float32(20), 32, p)
+			ui.Box().Style(s.Height(4))
+			a.npMetaRow(l.metaRowH, l.metaFont, p)
+			ui.Box().Style(s.Height(8))
 			type lyricPair struct {
 				sung, next, lang string
 				hasNext          bool
@@ -273,33 +177,37 @@ func (a *app) wallSong(topFn, hFn func() float32) {
 					lp.sung = lines[cur].Text
 				}
 				if cur+1 < len(lines) {
-					lp.next = lines[cur+1].Text
-					lp.hasNext = true
+					lp.next, lp.hasNext = lines[cur+1].Text, true
 				}
 				return lp
 			}, func(lp lyricPair) {
 				if lp.sung == "" && !lp.hasNext {
 					return
 				}
-				ui.Text(lp.sung).Lang(lp.lang).Style(s.FontSize(17), s.FontWeight(700), s.TextColor(white.Alpha(0.85)), s.MaxLines(2), s.Margin(14, 0, 0, 0))
+				ui.Text(lp.sung).Lang(lp.lang).TooltipTruncated().Style(
+					s.Width(s.Fill), s.MinWidth(0), s.FontSize(libraryTextSize(16)), s.FontWeight(600),
+					s.SingleLine(true), s.TextColor(p.text),
+				)
 				if lp.hasNext {
-					ui.Text(lp.next).Lang(lp.lang).Style(s.FontSize(14), s.FontWeight(600), s.TextColor(white.Alpha(0.38)), s.SingleLine(true))
+					ui.Text(lp.next).Lang(lp.lang).TooltipTruncated().Style(
+						s.Width(s.Fill), s.MinWidth(0), s.FontSize(libraryTextSize(13)), s.FontWeight(500),
+						s.SingleLine(true), s.TextColor(p.muted),
+					)
 				}
 			})
 		})
 	})
 }
 
-// wall 将封面放入给定区域，首行留 top、末行留 foot，顶部磨砂高 frost。
-func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
-	c := ui.Current()
+// wall 将封面网格放入给定区域，卡片保持静止，仅保留拖动、抛掷惯性和触控板滚动。
+func (a *app) wall(w, h float32, _ func() float32, p palette) {
 	pl, ws := a.pl, &a.wallState
 	ws.ensureSignals()
 
 	layoutFn := func() wallLayout {
 		a.watchModel()
 		a.watchPlay()
-		return layWall(len(pl.Queue()), wFn(), hFn(), top, foot)
+		return layWall(len(pl.Queue()), w, h, 0, 0)
 	}
 	playingIdxFn := func() int {
 		a.watchModel()
@@ -330,29 +238,26 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 		if tk == ws.track {
 			return
 		}
-		w, h := ui.Untrack(wFn), ui.Untrack(hFn)
-		l := layWall(len(pl.Queue()), w, h, top, foot)
+		l := layWall(len(pl.Queue()), w, h, 0, 0)
 		if ws.track == "" {
 			ws.setPan(ui.Point{})
-			ws.setOff(l.centre(playing, w, h, top, foot))
+			ws.setOff(l.centre(playing, w, h, 0, 0))
 			ws.shown = ws.off
 			ws.shownSig.Set(ws.off)
-		} else if !l.shows(playing, addPoint(ws.shown, ws.pan), w, h, top, foot) {
-			ws.setOff(subPoint(l.centre(playing, w, h, top, foot), ws.pan))
+		} else if !l.shows(playing, addPoint(ws.shown, ws.pan), w, h, 0, 0) {
+			ws.setOff(subPoint(l.centre(playing, w, h, 0, 0), ws.pan))
 		}
 		ws.track = tk
 		syncBounds()
 	}
 
-	ui.Watch(ws.shownSig.Get, func(p, _ ui.Point) {
-		ws.shown = p
+	ui.Watch(ws.shownSig.Get, func(pt, _ ui.Point) {
+		ws.shown = pt
 	})
-	ui.Watch(ws.offSig.Get, func(p, _ ui.Point) {
-		ws.off = p
+	ui.Watch(ws.offSig.Get, func(pt, _ ui.Point) {
+		ws.off = pt
 	})
 	ui.Watch(func() uint64 {
-		wFn()
-		hFn()
 		ws.panSig.Get()
 		return a.watchModel() ^ (a.watchPlay() << 1)
 	}, func(_, _ uint64) {
@@ -360,40 +265,10 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 		syncBounds()
 	})
 
-	// 播放时各行摆动，暂停后归稳。
-	swayTick := ui.NewSignal(uint64(0))
-	var swayCancel func()
-	ui.OnCleanup(func() {
-		if swayCancel != nil {
-			swayCancel()
-			swayCancel = nil
-		}
-	})
-	ui.Effect(func() {
-		a.watchPlay()
-		swayTick.Get()
-		reduce := c.Preferences().ReduceMotion
-		if swayCancel != nil {
-			swayCancel()
-			swayCancel = nil
-		}
-		if pl.Playing() && !reduce {
-			_, turn := rowSwayTarget(0, c.Now())
-			swayCancel = c.After(max(time.Millisecond, turn), func() {
-				swayCancel = nil
-				swayTick.Set(swayTick.Peek() + 1)
-			})
-		}
-	})
-
-	// 裁剪区域固定，只允许封面进入磨砂区，不能越过顶部覆盖歌曲信息。
 	area := ui.Box().Key("wall").Style(
-		s.Position(s.Absolute),
-		s.Top(func() s.Length { return s.Px(yFn()) }),
-		s.Left(0), s.Right(0), s.Bottom(0),
-		s.Overflow(s.Clip),
+		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
+		s.Overflow(s.Clip), s.Background(p.paper()),
 	)
-	a.npRise(area, 2)
 	// 触控板和滚轮直接移动墙面，沿用输入的惯性距离。
 	area.OnScroll(func(ev ui.ScrollEvent) bool {
 		l := ui.Untrack(layoutFn)
@@ -407,34 +282,20 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 	area.Children(func() {
 		draggingSig := ui.NewSignal(false)
 		hoverSig := ui.NewSignal(-1)
-		pressedSig := ui.NewSignal(false)
-		rowAnims := make(map[int]*ui.Animated)
 
 		hitTile := func(px, py float32) int {
-			if px < 0 || py < 0 {
-				return -1
-			}
-			h := ui.Untrack(hFn)
-			at := addPoint(ws.shown, ws.pan)
-			if at.Y+py <= frost/2 || at.Y+py >= h-foot {
+			if px < 0 || py < 0 || px > w || py > h {
 				return -1
 			}
 			r := int(py / wallPitch)
 			if py-float32(r)*wallPitch >= wallTile {
 				return -1
 			}
-			x := px
-			if anim, ok := rowAnims[r]; ok {
-				x -= anim.Peek()
-			}
-			if x < 0 {
-				return -1
-			}
-			col := int(math.Floor(float64(x / wallPitch)))
+			col := int(math.Floor(float64(px / wallPitch)))
 			queue := pl.Queue()
-			l := layWall(len(queue), ui.Untrack(wFn), h, top, foot)
+			l := layWall(len(queue), w, h, 0, 0)
 			i := r*l.cols + col
-			if col >= l.cols || i >= len(queue) || x-float32(col)*wallPitch >= wallTile {
+			if col >= l.cols || i >= len(queue) || px-float32(col)*wallPitch >= wallTile {
 				return -1
 			}
 			return i
@@ -445,8 +306,8 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 			s.Width(func() s.Length { return s.Px(float32(layoutFn().cols) * wallPitch) }),
 			s.Height(func() s.Length { return s.Px(float32(layoutFn().rows) * wallPitch) }),
 			ui.LivePose(func() s.Transform {
-				p := ws.panSig.Get()
-				return s.Transform{X: p.X, Y: p.Y}
+				pt := ws.panSig.Get()
+				return s.Transform{X: pt.X, Y: pt.Y}
 			}),
 			s.Cursor(func() s.CursorShape {
 				if hoverSig.Get() >= 0 && !draggingSig.Get() {
@@ -458,7 +319,7 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 			Bounds:    boundsRect,
 			Dragging:  draggingSig,
 			Shown:     ws.shownSig,
-			Snap:      func(p ui.Point) ui.Point { return p },
+			Snap:      func(pt ui.Point) ui.Point { return pt },
 			Animation: wallGlide,
 		})
 
@@ -485,7 +346,6 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 					downBtn = true
 					movedFar = false
 					downWin = ev.Window
-					pressedSig.Set(true)
 					hoverSig.Set(hitTile(ev.X, ev.Y))
 				}
 			case ui.PointerMove:
@@ -499,7 +359,6 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 					wasMoved := movedFar
 					downBtn = false
 					movedFar = false
-					pressedSig.Set(false)
 					if !wasMoved {
 						hit := hitTile(ev.X, ev.Y)
 						playing := ui.Untrack(playingIdxFn)
@@ -514,24 +373,16 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 			case ui.PointerCancel:
 				downBtn = false
 				movedFar = false
-				pressedSig.Set(false)
 			}
 		})
 
-		type rowRange struct {
-			r0, r1 int
-			cols   int
-		}
+		type rowRange struct{ r0, r1 int }
 		visibleRows := ui.NewMemo(func() rowRange {
 			l := layoutFn()
-			h := hFn()
 			at := addPoint(ws.shownSig.Get(), ws.panSig.Get())
 			r0 := max(0, int(math.Floor(float64(-at.Y/wallPitch))))
 			r1 := min(l.rows-1, int(math.Floor(float64((h-at.Y)/wallPitch))))
-			for r0 <= r1 && at.Y+float32(r0)*wallPitch+wallTile < frost*0.1 {
-				r0++
-			}
-			return rowRange{r0: r0, r1: r1, cols: l.cols}
+			return rowRange{r0: r0, r1: r1}
 		})
 		rowKeys := ui.NewMemoFunc(func() []int {
 			rr := visibleRows.Get()
@@ -554,58 +405,23 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 			}
 			return true
 		})
-
-		type colRange struct {
-			c0, c1 int
-		}
+		type colRange struct{ c0, c1 int }
 		visibleCols := ui.NewMemo(func() colRange {
 			l := layoutFn()
-			w := wFn()
 			at := addPoint(ws.shownSig.Get(), ws.panSig.Get())
-			c0 := max(0, int(math.Floor(float64((-at.X-wallSway)/wallPitch))))
-			c1 := min(l.cols-1, int(math.Floor(float64((w-at.X+wallSway)/wallPitch))))
+			c0 := max(0, int(math.Floor(float64(-at.X/wallPitch))))
+			c1 := min(l.cols-1, int(math.Floor(float64((w-at.X)/wallPitch))))
 			return colRange{c0: c0, c1: c1}
 		})
 
 		plane.Children(func() {
 			ui.For(rowKeys, func(r int) wallRow { return wallRow(r) }, func(r int) {
-				rowAnim := ui.NewAnimated(0, ui.Animation{Duration: wallSwayHalf, Ease: ui.EaseInOut})
-				rowAnims[r] = rowAnim
-				ui.OnCleanup(func() {
-					delete(rowAnims, r)
-				})
-				syncRowSway := func() {
-					if pl.Playing() && !c.Preferences().ReduceMotion {
-						to, _ := rowSwayTarget(r, c.Now())
-						rowAnim.Animate(to, ui.Animation{Duration: wallSwayHalf, Ease: ui.EaseInOut})
-					} else {
-						rowAnim.Animate(0, ui.Animation{Spring: ui.SpringOptions{Duration: 1200 * time.Millisecond}})
-					}
-				}
-				untrack(syncRowSway)
-				ui.Watch(func() uint64 {
-					a.watchPlay()
-					reduce := uint64(0)
-					if c.Preferences().ReduceMotion {
-						reduce = 1
-					}
-					playing := uint64(0)
-					if pl.Playing() {
-						playing = 1
-					}
-					return (swayTick.Get() << 2) | (playing << 1) | reduce
-				}, func(_, _ uint64) {
-					syncRowSway()
-				})
-
 				row := ui.Box().Key(wallRow(r)).Style(
 					s.Position(s.Absolute),
 					s.Top(float32(r)*wallPitch), s.Left(0),
 					s.Width(func() s.Length { return s.Px(float32(layoutFn().cols) * wallPitch) }),
 					s.Height(wallTile),
-					ui.LivePose(ui.AnimatedPose{X: rowAnim}),
 				)
-
 				tileIndices := ui.NewMemoFunc(func() []int {
 					a.watchModel()
 					a.watchPlay()
@@ -635,10 +451,9 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 					}
 					return true
 				})
-
 				row.Children(func() {
 					ui.For(tileIndices, func(i int) int { return i }, func(i int) {
-						a.wallTile(i, r, layoutFn, playingIdxFn, hoverSig, pressedSig)
+						a.wallTile(i, r, layoutFn, playingIdxFn, hoverSig, p)
 					})
 				})
 			})
@@ -649,45 +464,15 @@ func (a *app) wall(yFn, wFn, hFn func() float32, top, foot, frost float32) {
 // wallRow 为行提供稳定键。
 type wallRow int
 
-const (
-	wallSway     = 36
-	wallSwayHalf = 7 * time.Second
-)
-
-// rowSwayTarget 计算当前摆动目标与反向时间，相邻行方向相反。
-func rowSwayTarget(r int, now time.Time) (float32, time.Duration) {
-	half := int64(wallSwayHalf)
-	k := now.UnixNano() / half
-	to := float32(wallSway)
-	if (k+int64(r))%2 != 0 {
-		to = -to
-	}
-	return to, time.Duration(half - now.UnixNano()%half)
-}
-
-// wallTile 绘制队列封面，当前歌曲加环突出，悬停时显示信息。
-func (a *app) wallTile(i, r int, layoutFn func() wallLayout, playingIdxFn func() int, hoverSig *ui.Signal[int], pressedSig *ui.Signal[bool]) {
+func (a *app) wallTile(i, r int, layoutFn func() wallLayout, playingIdxFn func() int, hoverSig *ui.Signal[int], p palette) {
 	pl := a.pl
 	queue := pl.Queue()
 	if i < 0 || i >= len(queue) {
 		return
 	}
 	tr := queue[i]
-	isPlayingFn := func() bool { return playingIdxFn() == i }
-	isHoveredFn := func() bool { return hoverSig.Get() == i }
-	liftAnim := ui.AnimateTo(func() float32 {
-		switch {
-		case isPlayingFn():
-			return 1.08
-		case isHoveredFn() && pressedSig.Get():
-			return 0.96
-		case isHoveredFn():
-			return 1.04
-		default:
-			return 1
-		}
-	}, ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond, Bounce: 0.2}})
-
+	playing := func() bool { return playingIdxFn() == i }
+	hovered := func() bool { return hoverSig.Get() == i }
 	attrs := []s.Attr{
 		s.Position(s.Absolute),
 		s.Left(func() s.Length {
@@ -695,91 +480,62 @@ func (a *app) wallTile(i, r int, layoutFn func() wallLayout, playingIdxFn func()
 			col := i - r*l.cols
 			return s.Px(float32(col) * wallPitch)
 		}),
-		s.Top(0), s.Width(wallTile), s.Height(wallTile), s.Radius(12),
-		ui.LivePose(ui.AnimatedPose{Scale: liftAnim}),
-		s.Dynamic(func() s.Attr {
-			if isPlayingFn() {
-				return s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 30, Spread: -8, Color: s.RGBA(0, 0, 0, 0.6)})
+		s.Top(0), s.Width(wallTile), s.Height(wallTile), s.Radius(8),
+		s.Background(func() s.Color {
+			switch {
+			case playing():
+				return p.selected
+			case hovered():
+				return p.hover
+			default:
+				return p.surface
 			}
-			return s.Attr{}
+		}),
+		s.BorderWidth(func() float32 {
+			if playing() {
+				return 2
+			}
+			return 1
+		}),
+		s.BorderColor(func() s.Color {
+			if playing() {
+				return p.accent
+			}
+			return p.hairline
 		}),
 	}
+	tip := tr.Name
 	if tr.Unavailable {
-		attrs = append(attrs, s.Opacity(0.4))
+		tip += " · " + T("This song isn't available")
+	} else if names := tr.ArtistNames(); names != "" {
+		tip += " · " + names
 	}
-	tile := ui.Box().Key(i).Style(attrs...).Label(tr.Name).ContextMenu(a.songItems(&tr, ""))
+	tile := ui.Box().Key(i).Label(tr.Name).Tooltip(tip).Style(attrs...).ContextMenu(a.songItems(&tr, ""))
 	tile.Children(func() {
-		ui.DynamicOn(func() *ui.Bitmap {
-			a.watchModel()
-			return bitmap(a.art.get(sized(tr.Album.ImageURL, 240), false))
-		}, func(*ui.Bitmap) {
-			a.cover(tr.Album.ImageURL, 240, wallTile, 12)
-		})
-		ui.Show(isHoveredFn, func() {
-			// 名称和歌手绘制在封面底部阴影上，随封面一起移动。
+		const inset = float32(3)
+		a.cover(tr.Album.ImageURL, 240, wallTile-2*inset, 6).Style(
+			s.Position(s.Absolute), s.Top(inset), s.Left(inset),
+		)
+		ui.Show(hovered, func() {
+			// 名称与歌手画在不透明主题条上，不再依赖覆盖封面的黑色渐变。
 			ui.Column().Key("caption").Style(
-				s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
-				s.Radius(12), s.Padding(8), s.Gap(1), s.Justify(s.End), s.TextColor(white),
-				ui.GradientFill(ui.LinearGradient{From: s.RGBA(0, 0, 0, 0.78), To: s.Transparent, Angle: 0}),
+				s.Position(s.Absolute), s.Left(inset), s.Right(inset), s.Bottom(inset),
+				s.Padding(5, 6), s.Radius(4), s.Gap(1), s.Background(p.raised),
+				s.BorderWidth(1), s.BorderColor(p.hairline),
 			).PassThrough(true).Children(func() {
-				ui.Text(tr.Name).Style(s.FontSize(12), s.FontWeight(700), s.SingleLine(true))
-				if names := tr.ArtistNames(); names != "" {
-					ui.Text(names).Style(s.FontSize(10.5), s.TextColor(white.Alpha(0.7)), s.SingleLine(true))
+				ui.Text(tr.Name).TooltipTruncated().Style(
+					s.Width(s.Fill), s.FontSize(libraryTextSize(10.5)), s.FontWeight(600),
+					s.SingleLine(true), s.TextColor(p.text),
+				)
+				if tr.Unavailable {
+					ui.Text(T("This song isn't available")).Style(
+						s.Width(s.Fill), s.FontSize(libraryTextSize(9.5)), s.SingleLine(true), s.TextColor(p.accent),
+					)
+				} else if names := tr.ArtistNames(); names != "" {
+					ui.Text(names).TooltipTruncated().Style(
+						s.Width(s.Fill), s.FontSize(libraryTextSize(9.5)), s.SingleLine(true), s.TextColor(p.muted),
+					)
 				}
-			})
-		})
-		ui.Show(isPlayingFn, func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Radius(12), s.BorderWidth(2), s.BorderColor(white.Alpha(0.9))).PassThrough(true)
-		})
-	})
-}
-
-// wallBar 在墙面底部显示进度及居中的播放控制。
-func (a *app) wallBar(accentFn func() s.Color) {
-	c := ui.Current()
-	pl := a.pl
-	clockTick := ui.NewSignal(uint64(0))
-	var tickCancel func()
-	ui.OnCleanup(func() {
-		if tickCancel != nil {
-			tickCancel()
-			tickCancel = nil
-		}
-	})
-	ui.Effect(func() {
-		a.watchPlay()
-		clockTick.Get()
-		if tickCancel != nil {
-			tickCancel()
-			tickCancel = nil
-		}
-		if pl.Playing() {
-			tickCancel = c.After(250*time.Millisecond, func() {
-				tickCancel = nil
-				clockTick.Set(clockTick.Peek() + 1)
-			})
-		}
-	})
-
-	a.npRise(ui.Column().Key("wall-bar").Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(0, 48, 24, 48), s.Gap(10)), 3).Children(func() {
-		ui.DynamicOn(accentFn, func(accent s.Color) {
-			a.scrubber(&a.npScrub, white.Alpha(0.18), white.Alpha(0.9), 14, accent.Mix(white, 0.35)).Key("np-scrub")
-		})
-		ui.Row().Style(s.Gap(14), s.Align(s.Center)).Children(func() {
-			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				ui.Text(func() string {
-					a.watchPlay()
-					clockTick.Get()
-					return clock(pl.Position())
-				}).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(white.Alpha(0.5)))
-			})
-			a.transport(white, white.Alpha(0.45), white, 22)
-			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.End)).Children(func() {
-				ui.Text(func() string {
-					a.watchPlay()
-					clockTick.Get()
-					return "-" + clock(pl.Duration()-pl.Position())
-				}).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(white.Alpha(0.5)))
 			})
 		})
 	})
