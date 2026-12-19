@@ -329,6 +329,20 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 集成状态：实现提交 `52184a2`、测试阈值提交 `ec295d3`；[远端 CI 50522674519](https://github.com/11ximi/Lite-Music/actions/runs/50522674519) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
 - 限制：无头截图和 Windows 原生无窗口测试不替代真实窗口 DPI、中文字体回退、系统焦点/读屏、拖动与 Tooltip 实机验收；Linux 平台过滤下 Window Material 行未在截图中覆盖。非阻塞备注 Window Material 选项英文字面量未走 `i18n.T` 为既有问题，留后续处理。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
+## 阶段 6 第二批实施记录
+
+实现 PR：[#37](https://github.com/11ximi/Lite-Music/pull/37)，分支 `feat/arc-dialogs`，目标 `dev/2.0`，基于 `a7d9f28`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#36](https://github.com/11ximi/Lite-Music/pull/36)。本批仅统一四个模态弹窗：登录、关闭主窗确认、歌单新建/重命名与删除确认；共享菜单/浮层与 Toast 体系、其余阶段 6 组件继续后续批次，阶段 6 不整体完成。
+
+- 共享模态壳：新增 `ui_dialog.go`，面板改用不透明 `p.raised`、1 DIP `p.controlBorder`、`14` 圆角与轻量 `{0,8,24,-4:p.cardShade}` 投影；浅/深 scrim 为 0.35/0.50 纯压暗，无模糊、无材质透底。宽度 `min(自然宽 360/420, 视口−32)`、最大高度 `视口−32`；标题 `17×S/700/1.3`、正文/错误 `13×S/1.45`、输入 `14×S`、按钮 `14×S` 且 Auto 高/MinHeight36；全部只用一次 `libraryTextSize` 缩放，删除 `Animate/Enter/Exit` 与按下缩放。
+- 滚动与动作层：标题、正文/输入/二维码放入独立 `ScrollView`，底部动作栏固定；溢出时保留可见滚动条并支持滚轮与 PageUp/PageDown/Home/End/Space（焦点停在 Cancel 等动作上时也可滚）；按钮按 `p.accent` 主操作、`p.surface+controlBorder` 次操作、GapX10/GapY8 `Wrap` 自然换行，禁用 50% 且不可聚焦。
+- 登录：保留 `signInSettle=250ms`、`effWaiting`、全部字符串与 `inSettings` 归属；错误正文改 `p.accent`，等待/帮助保持 `p.muted`；用不可见帮助文案高度预留正文槽，隐藏 Sign In 时保留同宽占位并把焦点移回 Cancel，避免面板与动作跳动。二维码固定 208×208 白底、静区 14、不随主题染色或缩小；新增 `Sign-in QR Code` 无障碍标签及中文译文。
+- 焦点与键盘：关闭/删除/登录初始焦点 Cancel（`AutoFocus(FocusOptions{FocusVisible:true})`），命名保持输入框 AutoFocus；删除与关闭直接 Enter 不执行危险操作，Tab 不逃出模态；Esc/遮罩/Cancel 关闭并返回触发控件（More、侧栏歌单行、New Playlist、设置源卡与账号登录入口均有测试）；登录仅 Cancel 调用 `closeSignInPage`，Esc/遮罩只收起并保留网页；模态打开期间窗口/外部快捷键被拦截。新增 `dialogRev` 只驱动弹窗状态，弹窗开合不再重建主内容，修复 More 触发后焦点丢失。
+- 托盘不可用反馈：保留窗口不关闭、不写记住选择；640×420@200% 下原视口 Toast 会遮住 Cancel 中心，改为滚动区与动作栏之间的固定 `p.accent` 错误槽（始终可见、动作仍可点击）；非模态直接托盘关闭仍保留视口 Toast。保留面板/输入/复选框既有 key 与动作顺序。
+- 验证：新增 `TestArcDialog*` 覆盖尺寸/圆角/hairline/scrim 无模糊像素与 `p.raised` 不透明、TextScale 增长、QR 固定 208 与顶/底滚动、长中文无空格删除消息换行、初始/Tab/Esc/Enter/焦点返回、登录 250ms 前后与 `p.accent` 错误、托盘失败错误槽、外部快捷键拦截与空闲零帧；目标连续 `-count=5` 通过（`/tmp/lite-arc-dialogs/target-count5.log`）。`make check` 通过（格式/版本/模块、Go/MyGo vet、全量纯 Go 测试与六平台交叉编译；`/tmp/lite-arc-dialogs/make-check-final.log`）。Windows amd64 原生无窗口目标连续 5 次与 `internal/app` 全量通过（`/tmp/lite-arc-dialogs/windows-target.log`、`windows-app-final.log`）。首次远端 Windows CI 暴露测试在异步歌单创建启动前立即断言调用次数（`Enter did not submit once: 0`），改为等待启动通道后复跑；未改生产逻辑（`f97c7bf`）。
+- 截图与验收：同夹具前后各 159 张，`/tmp/lite-arc-dialogs/before` 来自 `a7d9f28` 隔离工作树，`/tmp/lite-arc-dialogs/after` 为 `MM_FRAMES` 导出；覆盖主窗 `900×600/640×420`、设置 `780×640/640×420`、浅深 × `100/200%`、150% 抽样，以及登录 idle/等待前后/错误/QR 顶底、关闭普通/remember/Remember 焦点/托盘错误/壁纸/玻璃、命名空/已输入/长名/`Creating…`、删除普通/长空格/长中文无空格顶底/Delete 焦点。产品经理目检 40 余张重点图并对照前图后结论：“验收通过，可交付”。
+- 非阻塞观察与限制：640×420@200% 托盘错误出现后 Remember 复选框在滚动区下方需滚动可见（错误与动作始终可见）；`Creating…` 文案使主按钮自然变宽约 30px；极窄 200% 下三个动作换为两行；长重命名在单行输入框内随光标横向滚动，属既有输入行为。Windows 真实 DPI、字体回退、系统焦点/读屏、拖动与 Tooltip 仍待实机验证；也未创建 tag/Release 或合并 PR。
+- 集成状态：实现提交 `25e1adc`、测试等待修复 `f97c7bf`；[远端 CI 50529881802](https://github.com/11ximi/Lite-Music/actions/runs/50529881802) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
+
 ## 验收与最终合入条件
 
 每个功能 PR 先完成 `make check`，保留全部必需 CI，并为新交互增加 Tester 测试；新增 UI 测试 `-count=5`。`tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 仍要求无异常。界面变化导出 `MM_FRAMES` 并看图，由产品经理验收；文档与工作流改动不假造界面截图。
@@ -344,4 +358,4 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 总 PR 回 `main` 前还需：同步稳定分支修复，三个必需检查通过，所有计划交付页面完成产品与截图验收，记录兼容性和设置迁移，完成 Windows 11 安装包播放/托盘/媒体键/快捷键/桌面歌词冒烟。标题栏拖动/最大化/Snap、`100/125/150/200% DPI`、文本缩放、多屏、透明关闭、高对比度、reduced-motion 按实际支持范围给出结果。macOS/Linux 只有 CI 证据时仍标注实验性；编译或 PNG 不能代替真机验证。
 
-当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，其余设置浮层、登录/弹窗/Toast 与阶段 7 待实施。本轮未改包版本或创建发布 tag。
+当前阶段 1 至阶段 3 已完成实现和本地/截图验收，阶段 0–3 的集成状态以各自 PR 为准；阶段 4 前六批已完成实现、本地检查与截图验收，页面状态适配已完成，待各 PR 集成与真机验收后整体判断阶段完成；阶段 5 播放栏、播放页与桌面歌词三批均已实现并通过本地/截图验收，待 PR 集成与 Windows 真机验收后整体判断阶段完成；阶段 6 第一批设置窗口与设置页、第二批模态弹窗均已实现并通过本地/Windows 无窗口检查与前后截图验收，待 PR 集成与 Windows 真机验收，共享菜单/浮层、Toast 收口与阶段 7 待实施。本轮未改包版本或创建发布 tag。
