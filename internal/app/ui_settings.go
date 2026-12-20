@@ -1256,7 +1256,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 			})
 			if s.DesktopLyricsColor == "custom" {
 				customWidth := func(_ *ui.Context, scale float32) float32 {
-					return max(190, 120*scale+52)
+					return max(190, 120*scale+60)
 				}
 				row(T("Custom Lyrics Color"), "", func() {
 					c := ui.Current()

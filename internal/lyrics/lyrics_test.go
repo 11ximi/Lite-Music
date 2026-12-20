@@ -1,6 +1,7 @@
 package lyrics
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -33,11 +34,19 @@ func TestSpreadWords(t *testing.T) {
 	for _, x := range w {
 		got = append(got, x.Text)
 	}
-	if len(w) != 4 || got[0] != "我" || got[1] != "爱" || got[2] != "you " || got[3] != "all" {
+	if len(w) != 4 || got[0] != "我" || got[1] != "爱 " || got[2] != "you " || got[3] != "all" {
 		t.Fatalf("words %q", got)
 	}
 	if w[0].Start != 0 || w[3].End > 10*time.Second || w[1].Start != w[0].End {
 		t.Errorf("times %+v", w)
+	}
+	mixed := SpreadWords("你不该 Roll the dice 不该 save my soul", 0, 10*time.Second)
+	var joined []string
+	for _, x := range mixed {
+		joined = append(joined, x.Text)
+	}
+	if strings.Join(joined, "") != "你不该 Roll the dice 不该 save my soul" {
+		t.Fatalf("mixed words joined %q from %q", strings.Join(joined, ""), joined)
 	}
 }
 

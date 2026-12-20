@@ -710,3 +710,20 @@ func TestArcNowPlayingFocusRingsInsideScroll(t *testing.T) {
 		}
 	}
 }
+
+func TestArcNowPlayingStageTabsStayVisibleAtLargeScale(t *testing.T) {
+	for _, size := range [][2]float32{{880, 580}, {640, 420}} {
+		a := arcNPStage("flow", true, true)
+		tt := newTesterWith(t, a.view, size[0], size[1], ui.TesterOptions{})
+		tt.SetPreferences(ui.Preferences{TextScale: 2})
+		settled(tt)
+		tool := arcAccessNamed(t, tt, T("Stage Style")).Bounds
+		limit := min(size[0], tool.X)
+		for _, tab := range []string{"Lyrics", "Stage", "Queue", "Wall", "Comments"} {
+			b := arcAccess(t, tt, ui.RoleButton, tab).Bounds
+			if b.W <= 0 || b.X < 0 || b.X+b.W > limit+0.5 {
+				t.Fatalf("%dx%d tab %q clipped at large scale: %+v (tool %+v)", int(size[0]), int(size[1]), tab, b, tool)
+			}
+		}
+	}
+}
