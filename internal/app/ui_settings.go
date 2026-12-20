@@ -384,7 +384,7 @@ func (a *app) settingsView() {
 				style.Align(style.Stretch), style.Gap(shellGap),
 			).Children(func() {
 				ui.Column().Key("settings-sidebar").Style(
-					style.Width(settingsSidebarWidth), style.NoShrink(true), style.Gap(6),
+					style.Width(func() style.Length { return style.Px(settingsSidebarWidthOf(c)) }), style.NoShrink(true), style.Gap(6),
 					style.Dynamic(func() style.Attr {
 						return style.Padding(mainSidebarTop(c.TitleBar().Get()), 6, 12, 6)
 					}),
@@ -609,7 +609,7 @@ func (a *app) settingsView() {
 
 		appToastViewport(
 			func() palette { return palSig.Peek() },
-			func() float32 { return shellInset + settingsSidebarWidth + shellGap },
+			func() float32 { return shellInset + settingsSidebarWidthOf(c) + shellGap },
 			func() float32 { return shellInset },
 			func() float32 { return shellInset + 16 },
 			380,
@@ -712,7 +712,7 @@ func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, sele
 		)
 		ui.Text(sec.title).TooltipTruncated().Style(
 			style.FontSize(libraryTextSize(13)), style.FontWeight(500), style.LineHeight(1.3),
-			style.MaxLines(2), style.Shrink(1), style.MinWidth(0),
+			style.MaxLines(1), style.Shrink(1), style.MinWidth(0),
 		)
 	})
 	secID := sec.id

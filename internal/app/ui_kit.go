@@ -216,7 +216,9 @@ func popoverPanelAttrs(a *app, c *ui.Context) []style.Attr {
 				style.Shadow(popoverShadow(p)),
 			)
 		}),
-		style.MaxHeight(popoverFont(c, 400)),
+		style.MaxHeight(func() float32 {
+			return min(popoverFont(c, 400)(), max(float32(0), c.Size().Get().Height-32))
+		}),
 		style.Overflow(style.Scroll),
 	}
 }

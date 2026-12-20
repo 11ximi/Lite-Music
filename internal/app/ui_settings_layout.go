@@ -9,8 +9,19 @@ import (
 
 // settingsPagePad uses the paper panel's inner width: narrower windows keep
 // usable columns without widening the window.
+func settingsSidebarWidthFor(width, scale float32) float32 {
+	if width <= 700 || scale >= 1.5 {
+		return 176
+	}
+	return settingsSidebarWidth
+}
+
+func settingsSidebarWidthOf(c *ui.Context) float32 {
+	return settingsSidebarWidthFor(c.Size().Get().Width, textScaleNow(c))
+}
+
 func settingsPanelWidth(c *ui.Context) float32 {
-	return max(0, c.Size().Get().Width-2*shellInset-settingsSidebarWidth-shellGap)
+	return max(0, c.Size().Get().Width-2*shellInset-settingsSidebarWidthOf(c)-shellGap)
 }
 
 func settingsPagePad(c *ui.Context) float32 {
