@@ -12,14 +12,14 @@ func mainContentWidth(c *ui.Context) float32 {
 	return max(0, c.Size().Get().Width-mainContentLeft()-shellInset-2*shellBorder)
 }
 
-// 标题栏数据使用窗口坐标，面板的顶部留白要扣除自己的原点。
+// 主窗内容面板贴着窗口上缘，安全区不再扣除外壳内边距。
 func mainHeaderHeight(bar ui.TitleBar) float32 {
-	return max(topBarHeight, bar.Height-shellInset, bar.Bottom+4-shellInset)
+	return max(topBarHeight, bar.Height, bar.Bottom+4)
 }
 
 func mainSidebarTop(bar ui.TitleBar) float32 {
 	if bar.Left > 0 {
-		return max(14, bar.Height-shellInset, bar.Bottom+4-shellInset)
+		return max(14, bar.Height, bar.Bottom+4)
 	}
 	return 14
 }
@@ -60,7 +60,7 @@ func (a *app) libraryShell(c *ui.Context) {
 	})
 
 	page := ui.Row().Style(
-		s.Position(s.Absolute), s.Top(shellInset), s.Left(shellInset), s.Right(shellInset), s.Bottom(shellInset),
+		s.Position(s.Absolute), s.Top(0), s.Left(shellInset), s.Right(shellInset), s.Bottom(shellInset),
 		s.Align(s.Stretch), s.Gap(shellGap),
 	)
 	page.Children(func() {
@@ -75,7 +75,7 @@ func (a *app) libraryShell(c *ui.Context) {
 			ui.Column().Style(s.Width(sidebarWidth), s.NoShrink(true)).Children(a.sidebar)
 
 			ui.Box().Key("main").Role(ui.RoleMain).Label(T("Music Library")).Style(
-				s.Grow(1), s.MinWidth(0), s.Radius(uiPanelRadius), s.Overflow(s.Clip),
+				s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip),
 				s.BorderWidth(shellBorder),
 				s.Background(func() s.Color {
 					a.watchModel()

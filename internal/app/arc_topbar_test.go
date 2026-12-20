@@ -198,6 +198,11 @@ func TestArcMainTitleBarFrames(t *testing.T) {
 			a.route = route{page: pageSearch, src: "fake", query: "a long search query for the titlebar"}
 			a.query = a.route.query
 		}},
+		{"minimum-dark", 640, 420, true, ui.TitleBar{}, func(a *app) {
+			a.route = route{page: pageHome, src: "fake"}
+			a.library.recent = append([]music.Track(nil), a.playlists["10"].Tracks[:1]...)
+			a.library.started = true
+		}},
 	} {
 		a := shellTestApp(t)
 		if sample.edit != nil {

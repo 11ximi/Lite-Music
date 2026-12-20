@@ -817,7 +817,7 @@ func (a *app) pageTop() {
 		return topKey{back: len(a.history) > 0, forward: len(a.forward) > 0, source: source, title: title, bar: c.TitleBar().Get()}
 	}, func(k topKey) {
 		left := max(float32(16), k.bar.Left+8-mainContentLeft())
-		right := max(float32(16), k.bar.Right+8-shellInset)
+		right := max(float32(16), k.bar.Right+8)
 		ui.Row().Key("main-titlebar-context").Style(
 			s.Position(s.Absolute), s.Top(0), s.Left(s.Px(left)),
 			s.Width(func() s.Length { return s.Px(min(float32(620), max(0, mainContentWidth(c)-left-right))) }),
