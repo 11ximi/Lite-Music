@@ -308,7 +308,9 @@ func (a *app) globalShortcutActions(c *ui.Context) {
 	}
 	if len(a.globalShortcutFailed) > 0 {
 		ui.Button(T("Retry")).Key("retry-global-shortcuts").
-			Label(T("Retry global shortcuts")).Style(style.Width(retryWidth), style.FontSize(libraryTextSize(12.5))).OnClick(func() {
+			Label(T("Retry global shortcuts")).Style(
+			style.Width(retryWidth), style.MinWidth(retryWidth), style.FontSize(libraryTextSize(12.5)),
+		).OnClick(func() {
 			a.retryGlobalShortcuts()
 			a.modelChanged()
 		})
