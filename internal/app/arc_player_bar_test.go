@@ -28,7 +28,27 @@ func TestArcPlayerBarGeometryAndScale(t *testing.T) {
 				bar := mustAccess(t, tt, ui.RoleRegion, T("Playback")).Bounds
 				assertNear(t, "bar height", bar.H, []float32{84, 84, 88, 104}[i], .1)
 				panel, _ := tt.Find("Music Library")
-				assertNear(t, "bar bottom", bar.Y+bar.H, panel.Y+panel.H-shellBorder, .5)
+				assertNear(t, "bar left", bar.X, panel.X+shellBorder+playerBarFloatX, .5)
+				assertNear(t, "bar width", bar.W, panel.W-2*shellBorder-2*playerBarFloatX, .5)
+				assertNear(t, "bar bottom", bar.Y+bar.H, panel.Y+panel.H-shellBorder-playerBarFloatBottom, .5)
+				img := tt.Image()
+				cx := int(math.Round(float64(bar.X + bar.W/2)))
+				r, g, b := pixelAt(img, cx, int(math.Round(float64(bar.Y+3))))
+				if d := colorDistance(style.RGB(r, g, b), a.pal.raised); d > 2 {
+					t.Fatalf("floating bar surface (%d,%d,%d) distance %.1f from raised %v", r, g, b, d, a.pal.raised)
+				}
+				cr, cg, cb := pixelAt(img, int(math.Round(float64(bar.X))), int(math.Round(float64(bar.Y))))
+				if colorDistance(style.RGB(cr, cg, cb), a.pal.raised) < 3 {
+					t.Fatalf("floating bar corner is square, expected rounded reveal: (%d,%d,%d)", cr, cg, cb)
+				}
+				best := 1e9
+				for y := int(math.Round(float64(bar.Y))) - 1; y <= int(math.Round(float64(bar.Y)))+2; y++ {
+					r, g, b := pixelAt(img, cx, y)
+					best = min(best, colorDistance(style.RGB(r, g, b), a.pal.hairline))
+				}
+				if best > 20 {
+					t.Fatalf("floating bar border missing: distance %.1f", best)
+				}
 				prior := []ui.Rect{}
 				for _, label := range []string{"Shuffle", "Previous", "Play/Pause", "Next", "Repeat", "Desktop Lyrics", "Lyrics", "Queue", "Mute"} {
 					r := accessInRect(t, tt, ui.RoleButton, label, bar).Bounds

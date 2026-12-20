@@ -52,12 +52,17 @@ func saveBarFrame(t *testing.T, dir, name string, tt *ui.Tester) {
 	t.Helper()
 	img := tt.Image()
 	saveFrame(t, dir, name+".png", img)
-	h := float32(playerBarHeight)
-	if bar, ok := tt.AccessByRole(ui.RoleRegion, T("Playback")); ok {
-		h = bar.Bounds.H
-	}
 	panel, _ := tt.Find("Music Library")
-	r := image.Rect(int(panel.X+1), int(panel.Y+panel.H-1-h), int(panel.X+panel.W-1), int(panel.Y+panel.H-1))
+	r := image.Rect(int(panel.X), int(panel.Y+panel.H-playerBarReserve), int(panel.X+panel.W), int(panel.Y+panel.H))
+	if bar, ok := tt.AccessByRole(ui.RoleRegion, T("Playback")); ok {
+		r = image.Rect(
+			int(bar.Bounds.X)-16, int(bar.Bounds.Y)-16,
+			int(bar.Bounds.X+bar.Bounds.W)+16, int(bar.Bounds.Y+bar.Bounds.H)+16,
+		).Intersect(img.Bounds())
+	}
+	if r.Empty() {
+		r = image.Rect(int(panel.X), int(panel.Y+panel.H-playerBarReserve), int(panel.X+panel.W), int(panel.Y+panel.H))
+	}
 	crop := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
 	draw.Draw(crop, crop.Bounds(), img, r.Min, draw.Src)
 	saveFrame(t, dir, name+"-bar.png", crop)

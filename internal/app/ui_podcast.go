@@ -207,8 +207,8 @@ func (a *app) showPage() {
 		}
 	}).Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
 		Style(style.Grow(1), style.Padding(func() style.Edges {
-			return style.Pad(top+pageGap, pagePadding(c)-12, playerBarHeightOf(c)+32, pagePadding(c)-12)
-		})).ScrollbarInsets(style.Pad(top, 0, playerBarHeight, 0))
+			return style.Pad(top+pageGap, pagePadding(c)-12, playerBarReserveOf(c)+32, pagePadding(c)-12)
+		})).ScrollbarInsets(style.Pad(top, 0, playerBarReserve, 0))
 }
 
 func episodeCount(n int) string {

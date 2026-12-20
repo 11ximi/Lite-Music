@@ -110,6 +110,7 @@ func TestArcShellMinimumPlaybackAndPopovers(t *testing.T) {
 		}
 	}
 	img := tt.Image()
+	barBounds := mustAccess(t, tt, ui.RoleRegion, T("Playback")).Bounds
 	for _, label := range []string{"1000:00", "2000:00"} {
 		clock, ok := tt.Find(label)
 		if !ok || clock.W < playerClockWidth-1 || clock.H > 18 {
@@ -117,7 +118,7 @@ func TestArcShellMinimumPlaybackAndPopovers(t *testing.T) {
 		}
 		// 时钟下方保持空白，不能有折出的第二行字形。
 		baseY := int(clock.Y) - 4
-		for y := int(math.Ceil(float64(clock.Y+clock.H))) + 1; y <= min(int(clock.Y+clock.H+12), int(panel.Y+panel.H)-shellBorder-4); y++ {
+		for y := int(math.Ceil(float64(clock.Y+clock.H))) + 1; y <= min(int(clock.Y+clock.H+12), int(barBounds.Y+barBounds.H)-4); y++ {
 			for x := int(clock.X); x < int(clock.X+clock.W); x++ {
 				bg, px := img.RGBAAt(x, baseY), img.RGBAAt(x, y)
 				if int(absDiff(px.R, bg.R))+int(absDiff(px.G, bg.G))+int(absDiff(px.B, bg.B)) > 48 {

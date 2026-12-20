@@ -232,7 +232,7 @@ func (a *app) view() {
 				if a.nowPlaying {
 					return nowPlayingToastBottom(c, a)
 				}
-				return playerBarHeightOf(c) + shellInset + 14
+				return playerBarHeightOf(c) + playerBarFloatBottom + shellInset + shellBorder + 14
 			},
 			420,
 			nil,
@@ -639,12 +639,12 @@ const playerBarHeight = 84
 // 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
 func (a *app) insets() (top, bottom float32) {
 	top = mainHeaderHeight(ui.Current().TitleBar().Peek())
-	return top, playerBarHeight
+	return top, playerBarReserve
 }
 
 func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
 	top = mainHeaderHeight(c.TitleBar().Get())
-	return top, playerBarHeightOf(c)
+	return top, playerBarReserveOf(c)
 }
 
 const topEdgePad = 6
