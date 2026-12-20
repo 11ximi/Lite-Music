@@ -213,7 +213,7 @@ func TestArcLibraryLocateDoesNotCoverRows(t *testing.T) {
 	settled(tt)
 	button, ok := tt.Find("Locate Current Song")
 	panel, _ := tt.Find("Music Library")
-	if !ok || button.Y+button.H > panel.Y+panel.H-playerBarHeight || button.Y < panel.Y+panel.H-playerBarHeight-listToolsHeight-1 {
+	if !ok || button.Y+button.H > panel.Y+panel.H-playerBarReserve || button.Y < panel.Y+panel.H-playerBarReserve-listToolsHeight-1 {
 		t.Fatalf("locate is not in fixed tool slot: %+v panel=%+v", button, panel)
 	}
 	if err := tt.Focus("Locate Current Song"); err != nil {
@@ -247,7 +247,7 @@ func TestArcLibraryLocateDoesNotCoverRows(t *testing.T) {
 		t.Fatal("unmatched current track exposed locate")
 	}
 	// 工具槽始终预留，匹配变化不改变第一行及列表可见下边缘。
-	if math.Abs(float64(beforeY-(panel.Y+panel.H-playerBarHeight-listToolsHeight+2))) > 1 {
+	if math.Abs(float64(beforeY-(panel.Y+panel.H-playerBarReserve-listToolsHeight+2))) > 1 {
 		t.Fatal("tool slot geometry changed")
 	}
 }

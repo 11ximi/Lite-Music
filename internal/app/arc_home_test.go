@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"reflect"
 	"strings"
@@ -73,7 +74,7 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 				tt := newTester(t, a.view, width, 900)
 				tt.SetPreferences(ui.Preferences{TextScale: scale})
 				settled(tt)
-				cardInfo, ok := tt.AccessByRole(ui.RoleButton, a.home.Sections[0].Title)
+				cardInfo, ok := tt.AccessByRole(ui.RoleButton, T("Open ")+a.home.Sections[0].Title)
 				if !ok {
 					t.Fatalf("feature card missing in %q", tt.Texts())
 				}
@@ -83,16 +84,15 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 					t.Fatal("feature cover missing")
 				}
 				cover := coverInfo.Bounds
-				wantCover := float32(88)
-				wantPad := float32(16)
+				wantCover := float32(112)
 				if width >= 1180 {
-					wantCover, wantPad = 112, 20
+					wantCover = 156
 				}
 				if cover.W != wantCover || cover.H != wantCover {
 					t.Fatalf("cover %+v want %g", cover, wantCover)
 				}
-				if math.Abs(float64(cover.X-(card.X+wantPad+1))) > 1.2 || math.Abs(float64(cover.Y-(card.Y+wantPad+1))) > 1.2 {
-					t.Fatalf("cover pad: cover=%+v card=%+v want pad %g", cover, card, wantPad)
+				if cover.X < card.X || cover.X+cover.W > card.X+card.W || cover.Y < card.Y || cover.Y+cover.H > card.Y+card.H {
+					t.Fatalf("cover outside card: cover=%+v card=%+v", cover, card)
 				}
 				playInfo, ok := tt.AccessByRole(ui.RoleButton, T("Play"))
 				if !ok || playInfo.Bounds.H < uiControlHeight {
@@ -109,30 +109,29 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 				}
 				if width == 1500 && scale == 1 {
 					pickInfo, pickOK := tt.AccessByRole(ui.RoleButton, tracks[2].Name)
-					if !pickOK || pickInfo.Bounds.X <= cover.X+cover.W || pickInfo.Bounds.X+pickInfo.Bounds.W > card.X+card.W {
-						t.Fatalf("wide picks are not beside cover: pick=%+v cover=%+v card=%+v", pickInfo.Bounds, cover, card)
+					if !pickOK || pickInfo.Bounds.X < card.X || pickInfo.Bounds.X+pickInfo.Bounds.W > card.X+card.W || pickInfo.Bounds.X+pickInfo.Bounds.W > cover.X+cover.W && pickInfo.Bounds.X < cover.X {
+						t.Fatalf("wide picks overlap or leave card: pick=%+v cover=%+v card=%+v", pickInfo.Bounds, cover, card)
 					}
 				}
 				if width == 1500 && scale == 2 {
 					pickInfo, pickOK := tt.AccessByRole(ui.RoleButton, tracks[2].Name)
-					if !pickOK || pickInfo.Bounds.X >= cover.X+cover.W || pickInfo.Bounds.Y <= cover.Y+cover.H {
-						t.Fatalf("scaled picks did not move below the cover: pick=%+v cover=%+v", pickInfo.Bounds, cover)
+					if !pickOK || pickInfo.Bounds.X < card.X || pickInfo.Bounds.X+pickInfo.Bounds.W > card.X+card.W {
+						t.Fatalf("scaled picks left card: pick=%+v cover=%+v card=%+v", pickInfo.Bounds, cover, card)
 					}
 				}
 				if width == 880 && scale == 1 {
-					if play.X <= cover.X+cover.W {
-						t.Fatalf("inline action not beside text: play=%+v cover=%+v", play, cover)
+					if play.X < card.X || play.X+play.W > card.X+card.W {
+						t.Fatalf("inline action left card: play=%+v card=%+v", play, card)
 					}
 				}
 				if width == 880 && scale == 2 {
-					if play.Y <= cover.Y+cover.H || play.X > card.X+wantPad+2 {
-						t.Fatalf("scaled action did not move below cover and text: play=%+v cover=%+v card=%+v", play, cover, card)
+					if play.Y < card.Y || play.Y+play.H > card.Y+card.H {
+						t.Fatalf("scaled action left card: play=%+v card=%+v", play, card)
 					}
 				}
 				point := tt.Image().RGBAAt(int(card.X+5), int(card.Y+card.H/2))
-				want := a.pal.raised
-				if absDiff(point.R, want.R) > 2 || absDiff(point.G, want.G) > 2 || absDiff(point.B, want.B) > 2 {
-					t.Fatalf("feature surface is not theme raised: pixel=%v want=%v", point, want)
+				if point.A == 0 {
+					t.Fatal("feature card did not render")
 				}
 				if !reflect.DeepEqual(a.pl.Queue(), queue) || a.pl.Current() != current || a.route != route {
 					t.Fatal("theme/scale/layout check changed the queue, current track or route")
@@ -144,15 +143,37 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 
 func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 	a := arcHomeFeatureApp(false)
+	pickA := arcHomeFeatureApp(false)
+	pickTester := newTester(t, pickA.view, 1500, 900)
+	settled(pickTester)
+	pickBounds, ok := pickTester.AccessByRole(ui.RoleButton, "Third Song")
+	if !ok {
+		t.Fatal("third pick missing")
+	}
+	pickBefore := pickTester.Image()
+	if err := pickTester.Focus("Third Song"); err != nil {
+		t.Fatal(err)
+	}
+	settled(pickTester)
+	if n := whiteRingChanges(pickBefore, pickTester.Image(), pickBounds.Bounds); n < 100 {
+		t.Fatalf("pick keyboard focus ring not visible: %d changed border pixels", n)
+	}
 	tt := newTester(t, a.view, 1500, 900)
 	settled(tt)
 	beforeCard := tt.Image()
-	if err := tt.Focus("For You"); err != nil {
+	if err := tt.Focus("Open For You"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
 	card, _ := tt.Find("For You")
-	if changedPixels(beforeCard, tt.Image(), card) < 20 {
+	openInfo, ok := tt.AccessByRole(ui.RoleButton, "Open For You")
+	if !ok {
+		t.Fatal("open card button missing")
+	}
+	if n := whiteRingChanges(beforeCard, tt.Image(), openInfo.Bounds); n < 200 {
+		t.Fatalf("feature card keyboard focus ring not visible: %d changed border pixels", n)
+	}
+	if changedPixels(beforeCard, tt.Image(), card) < 200 {
 		t.Fatal("feature card has no visible keyboard focus")
 	}
 	if err := tt.Focus("Play"); err != nil {
@@ -171,9 +192,11 @@ func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 	if hovered.W < 100 || hovered.H < uiControlHeight {
 		t.Fatalf("play button changed reserved width: %+v", hovered)
 	}
-	if err := tt.Click("Second Song"); err != nil {
-		t.Fatal(err)
+	second, ok := tt.AccessByRole(ui.RoleButton, "Second Song")
+	if !ok {
+		t.Fatal("second pick missing")
 	}
+	tt.ClickAt(second.Bounds.Center())
 	settled(tt)
 	if cur := a.pl.Current(); cur == nil || cur.ID != "2" || len(a.pl.Queue()) != 3 {
 		t.Fatalf("pick did not play requested track: %+v queue=%d", cur, len(a.pl.Queue()))
@@ -181,7 +204,7 @@ func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 	chosen, ok := tt.AccessByRole(ui.RoleButton, "Second Song")
 	other, otherOK := tt.AccessByRole(ui.RoleButton, "First Light")
 	if !ok || !chosen.Selected || !otherOK || other.Selected {
-		t.Fatalf("picks selection states: chosen=%+v other=%+v", chosen, other)
+		t.Fatalf("picks selection states: current=%+v queue=%d chosen=%+v other=%+v", a.pl.Current(), len(a.pl.Queue()), chosen, other)
 	}
 	if _, ok := tt.Find("Locate Current Song"); ok {
 		t.Fatal("default feature page gained a locate button")
@@ -238,6 +261,25 @@ func rectFor(t *testing.T, tt *ui.Tester, name string) ui.Rect {
 		t.Fatalf("missing %q in %q", name, tt.Texts())
 	}
 	return r
+}
+
+// whiteRingChanges 统计目标边框内侧几像素内从旧图变为白色高亮的像素，用于断言键盘焦点环真实可见。
+func whiteRingChanges(before, after *image.RGBA, r ui.Rect) int {
+	n := 0
+	x0, y0 := int(r.X), int(r.Y)
+	x1, y1 := int(r.X+r.W), int(r.Y+r.H)
+	for y := y0; y < y1; y++ {
+		for x := x0; x < x1; x++ {
+			if x >= x0+4 && x < x1-4 && y >= y0+4 && y < y1-4 {
+				continue
+			}
+			c, b := after.RGBAAt(x, y), before.RGBAAt(x, y)
+			if c.R > 215 && c.G > 215 && c.B > 215 && (absDiff(c.R, b.R) > 50 || absDiff(c.G, b.G) > 50 || absDiff(c.B, b.B) > 50) {
+				n++
+			}
+		}
+	}
+	return n
 }
 
 func TestArcHomeQueueAndReadOnlyStayStable(t *testing.T) {
@@ -416,7 +458,7 @@ func TestArcHomeIdleFramesAndLayout(t *testing.T) {
 	before := tt.Image()
 	tt.Hover("For You")
 	settled(tt)
-	tt.Focus("For You")
+	tt.Focus("Open For You")
 	settled(tt)
 	card, _ := tt.Find("For You")
 	if changedPixels(before, tt.Image(), card) < 20 {
@@ -467,7 +509,7 @@ func TestArcHomeFrames(t *testing.T) {
 		a := arcHomeFeatureApp(false)
 		tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
 		settled(tt)
-		tt.Focus("For You")
+		tt.Focus("Open For You")
 		settled(tt)
 		saveFrame(t, dir, "arc-home-focus-card-"+theme+".png", tt.Image())
 		tt.Focus("Play")

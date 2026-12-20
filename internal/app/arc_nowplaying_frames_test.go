@@ -338,6 +338,17 @@ func TestArcNowPlayingFrames(t *testing.T) {
 	}
 	arcNPFrame(t, dir, "np-stage-tilt-sparks-1180x780-dark", arcNPStage("tilt", true, true), 1180, 780, true, 1, nil)
 	arcNPFrame(t, dir, "np-stage-partita-sparks-1180x780-light", arcNPStage("partita", true, true), 1180, 780, false, 1, nil)
+	for _, style := range []string{"", "tilt"} {
+		name := style
+		if name == "" {
+			name = "flow"
+		}
+		for _, dark := range []bool{false, true} {
+			a := arcNPStage(style, true, true)
+			a.pl.Hold(13300 * time.Millisecond)
+			arcNPFrame(t, dir, fmt.Sprintf("np-stage-%s-motion-%s", name, arcNPTheme(dark)), a, 1180, 780, dark, 1, nil)
+		}
+	}
 	arcNPFrame(t, dir, "np-stage-flow-880x580-light-200", arcNPStage("", false, true), 880, 580, false, 2, nil)
 
 	// Wall: 300-item wall, short queue, hover caption, narrow 200%.

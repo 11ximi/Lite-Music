@@ -3,7 +3,9 @@ package app
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -648,6 +650,20 @@ func (a *app) showSettingsToast(msg string, isErr bool) {
 	a.modelChanged()
 }
 
+// toastBreakAll 仅在文本没有可换行空白或含超长 unbroken 词时允许逐字断开，
+// 让中英文句子按词换行，同时保证长 URL/长串仍留在安全区内。
+func toastBreakAll(s string) bool {
+	if !strings.ContainsAny(s, " \t\r\n") {
+		return true
+	}
+	for _, field := range strings.Fields(s) {
+		if utf8.RuneCountInString(field) > 24 {
+			return true
+		}
+	}
+	return false
+}
+
 // appToastViewport 按 Lite-Music 主题渲染视口内提示；面板不透明、无动画，
 // 文本随系统缩放并限制在窗口安全区内，长内容只在窗口内滚动。
 func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float32, maxWidth float32, onHeight func(float32)) {
@@ -693,7 +709,7 @@ func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float
 			style.Direction(style.Horizontal),
 			style.Align(style.Start),
 			style.Gap(8),
-			style.Padding(9, 14),
+			style.Padding(12, 14),
 			style.Radius(uiPanelRadius),
 			style.MaxWidth(func() style.Length { return style.Px(limit()) }),
 			style.Dynamic(func() style.Attr {
@@ -726,7 +742,7 @@ func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float
 			style.FontSize(func() float32 { return 12.5 * textScaleNow(c) }),
 			style.FontWeight(500), style.LineHeight(1.4),
 			style.TextColor(func() style.Color { return pal().text }),
-			style.Shrink(1), style.MinWidth(0), style.BreakAll(true),
+			style.Shrink(1), style.MinWidth(0), style.BreakAll(toastBreakAll(toast.Title)),
 		)
 		if toast.Action != "" {
 			b := toast.ActionButton()
@@ -754,7 +770,7 @@ func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float
 				ui.Text(toast.Action).Style(
 					style.FontSize(func() float32 { return 12.5 * textScaleNow(c) }),
 					style.FontWeight(600), style.LineHeight(1.4),
-					style.TextAlign(style.Center), style.BreakAll(true),
+					style.TextAlign(style.Center), style.BreakAll(toastBreakAll(toast.Action)),
 				)
 			})
 		}

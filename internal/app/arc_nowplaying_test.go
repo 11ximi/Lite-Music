@@ -557,6 +557,55 @@ func TestArcNowPlayingStageAndWallAreStaticAndIdle(t *testing.T) {
 	}
 }
 
+func TestArcNowPlayingStageRestoresMotion(t *testing.T) {
+	// 律动是显式选择的舞台模式：即使桌面关闭通用动画效果（用户机器状态），
+	// 播放时也应按播放位置连续重绘；验证 Flow / Steps / Tilt 三种样式的实际帧变化。
+	for _, st := range stageStyles {
+		name := st.id
+		if name == "" {
+			name = "flow"
+		}
+		t.Run(name, func(t *testing.T) {
+			a := arcNPStage(st.id, true, true)
+			a.pl.Hold(13200 * time.Millisecond)
+			tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: false})
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			settled(tt)
+			if !tt.FrameRequested() {
+				t.Fatal("playing stage did not request animation frames")
+			}
+			startWord, ok := tt.Find("从")
+			if !ok {
+				t.Fatal("stage word missing at line start")
+			}
+			prev := tt.Image()
+			pos := 13200 * time.Millisecond
+			changed := 0
+			for i := range 16 {
+				pos += 20 * time.Millisecond
+				a.pl.Hold(pos)
+				tt.Advance(16 * time.Millisecond)
+				tt.Frame()
+				img := tt.Image()
+				if changedPixels(prev, img, ui.Rect{X: 0, Y: 88, W: 1180, H: 600}) > 20 {
+					changed++
+				}
+				prev = img
+				if i < 15 && !tt.FrameRequested() {
+					t.Fatalf("stage animation stopped before the line finished (step %d)", i)
+				}
+			}
+			if changed < 12 {
+				t.Fatalf("stage barely changed across playback frames: %d/16", changed)
+			}
+			midWord, ok := tt.Find("从")
+			if !ok || midWord == startWord {
+				t.Fatalf("stage word did not animate with playback position: start=%+v mid=%+v found=%v", startWord, midWord, ok)
+			}
+		})
+	}
+}
+
 func TestArcNowPlayingCoverAndWallNoShadowOrBlur(t *testing.T) {
 	// Opening the page from the bar still starts the cover and closes as one layer.
 	a := arcNPBase()

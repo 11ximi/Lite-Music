@@ -54,7 +54,7 @@ func TestArcShellGeometryAndSafeArea(t *testing.T) {
 			tt.SetTitleBar(bar)
 			settled(tt)
 			panel, ok := tt.Find("Music Library")
-			if !ok || panel.X != mainContentLeft() || panel.Y != shellInset || panel.W != size[0]-mainContentLeft()-shellInset || panel.H != size[1]-2*shellInset {
+			if !ok || panel.X != mainContentLeft() || panel.Y != 0 || panel.W != size[0]-mainContentLeft()-shellInset || panel.H != size[1]-shellInset {
 				t.Fatalf("unexpected content panel: %+v, found=%t", panel, ok)
 			}
 			for _, label := range []string{"Music Source", "Search", "Back"} {
@@ -110,6 +110,7 @@ func TestArcShellMinimumPlaybackAndPopovers(t *testing.T) {
 		}
 	}
 	img := tt.Image()
+	barBounds := mustAccess(t, tt, ui.RoleRegion, T("Playback")).Bounds
 	for _, label := range []string{"1000:00", "2000:00"} {
 		clock, ok := tt.Find(label)
 		if !ok || clock.W < playerClockWidth-1 || clock.H > 18 {
@@ -117,7 +118,7 @@ func TestArcShellMinimumPlaybackAndPopovers(t *testing.T) {
 		}
 		// 时钟下方保持空白，不能有折出的第二行字形。
 		baseY := int(clock.Y) - 4
-		for y := int(math.Ceil(float64(clock.Y+clock.H))) + 1; y <= min(int(clock.Y+clock.H+12), int(panel.Y+panel.H)-shellBorder-4); y++ {
+		for y := int(math.Ceil(float64(clock.Y+clock.H))) + 1; y <= min(int(clock.Y+clock.H+12), int(barBounds.Y+barBounds.H)-4); y++ {
 			for x := int(clock.X); x < int(clock.X+clock.W); x++ {
 				bg, px := img.RGBAAt(x, baseY), img.RGBAAt(x, y)
 				if int(absDiff(px.R, bg.R))+int(absDiff(px.G, bg.G))+int(absDiff(px.B, bg.B)) > 48 {
@@ -241,17 +242,19 @@ func TestArcShellOpaqueFallback(t *testing.T) {
 	}
 }
 
-// 圆角边缘显露共享外壳，空白纸面保持单一底色，稳定后的窗口不请求空闲帧。
+// 内容面板与窗口上缘齐平，空白纸面保持单一底色，稳定后的窗口不请求空闲帧。
 func TestArcShellPaperAndIdleBudget(t *testing.T) {
 	a := newTestApp()
 	tt := newTester(t, a.view, 880, 580)
 	settled(tt)
 	panel, _ := tt.Find("Music Library")
 	img := tt.Image()
-	corner := img.RGBAAt(int(panel.X)+1, int(panel.Y)+1)
-	paper := img.RGBAAt(800, 32)
-	if corner == paper || paper.A != 255 || paper.R != a.pal.paper().R || paper.G != a.pal.paper().G || paper.B != a.pal.paper().B {
-		t.Fatal("rounded paper did not reveal the shell or changed its content surface")
+	if panel.X != mainContentLeft() || panel.Y != 0 || panel.X+panel.W != 880-shellInset || panel.Y+panel.H != 580-shellInset {
+		t.Fatalf("main panel is not flush with the top edge: %+v", panel)
+	}
+	paper := img.RGBAAt(int(panel.X)+int(panel.W)-12, 12)
+	if paper.A != 255 || paper.R != a.pal.paper().R || paper.G != a.pal.paper().G || paper.B != a.pal.paper().B {
+		t.Fatalf("paper surface changed: (%d,%d,%d,%d) want %v", paper.R, paper.G, paper.B, paper.A, a.pal.paper())
 	}
 	tt.Advance(3 * time.Second)
 	before := tt.Stats().Frames
