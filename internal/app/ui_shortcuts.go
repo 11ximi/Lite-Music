@@ -309,7 +309,7 @@ func (a *app) globalShortcutActions(c *ui.Context) {
 	if len(a.globalShortcutFailed) > 0 {
 		ui.Button(T("Retry")).Key("retry-global-shortcuts").
 			Label(T("Retry global shortcuts")).Style(
-			style.Width(retryWidth), style.MinWidth(retryWidth), style.FontSize(libraryTextSize(12.5)),
+			style.Width(retryWidth), style.MinWidth(retryWidth), style.MaxWidth(retryWidth), style.FontSize(libraryTextSize(12.5)),
 		).OnClick(func() {
 			a.retryGlobalShortcuts()
 			a.modelChanged()
@@ -319,7 +319,7 @@ func (a *app) globalShortcutActions(c *ui.Context) {
 		// 否则健康态 Box/失败态 Button 的字宽差会让整行 Wrap。
 		ui.Button(T("Retry")).Key("retry-global-shortcuts-slot").
 			Disabled(true).AccessHidden(true).Style(
-			style.Width(retryWidth), style.MinWidth(retryWidth), style.FontSize(libraryTextSize(12.5)), style.Opacity(0),
+			style.Width(retryWidth), style.MinWidth(retryWidth), style.MaxWidth(retryWidth), style.FontSize(libraryTextSize(12.5)), style.Opacity(0),
 		)
 	} else {
 		ui.Box().Key("retry-global-shortcuts-slot").Style(style.Width(retryWidth), style.Height(1), style.NoShrink(true))
