@@ -215,3 +215,28 @@ func TestArcMainTitleBarFrames(t *testing.T) {
 		saveFrame(t, dir, name, tt.Image())
 	}
 }
+
+func TestArcMainTitleBarLiveThemeContrast(t *testing.T) {
+	a := shellTestApp(t)
+	tt := newTester(t, a.view, 1180, 780)
+	settled(tt)
+	tt.SetDark(true)
+	settled(tt)
+	panel, ok := tt.Find("Music Library")
+	if !ok {
+		t.Fatal("content panel missing")
+	}
+	_, title := a.mainPageTitle()
+	r := arcTopbarText(t, tt, title, panel)
+	img := tt.Image()
+	brightest := 0
+	for y := int(r.Y); y < int(r.Y+r.H); y++ {
+		for x := int(r.X); x < int(r.X+r.W); x++ {
+			c := img.RGBAAt(x, y)
+			brightest = max(brightest, int(c.R), int(c.G), int(c.B))
+		}
+	}
+	if brightest < 160 {
+		t.Fatalf("dark topbar title stayed dim after live theme change: brightest=%d bounds=%+v", brightest, r)
+	}
+}

@@ -21,13 +21,19 @@ func featureApp(more string) *app {
 
 // 推荐卡片打开分区全部歌曲或音源指定的完整页面，返回后回到首页。
 func TestFeatureCardOpens(t *testing.T) {
+	clickCard := func(tt *ui.Tester) {
+		t.Helper()
+		title, ok := tt.Find("For You")
+		if !ok {
+			t.Fatalf("feature card title missing in %q", tt.Texts())
+		}
+		tt.ClickAt(title.Center())
+		tt.Frame()
+	}
 	a := featureApp("")
 	tt := newTester(t, a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("For You"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
+	clickCard(tt)
 	if a.route != (route{page: pageSection, src: "fake", query: "0"}) {
 		t.Fatalf("opened %+v", a.route)
 	}
@@ -43,9 +49,7 @@ func TestFeatureCardOpens(t *testing.T) {
 	a = featureApp("more")
 	tt = newTester(t, a.view, 1200, 800)
 	tt.Frame()
-	if err := tt.Click("For You"); err != nil {
-		t.Fatal(err)
-	}
+	clickCard(tt)
 	if a.route != (route{page: pageBrowse, src: "fake", id: "more"}) {
 		t.Errorf("opened %+v", a.route)
 	}

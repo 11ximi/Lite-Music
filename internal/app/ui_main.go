@@ -810,11 +810,17 @@ func (a *app) pageTop() {
 		back, forward bool
 		source, title string
 		bar           ui.TitleBar
+		dark          bool
+		contrast      bool
 	}
 	ui.DynamicOn(func() topKey {
 		a.watchModel()
 		source, title := a.mainPageTitle()
-		return topKey{back: len(a.history) > 0, forward: len(a.forward) > 0, source: source, title: title, bar: c.TitleBar().Get()}
+		return topKey{
+			back: len(a.history) > 0, forward: len(a.forward) > 0,
+			source: source, title: title, bar: c.TitleBar().Get(),
+			dark: c.Theme().Dark, contrast: c.Preferences().HighContrast,
+		}
 	}, func(k topKey) {
 		left := max(float32(16), k.bar.Left+8-mainContentLeft())
 		right := max(float32(16), k.bar.Right+8)

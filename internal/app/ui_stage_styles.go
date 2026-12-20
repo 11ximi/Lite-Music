@@ -13,7 +13,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 )
 
-// 舞台保留 Flow（逐行）、Steps（云阶分块）和 Tilt（倾斜分段）三种静态排版偏好。
+// 舞台保留 Flow（逐词）、Steps（云阶分块）和 Tilt（倾斜分段）三种排版偏好。
 var stageStyles = []struct{ id, label string }{
 	{"", N("Flow")},
 	{"partita", N("Steps")},
@@ -228,3 +228,235 @@ func splitParts(words []lyrics.Word, units [][2]int, n int) []tiltPart {
 	}
 	return append(parts, tiltPart{from: units[from][0], to: units[len(units)-1][1]})
 }
+
+// partitaLine 居中堆叠云阶各行，在首词开始时从指示角一侧滑入，词语沿用经典弹入，整行随退出略放大。
+func (a *app) partitaLine(l *lyrics.Line, pos time.Duration, f, h, fade float32, p palette) {
+	const lookahead = 80 * time.Millisecond
+	rows := partitaRows(l, h)
+	if wordsLength(l.Words) > 40 {
+		f *= 0.8
+	}
+	f *= 0.8
+	grow := 1 + 0.05*(1-fade)
+	ui.Column().Key(l.At).Style(
+		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+		style.Padding(4, 16, 56, 16),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Opacity(fade), style.Scale(grow),
+	).PassThrough(true).Children(func() {
+		for ri, row := range rows {
+			words := l.Words[row.from:row.to]
+			since := float32((pos - (words[0].Start - lookahead)).Seconds())
+			end := float32((pos - max(words[len(words)-1].End, words[len(words)-1].Start+150*time.Millisecond)).Seconds())
+			side := float32(40)
+			if row.left {
+				side = -40
+			}
+			x, rowScale, opacity := row.x+side, float32(0.85), float32(0)
+			if since > 0 {
+				e := springStep(since)
+				x, rowScale, opacity = lerp(row.x+side, row.x, e), lerp(0.85, 1, e), clamp01(since/0.1)
+			}
+			// 行末下方的指示角随进入绘出，演唱时点亮。
+			guide, color, alpha := easeOutCubic(since/0.4), p.text, float32(0.14)
+			switch {
+			case end > 0:
+				alpha = 0.22
+			case since > 0:
+				color, alpha = p.accent, 1
+			}
+
+			shapes := make([]wordShape, len(words))
+			widths := make([]float32, len(words))
+			seed := float64(words[0].Start/time.Millisecond) / 1000
+			for i, w := range words {
+				widths[i] = ui.ShapeText(w.Text, style.Of(style.Font(brandFont), style.FontSize(f), style.FontWeight(800)), 0).Width
+				ws := seed + float64(i)*7.13
+				shapes[i] = wordShape{
+					x:      (lineRandom(ws, 1) - 0.5) * 12,
+					y:      (lineRandom(ws, 2) - 0.5) * 12,
+					rotate: (lineRandom(ws, 3) - 0.5) * 6,
+					scale:  row.scale,
+					drift:  (lineRandom(ws, 8) - 0.5) * 20,
+				}
+			}
+			spaceWords(shapes, widths, f*0.1)
+			shapes[len(shapes)-1].margin = 0
+			shapes[len(shapes)-1].last = ri == len(rows)-1
+
+			pad := f * (row.scale*1.4 - 1) / 2
+			rowLeft := row.left
+			ui.Row().Key(ri).Style(
+				style.Align(style.Center), style.Padding(3, 8),
+				style.Margin(max(0, pad), 0, max(0, pad)+10, 0),
+				style.Opacity(opacity), style.X(x), style.Y(row.y), style.Scale(rowScale),
+			).Draw(func(pt *ui.Painter, r ui.Rect) {
+				if guide <= 0 {
+					return
+				}
+				c := color.Alpha(alpha * guide)
+				bottom := r.Y + r.H
+				if rowLeft {
+					pt.Line(r.X-8, bottom+16, r.X-8, bottom+16-32*guide, 1, c)
+					pt.Line(r.X-16, bottom+8, r.X-16+(r.W+36)*guide, bottom+8, 1, c)
+				} else {
+					pt.Line(r.X+r.W+8, bottom+16, r.X+r.W+8, bottom+16-32*guide, 1, c)
+					pt.Line(r.X+r.W+16, bottom+8, r.X+r.W+16-(r.W+36)*guide, bottom+8, 1, c)
+				}
+			}).Children(func() {
+				for i, w := range words {
+					a.stageWord(w, shapes[i], pos, f, p)
+				}
+			})
+		}
+	})
+}
+
+// tiltLead 控制倾诉片段在首词前提前显示的时间。
+const tiltLead = 250 * time.Millisecond
+
+// tiltLine 将片段竖向居中，依次上移并逐字淡入、放大；倾斜段用强调色、更宽字距和交错高度，按需逐词发射火花。
+func (a *app) tiltLine(l *lyrics.Line, pos time.Duration, w, fade float32, p palette, sparks bool, scale float32) {
+	size := min(w*0.06875, 90) * scale
+	avail := w * 0.85
+	styleOf := func(part tiltPart) (weight int, spacing float32) {
+		if part.lean {
+			return 300, 0.15
+		}
+		return 400, 0.08
+	}
+	width := func(part tiltPart) float32 {
+		weight, spacing := styleOf(part)
+		text := ""
+		for _, wd := range l.Words[part.from:part.to] {
+			text += wd.Text
+		}
+		text = strings.TrimSpace(text)
+		tw := ui.ShapeText(text, style.Of(style.Font(brandFont), style.FontSize(size), style.FontWeight(style.Weight(weight))), 0).Width
+		return tw + float32(utf8.RuneCountInString(text))*size*spacing
+	}
+	widest := func(parts []tiltPart) float32 {
+		m := float32(0)
+		for _, part := range parts {
+			m = max(m, width(part))
+		}
+		return m
+	}
+	parts := tiltParts(l, func(parts []tiltPart) bool { return widest(parts) <= avail })
+	if m := widest(parts); m > avail {
+		size *= max(0.5, avail/m)
+	}
+
+	ui.Column().Key(l.At).Style(
+		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+		style.Padding(4, 16, 56, 16),
+		style.Align(style.Center), style.Justify(style.Center), style.Gap(14),
+		style.Opacity(fade), style.Y(-12*(1-fade)),
+	).PassThrough(true).Children(func() {
+		for pi, part := range parts {
+			a.tiltPartView(l.Words[part.from:part.to], part, pos, size, p, sparks, pi == len(parts)-1)
+		}
+	})
+}
+
+// tiltPartView 按播放位置绘制片段，last 标记行末片段。
+func (a *app) tiltPartView(words []lyrics.Word, part tiltPart, pos time.Duration, size float32, p palette, sparks, last bool) {
+	ease := func(t float32) float32 { t = clamp01(t); return 1 - (1-t)*(1-t) }
+	since := float32((pos - (words[0].Start - tiltLead)).Seconds())
+	weight, spacing, gap, color, pulse := 400, float32(0.08), float32(0.25), p.text, float32(0.15)
+	in := ease(since / 0.55)
+	rise, partScale, stagger := 20*(1-in), float32(1), float32(0.04)
+	if part.lean {
+		weight, spacing, gap, color, pulse = 300, 0.15, 0.35, p.accent, 0.18
+		in = ease(since / 0.6)
+		rise, partScale, stagger = 24*(1-in), 0.92+0.08*in, 0.05
+	} else if part.tail {
+		size *= 1.18
+	}
+	row := ui.Row().Style(style.Align(style.Center), style.Opacity(in), style.Y(rise), style.Scale(partScale))
+	row.Children(func() {
+		k := 0 // 累计字符数，不计空格
+		for wi, word := range words {
+			text := strings.TrimRightFunc(word.Text, unicode.IsSpace)
+			n := utf8.RuneCountInString(text)
+			each := (word.End - word.Start) / time.Duration(max(n, 1))
+			i := 0
+			for _, r := range text {
+				if unicode.IsSpace(r) {
+					ui.Box().Key([2]int{wi, i}).Style(style.Width(size * gap))
+					i++
+					continue
+				}
+				// 放大持续至少 0.2 秒、最多 0.9 秒，之后停留在略大的尺寸。
+				start := word.Start + time.Duration(i)*each
+				d := float32(min(max(each.Seconds(), 0.2), 0.9))
+				t := float32((pos - start).Seconds())
+				swell := float32(0)
+				switch {
+				case t < 0:
+				case t <= d:
+					swell = float32(math.Sin(float64(t / d * math.Pi)))
+				default:
+					swell = 0.25 * clamp01((t-d)/(d*1.2))
+				}
+				s := 1 + swell*pulse
+				shown := ease((since - float32(k)*stagger) / 0.5)
+				attrs := []style.Attr{
+					style.FontSize(size), style.FontWeight(style.Weight(weight)),
+					style.NoWrap(true), style.TextColor(color),
+					style.MarginEnd(size * spacing), style.Opacity(shown),
+				}
+				if part.lean {
+					// 高低交错，从两倍位移处进入。
+					y := size / 6 * (2 - shown)
+					if k%2 == 0 {
+						y = -y
+					}
+					attrs = append(attrs, style.Italic(true), style.LineHeight(1.25), ui.Transforms([]style.Transform{{Scale: s}, {Y: y}}))
+				} else {
+					attrs = append(attrs, style.LineHeight(1.35), style.Scale(s))
+				}
+				ch := ui.Text(string(r)).Key([2]int{wi, i}).Style(attrs...)
+				if sparks && i == 0 {
+					wordSparks(ch, t, float64(word.Start/time.Millisecond), last && wi == len(words)-1, p)
+				}
+				i++
+				k++
+			}
+			if text != word.Text && wi < len(words)-1 {
+				ui.Box().Key([2]int{wi, -1}).Style(style.Width(size * gap))
+			}
+		}
+	})
+}
+
+const sparkTime = 0.6
+
+// wordSparks 在单词落位时按固定种子产生火花，行末更多更远；只在舞台本就需要的动画帧中绘制。
+func wordSparks(e ui.Element, since float32, seed float64, last bool, p palette) {
+	if since < 0 || since >= sparkTime {
+		return
+	}
+	t := since / sparkTime
+	e.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		cx, cy := r.X+r.W/2, r.Y+r.H/2
+		n, reach := 9, max(r.W, r.H)*0.75
+		if last {
+			n, reach = 16, reach*1.6
+		}
+		out := 1 - (1-t)*(1-t)*(1-t)
+		fade := (1 - t) * (1 - t)
+		color := p.accent.Mix(p.text, 0.6*(1-t))
+		for i := range n {
+			angle := 2 * math.Pi * (float64(i) + float64(lineRandom(seed, float64(i)))*0.7) / float64(n)
+			dx, dy := float32(math.Cos(angle)), float32(math.Sin(angle))
+			// 火花从词语边缘以不同速度射出。
+			edge := r.W/2*0.7*abs32(dx) + r.H/2*0.7*abs32(dy)
+			head := edge + reach*(0.55+0.45*lineRandom(seed, float64(i)+50))*out
+			tail := max(edge, head-reach*0.3*(1-t))
+			pt.Line(cx+dx*tail, cy+dy*tail, cx+dx*head, cy+dy*head, 0.8+1.6*(1-t), color.Alpha(0.9*fade))
+		}
+	})
+}
+
+func abs32(v float32) float32 { return max(v, -v) }
