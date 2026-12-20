@@ -225,6 +225,9 @@ func (a *app) commentsPane(tr *music.Track) {
 						ui.Text(T("No comments yet")).Style(
 							style.FontSize(libraryTextSize(17)), style.FontWeight(600), style.TextColor(p.muted),
 						)
+						ui.Text(T("Comments are read-only in this app.")).Style(
+							style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.TextAlign(style.Center),
+						)
 					}
 				})
 			})
@@ -262,9 +265,14 @@ func (a *app) commentsPane(tr *music.Track) {
 								a.loadComments()
 							})
 						case !cs.more:
-							ui.Text(T("That's all the comments")).Style(
-								style.FontSize(libraryTextSize(12)), style.TextColor(p.muted),
-							)
+							ui.Row().Style(style.Gap(8), style.Justify(style.Center), style.Wrap(true), style.Align(style.Center)).Children(func() {
+								ui.Text(T("That's all the comments")).Style(
+									style.FontSize(libraryTextSize(12)), style.TextColor(p.muted),
+								)
+								ui.Text(T("Comments are read-only in this app.")).Style(
+									style.FontSize(libraryTextSize(12)), style.TextColor(p.muted),
+								)
+							})
 						}
 					})
 				})

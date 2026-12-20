@@ -169,3 +169,21 @@ func TestCommentPagesOverlap(t *testing.T) {
 		t.Errorf("listed %v, %d more asked", ids, len(asked))
 	}
 }
+
+func TestArcCommentsStateReadOnly(t *testing.T) {
+	note := T("Comments are read-only in this app.")
+	empty := arcNPComments("empty")
+	et := newTester(t, empty.view, 880, 580)
+	settled(et)
+	if !et.HasText(note) {
+		t.Fatalf("empty comments lack read-only note: %q", et.Texts())
+	}
+	list := arcNPComments("list")
+	list.comments.more = false
+	list.comments.total = len(list.comments.list)
+	lt := newTester(t, list.view, 1180, 780)
+	settled(lt)
+	if !lt.HasText(note) {
+		t.Fatalf("comment list foot lacks read-only note: %q", lt.Texts())
+	}
+}
