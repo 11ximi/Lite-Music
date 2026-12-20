@@ -92,6 +92,14 @@ type desktopLyricsLook struct {
 	panel, border, text          style.Color
 }
 
+// desktopLyricsPlate 是承载歌词的半透明底，保证任意壁纸条纹上的文字对比。
+func desktopLyricsPlate(look desktopLyricsLook) style.Color {
+	if look.light {
+		return style.RGBA(255, 255, 255, 0.86)
+	}
+	return style.RGBA(0, 0, 0, 0.78)
+}
+
 func (a *app) desktopLyricsLook() desktopLyricsLook {
 	light := a.settings.desktopLyricsAppearanceID() == "light"
 	p := paletteFor(&ui.Theme{Dark: !light})

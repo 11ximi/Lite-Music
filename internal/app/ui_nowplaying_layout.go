@@ -108,6 +108,11 @@ func npLayoutFor(c *ui.Context, w, h float32) npLayout {
 	// progress hit, clock row, transport row and volume row.
 	l.controlsH = 28 + 2 + clockLine + 8 + 44 + 4 + 28
 	l.split = contentW >= 640
+	if scale >= 1.5 && contentW < 1000 {
+		// 放大后的中等窗口无法同时容纳左侧播放器和可读的右侧歌词/队列，
+		// 直接使用单列，而不是把两栏压到不可读。
+		l.split = false
+	}
 	l.leftW = clamp32(contentW*0.34, 240, 360)
 	l.gap = 32
 	if contentW >= 1000 {

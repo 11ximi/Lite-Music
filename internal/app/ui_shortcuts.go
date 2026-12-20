@@ -269,8 +269,18 @@ func (a *app) shortcutTabBar(p palette, tab int) {
 				)
 				b.Children(func() {
 					ui.Text(text).Style(style.FontSize(libraryTextSize(13)), style.FontWeight(500), style.TextColor(color), style.SingleLine(true))
-					if idx == 1 && a.globalShortcutProblem() {
-						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(p.accent), style.NoShrink(true))
+					if idx == 1 {
+						// 故障圆点始终占位，只切换颜色，避免失败态多出的 6 DIP
+						// 加 gap 把右侧 Retry/Clear All 整体挤动。
+						ui.Box().Style(
+							style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true),
+							style.Background(func() style.Color {
+								if a.globalShortcutProblem() {
+									return p.accent
+								}
+								return style.Transparent
+							}),
+						)
 					}
 				})
 				b.OnClick(func() {
@@ -304,24 +314,38 @@ func (a *app) globalShortcutProblem() bool {
 // 始终预留同宽位置，出现时不改变动作行高度。
 func (a *app) globalShortcutActions(c *ui.Context) {
 	retryWidth := func() style.Length {
-		return style.Px(settingsActionWidth(T("Retry"), 12.5, textScaleNow(c)))
+		return style.Px(max(float32(48), settingsActionWidth(T("Retry"), 12.5, textScaleNow(c))-16))
 	}
-	if len(a.globalShortcutFailed) > 0 {
-		ui.Button(T("Retry")).Key("retry-global-shortcuts").
-			Label(T("Retry global shortcuts")).Style(style.Width(retryWidth), style.FontSize(libraryTextSize(12.5))).OnClick(func() {
-			a.retryGlobalShortcuts()
-			a.modelChanged()
-		})
-	} else {
-		ui.Box().Key("retry-global-shortcuts-slot").Style(style.Width(retryWidth), style.Height(1), style.NoShrink(true))
-	}
-	if len(a.settings.GlobalShortcuts) > 0 {
-		ui.Button(T("Clear All")).Key("clear-global-shortcuts").
-			Label(T("Remove all global shortcuts")).Style(style.FontSize(libraryTextSize(12.5))).OnClick(func() {
-			a.clearGlobalShortcuts()
-			a.modelChanged()
-		})
-	}
+	// 动作按钮单独成组，使用更紧的 4 DIP 间距与 padding，
+	// 确保 640×420@200% 下不依赖宿主行 Wrap 作为宽度兜底。
+	ui.Row().Key("global-shortcut-actions").Style(style.Align(style.Center), style.Gap(4), style.NoShrink(true)).Children(func() {
+		if len(a.globalShortcutFailed) > 0 {
+			ui.Button(T("Retry")).Key("retry-global-shortcuts").
+				Label(T("Retry global shortcuts")).Style(
+				style.Width(retryWidth), style.MinWidth(retryWidth), style.MaxWidth(retryWidth),
+				style.Padding(6, 6), style.FontSize(libraryTextSize(12.5)),
+			).OnClick(func() {
+				a.retryGlobalShortcuts()
+				a.modelChanged()
+			})
+		} else if len(a.settings.GlobalShortcuts) > 0 {
+			// 用真实按钮做隐形占位，确保各平台字体下的宽度与失败态完全一致。
+			ui.Button(T("Retry")).Key("retry-global-shortcuts-slot").
+				Disabled(true).AccessHidden(true).Style(
+				style.Width(retryWidth), style.MinWidth(retryWidth), style.MaxWidth(retryWidth),
+				style.Padding(6, 6), style.FontSize(libraryTextSize(12.5)), style.Opacity(0),
+			)
+		} else {
+			ui.Box().Key("retry-global-shortcuts-slot").Style(style.Width(retryWidth), style.Height(1), style.NoShrink(true))
+		}
+		if len(a.settings.GlobalShortcuts) > 0 {
+			ui.Button(T("Clear All")).Key("clear-global-shortcuts").
+				Label(T("Remove all global shortcuts")).Style(style.Padding(6, 6), style.FontSize(libraryTextSize(12.5))).OnClick(func() {
+				a.clearGlobalShortcuts()
+				a.modelChanged()
+			})
+		}
+	})
 }
 
 // shortcutCard 绘制一组快捷键行。

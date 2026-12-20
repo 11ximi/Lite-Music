@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"reflect"
 	"testing"
 	"time"
@@ -175,6 +176,44 @@ func TestArcDesktopLyricsThemeIsolationAndIdle(t *testing.T) {
 		settled(tt)
 		if tt.FrameRequested() {
 			t.Error("no lyrics requests frames")
+		}
+	}
+}
+
+func TestArcDesktopLyricsPlateKeepsTextReadable(t *testing.T) {
+	channel := func(v uint8) float64 {
+		s := float64(v) / 255
+		if s <= 0.04045 {
+			return s / 12.92
+		}
+		return math.Pow((s+0.055)/1.055, 2.4)
+	}
+	luminance := func(c style.Color) float64 {
+		return 0.2126*channel(c.R) + 0.7152*channel(c.G) + 0.0722*channel(c.B)
+	}
+	ratio := func(a, b style.Color) float64 {
+		x, y := luminance(a), luminance(b)
+		if x < y {
+			x, y = y, x
+		}
+		return (x + 0.05) / (y + 0.05)
+	}
+	for _, appearance := range []string{"light", "dark"} {
+		look := arcDesktopApp(appearance, 26, false).desktopLyricsLook()
+		plate := desktopLyricsPlate(look)
+		if float64(plate.A)/255 < 0.75 {
+			t.Fatalf("%s plate alpha %d is too translucent for patterned wallpaper", appearance, plate.A)
+		}
+		// Both light text mode and dark mode may sit on any wallpaper this side
+		// of the composited plate, so test the extremes and a saturated stripe.
+		for _, bg := range []style.Color{style.RGB(0, 0, 0), style.RGB(255, 255, 255), style.RGB(20, 50, 80), style.RGB(245, 198, 52)} {
+			surface := plate.Over(bg)
+			if got := ratio(look.current, surface); got < 4.5 {
+				t.Errorf("%s current contrast %.2f < 4.5 over %+v", appearance, got, bg)
+			}
+			if got := ratio(look.next, surface); got < 3 {
+				t.Errorf("%s next contrast %.2f < 3 over %+v", appearance, got, bg)
+			}
 		}
 	}
 }
