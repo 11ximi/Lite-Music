@@ -96,11 +96,11 @@ func (a *app) searchField() {
 		})
 		in.Key("search").Ref(&a.searchBox).Label(T("Search")).Style(
 			style.Grow(1), style.MinWidth(0), style.PaddingStart(31),
-			style.PaddingEnd(func() float32 {
+			style.MarginEnd(func() float32 {
 				if isClearable() {
-					return 28
+					return 30
 				}
-				return 10
+				return 0
 			}),
 			style.FontSize(13),
 		)

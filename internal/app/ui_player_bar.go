@@ -23,7 +23,18 @@ func barLayoutAt(scale float32) barLayout {
 	return barLayout{top: top, bottom: bottom, height: 8 + top + bottom, clock: playerClockWidth * scale, scale: scale}
 }
 
+const (
+	playerBarFloatX      = 12
+	playerBarFloatBottom = 12
+	playerBarReserve     = playerBarHeight + playerBarFloatBottom
+)
+
 func playerBarHeightOf(c *ui.Context) float32 { return barLayoutAt(textScaleNow(c)).height }
+
+// playerBarReserveOf 包含悬浮框底部留白，供页面滚动区、骨架与定位工具预留。
+func playerBarReserveOf(c *ui.Context) float32 {
+	return playerBarHeightOf(c) + playerBarFloatBottom
+}
 
 // barButton uses beta.13 ButtonBase for keyboard/accessibility, with the bar's
 // static theme states. The shared roundButton remains available to other panes.
@@ -254,10 +265,12 @@ func (a *app) playerBar() {
 func (a *app) playerBarBody(p palette) {
 	c := ui.Current()
 	ui.Column().Key("player-bar").Role(ui.RoleRegion).Label(T("Playback")).Style(
-		style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(0),
-		style.Height(func() float32 { return playerBarHeightOf(c) }), style.Padding(4, 16), style.MinWidth(0), style.Background(p.paper()),
+		style.Position(style.Absolute), style.Left(playerBarFloatX), style.Right(playerBarFloatX), style.Bottom(playerBarFloatBottom),
+		style.Height(func() float32 { return playerBarHeightOf(c) }), style.Padding(3, 16), style.MinWidth(0),
+		style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(p.hairline),
+		style.Background(p.raised),
+		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: p.cardShade}),
 	).Children(func() {
-		ui.Box().PassThrough(true).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Height(1), style.Background(p.hairline))
 		ui.Row().Style(style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).top }), style.NoShrink(true), style.Align(style.Center), style.Gap(func() float32 {
 			if mainContentWidth(c) >= 800 {
 				return 12

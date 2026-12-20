@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/plugins/glass"
@@ -231,7 +232,7 @@ func (a *app) view() {
 				if a.nowPlaying {
 					return nowPlayingToastBottom(c, a)
 				}
-				return playerBarHeightOf(c) + shellInset + 14
+				return playerBarHeightOf(c) + playerBarFloatBottom + shellInset + shellBorder + 14
 			},
 			420,
 			nil,
@@ -638,12 +639,12 @@ const playerBarHeight = 84
 // 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
 func (a *app) insets() (top, bottom float32) {
 	top = mainHeaderHeight(ui.Current().TitleBar().Peek())
-	return top, playerBarHeight
+	return top, playerBarReserve
 }
 
 func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
 	top = mainHeaderHeight(c.TitleBar().Get())
-	return top, playerBarHeightOf(c)
+	return top, playerBarReserveOf(c)
 }
 
 const topEdgePad = 6
@@ -696,7 +697,85 @@ func (a *app) isUnderBottom() bool {
 	return false
 }
 
-// pageTop 提供可拖动窗口的顶部磨砂边缘，并按历史显示返回按钮。
+// mainPageTitle 返回顶部上下文栏显示的当前音源与页面标题。
+// 详情页优先使用已加载的实体名称，加载中和失败时回退到页面类型，避免标题栏跳动。
+func (a *app) mainPageTitle() (source, title string) {
+	lib := a.library
+	if a.route.src != "" {
+		if routed := a.libOf(a.route.src); routed != nil {
+			lib = routed
+		}
+	}
+	if lib != nil {
+		source = lib.name()
+	}
+	title = T("Music Library")
+	switch a.route.page {
+	case pageHome:
+		title = a.builtinTitle("home")
+	case pageLiked:
+		title = a.builtinTitle("liked")
+	case pageSavedAlbums:
+		title = a.builtinTitle("savedAlbums")
+	case pagePurchasedAlbums:
+		title = a.builtinTitle("purchasedAlbums")
+	case pageStations:
+		title = a.builtinTitle("stations")
+	case pageShows:
+		title = a.builtinTitle("shows")
+	case pageSearch:
+		title = T("Search")
+		query := a.route.query
+		if query == "" {
+			query = a.query
+		}
+		if strings.TrimSpace(query) != "" {
+			title += " · " + query
+		}
+	case pagePlaylist:
+		title = T("Playlist")
+		if lib != nil {
+			if playlist := lib.playlists[a.route.id]; playlist != nil && playlist.Name != "" {
+				title = playlist.Name
+			}
+		}
+	case pageArtist:
+		title = T("Artist")
+		if lib != nil {
+			if artist := lib.artists[a.route.id]; artist != nil && artist.page != nil && artist.page.Artist.Name != "" {
+				title = artist.page.Artist.Name
+			}
+		}
+	case pageAlbum:
+		title = T("Album")
+		if lib != nil {
+			if album := lib.albums[a.route.id]; album != nil && album.album != nil && album.album.Album.Name != "" {
+				title = album.album.Album.Name
+			}
+		}
+	case pageShow:
+		title = T("Podcast")
+		if lib != nil {
+			if show := lib.shows[a.route.id]; show != nil && show.show != nil && show.show.Name != "" {
+				title = show.show.Name
+			}
+		}
+	case pageBrowse:
+		title = T("Browse")
+		if lib != nil {
+			if browse := lib.browses[a.route.id]; browse != nil && browse.page != nil && browse.page.Title != "" {
+				title = browse.page.Title
+			}
+		}
+	case pageSection:
+		if strings.TrimSpace(a.route.query) != "" {
+			title = a.route.query
+		}
+	}
+	return source, title
+}
+
+// pageTop 提供可拖动窗口的顶部磨砂边缘，并在同一栏承载页面上下文。
 func (a *app) pageTop() {
 	c := ui.Current()
 	// 边缘遮罩隐藏时仍保留空白拖动带，不让下面的虚拟列表接走窗口拖动。
@@ -727,37 +806,55 @@ func (a *app) pageTop() {
 		edge.Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackgroundOf(c, a.pal.bg)})
 	})
 
-	type histKey struct {
-		back    bool
-		forward bool
-		dark    bool
+	type topKey struct {
+		back, forward bool
+		source, title string
+		bar           ui.TitleBar
+		dark          bool
+		contrast      bool
 	}
-	ui.DynamicOn(func() histKey {
+	ui.DynamicOn(func() topKey {
 		a.watchModel()
-		return histKey{back: len(a.history) > 0, forward: len(a.forward) > 0, dark: a.pal.dark}
-	}, func(k histKey) {
-		if !k.back && !k.forward {
-			return
+		source, title := a.mainPageTitle()
+		return topKey{
+			back: len(a.history) > 0, forward: len(a.forward) > 0,
+			source: source, title: title, bar: c.TitleBar().Get(),
+			dark: c.Theme().Dark, contrast: c.Preferences().HighContrast,
 		}
-		ui.Row().Style(
-			s.Position(s.Absolute), s.Top(0),
-			s.Left(func() s.Length { return s.Px(max(20, c.TitleBar().Get().Left+4-mainContentLeft())) }),
-			s.Right(func() s.Length { return s.Px(max(0, c.TitleBar().Get().Right+4-shellInset)) }),
-			s.Height(func() s.Length { return s.Px(mainHeaderHeight(c.TitleBar().Get())) }),
-			s.Align(s.Center),
+	}, func(k topKey) {
+		left := max(float32(16), k.bar.Left+8-mainContentLeft())
+		right := max(float32(16), k.bar.Right+8)
+		ui.Row().Key("main-titlebar-context").Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(s.Px(left)),
+			s.Width(func() s.Length { return s.Px(min(float32(620), max(0, mainContentWidth(c)-left-right))) }),
+			s.Height(s.Px(mainHeaderHeight(k.bar))), s.Align(s.Center), s.Gap(6),
 		).Children(func() {
-			back := iconButton(iconBack, 18, a.pal.muted, T("Back")).Key("back").Disabled(!k.back)
-			if !k.back {
-				back.Style(s.Opacity(0.35))
+			titlebarButton := func(icon *ui.SVG, label string, disabled bool, onClick func()) ui.Element {
+				button := ui.ButtonBase().Label(label).Style(
+					s.Width(32), s.Height(32), s.NoShrink(true), s.Radius(uiControlRadius),
+					s.Align(s.Center), s.Justify(s.Center), s.TextColor(a.pal.muted),
+					s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)), s.Pressed(s.Background(a.pal.press)),
+				).Disabled(disabled).OnClick(onClick)
+				button.Children(func() { ui.Icon(icon).Style(s.Width(18), s.Height(18)) })
+				if disabled {
+					button.Style(s.Opacity(0.35))
+				}
+				return button
 			}
-			back.OnClick(func() {
-				a.back()
-			})
-			if k.forward {
-				iconButton(iconForward, 18, a.pal.muted, T("Forward")).Key("forward").OnClick(func() {
-					a.goForward()
-				})
-			}
+			titlebarButton(iconBack, T("Back"), !k.back, a.back).Key("back")
+			titlebarButton(iconForward, T("Forward"), !k.forward, a.goForward).Key("forward")
+			ui.Box().Style(s.Width(8), s.NoShrink(true))
+			ui.Text(k.source).TooltipTruncated().Style(
+				s.FontSize(libraryTextSize(12)), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true),
+				s.TextColor(a.pal.muted),
+			)
+			ui.Text("/").Style(
+				s.FontSize(libraryTextSize(12)), s.SingleLine(true), s.NoShrink(true), s.TextColor(a.pal.hairline),
+			)
+			ui.Text(k.title).TooltipTruncated().Label(k.title).Style(
+				s.Grow(1), s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(14)), s.FontWeight(600),
+				s.SingleLine(true), s.TextColor(a.pal.text),
+			)
 		})
 	})
 }
