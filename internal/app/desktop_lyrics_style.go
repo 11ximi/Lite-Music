@@ -282,11 +282,6 @@ func (a *app) drawDesktopLyrics(lookSig *ui.Signal[desktopLyricsLook], tickSig *
 			return style.Px(desktopLyricsCanvasHeight(float32(a.settings.desktopLyricsSize()), a.settings.DesktopLyricsSingle))
 		}),
 		style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Gap(6),
-		style.Radius(16), style.Padding(0, 8), style.BorderWidth(1),
-		style.BorderColor(func() style.Color { return lookSig.Get().pal.hairline }),
-		// 桌面歌词窗口保持透明，但歌词承载区必须有与壁纸无关的对比底，
-		// 否则黑白或高纹理壁纸会让同一行文字在局部突然消失。
-		style.Background(func() style.Color { return desktopLyricsPlate(lookSig.Get()) }),
 	)
 	container.Children(func() {
 		ui.DynamicOn(curState.Get, func(k lyricsKey) {

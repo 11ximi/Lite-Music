@@ -551,5 +551,4 @@ var zhCN = map[string]string{
 	"Unsupported key combination":                  "不支持该快捷键",
 	"Esc cancels · Backspace clears":               "Esc 取消 · Backspace 清除",
 	"%d shortcuts failed: %s":                      "%d 个快捷键注册失败：%s",
-	"Comments are read-only in this app.":          "当前应用仅支持浏览评论。",
 }

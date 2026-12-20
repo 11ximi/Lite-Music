@@ -109,7 +109,7 @@ func TestArcSettingsGeometryAndIdle(t *testing.T) {
 					if !ok {
 						t.Fatalf("%s %dx%d scale %v: heading %q missing; texts=%q", page.id, size[0], size[1], scale, page.title, tt.Texts())
 					}
-					left := float32(shellInset + settingsSidebarWidthFor(float32(size[0]), scale) + shellGap)
+					left := float32(shellInset + settingsSidebarWidth + shellGap)
 					if heading.Bounds.W <= 0 || heading.Bounds.X < left-0.5 || heading.Bounds.X+heading.Bounds.W > float32(size[0])-shellInset+0.5 {
 						t.Fatalf("%s %dx%d scale %v: heading outside panel: %+v", page.id, size[0], size[1], scale, heading.Bounds)
 					}
@@ -554,7 +554,7 @@ func TestArcSettingsSourcesAndPreferences(t *testing.T) {
 	settled(tt)
 	for _, name := range []string{T("Rescan"), T("Add Folder…")} {
 		b := arcSettingsButton(t, tt, name)
-		if b.W <= 0 || b.X < shellInset+settingsSidebarWidthFor(640, 2)+shellGap || b.X+b.W > 640 || b.W >= 320 {
+		if b.W <= 0 || b.X < 236 || b.X+b.W > 640 || b.W >= 320 {
 			t.Fatalf("%s button clipped or stretched at 640@200%%: %+v", name, b)
 		}
 	}

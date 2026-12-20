@@ -147,9 +147,7 @@ func (a *app) homeContent(now time.Time) {
 		top, _ := a.insets()
 		a.underTop, a.underBottom = false, false
 		lib := a.library
-		// 最近播放保留三首预览，让首个自建/收藏歌单卡在 1180×780 首屏
-		// 完整露出；否则列表末尾只有易被误认为空区块的“Playlists”标题。
-		recent := min(len(lib.recent), 3)
+		recent := min(len(lib.recent), 8)
 		colsMemo := ui.NewMemo(func() int { return a.columns(168) })
 		sideMemo := ui.NewMemo(func() float32 { return pagePadding(c) - 12 })
 		var list *ui.ListElement[homeRow, homeRowKey]

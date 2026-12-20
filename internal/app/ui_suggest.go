@@ -178,12 +178,7 @@ func (a *app) searchField() {
 
 		// 弹窗与侧栏菜单共用 Arc 浮层表面与行规格，依次显示标题、选项和清除历史。
 		cb.Popup(func(panel ui.Element) {
-			attrs := append(popoverPanelAttrs(a, c),
-				style.MinWidth(sidebarWidth-28), style.MaxWidth(sidebarWidth+60),
-				style.MaxHeight(func() float32 {
-					return min(popoverFont(c, 400)(), max(float32(0), c.Size().Get().Height-180))
-				}),
-			)
+			attrs := append(popoverPanelAttrs(a, c), style.MinWidth(sidebarWidth-28), style.MaxWidth(sidebarWidth+60))
 			panel.Style(attrs...).TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true)
 			ui.Dynamic(func() {
 				a.watchModel()

@@ -386,33 +386,6 @@ func TestArcHomeDefaultVirtualListAndOrder(t *testing.T) {
 	}
 }
 
-func TestArcHomeFirstPlaylistRowVisibleAfterRecentSection(t *testing.T) {
-	a := arcHomeVirtualApp(20)
-	a.mineCollapsed, a.savedCollapsed = true, true
-	a.recent = nil
-	for i := range 8 {
-		a.recent = append(a.recent, song(fmt.Sprintf("recent-%d", i), fmt.Sprintf("Recent Track %d", i), "Artist"))
-	}
-	a.pl.Cue(a.recent)
-	tt := newTester(t, a.view, 1180, 780)
-	settled(tt)
-	if _, ok := tt.Find("Recently Played"); !ok {
-		t.Fatal("recent section title missing")
-	}
-	r, ok := tt.Find("Playlist 0000")
-	if !ok {
-		t.Fatal("first playlist card was not built on initial home viewport")
-	}
-	panel, _ := tt.Find("Music Library")
-	bottom := panel.Y + panel.H - playerBarHeight - listToolsHeight
-	if r.Y+r.H > bottom+1 {
-		t.Fatalf("first playlist card clipped below reserved chrome: card=%+v bottom=%g", r, bottom)
-	}
-	if r.Y < panel.Y+shellInset || r.X < panel.X || r.X+r.W > panel.X+panel.W+1 {
-		t.Fatalf("first playlist card outside content panel: card=%+v panel=%+v", r, panel)
-	}
-}
-
 func TestArcHomeVirtualResizeFollowsPlaylistAndHistory(t *testing.T) {
 	a := arcHomeVirtualApp(1000)
 	a.mineCollapsed, a.savedCollapsed = true, true
@@ -554,11 +527,6 @@ func TestArcHomeFrames(t *testing.T) {
 		saveFrame(t, dir, "arc-home-unavailable-"+theme+".png", tt.Image())
 
 		a = arcHomeVirtualApp(1000)
-		a.recent = nil
-		for i := range 8 {
-			a.recent = append(a.recent, song(fmt.Sprintf("recent-%d", i), fmt.Sprintf("Recent Track %d", i), "Artist"))
-		}
-		a.pl.Cue(a.recent)
 		tt = newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
 		settled(tt)
 		saveFrame(t, dir, "arc-home-list-top-"+theme+".png", tt.Image())

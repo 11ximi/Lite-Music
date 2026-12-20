@@ -324,10 +324,9 @@ func (a *app) signInDialog(p palette) {
 				// 无论主题都使用白底，便于相机识别。
 				ui.Row().Style(style.Justify(style.Center)).Children(func() {
 					ui.Box().Role(ui.RoleImage).Label(T("Sign-in QR Code")).Style(
-						style.Width(func() float32 { return qrDisplaySize(c) }),
-						style.Height(func() float32 { return qrDisplaySize(c) }), style.NoShrink(true),
+						style.Width(208), style.Height(208), style.NoShrink(true),
 						style.Radius(12), style.Background(style.Hex("#ffffff")),
-					).Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, min(14, qrDisplaySize(c)/10)) })
+					).Draw(func(pt *ui.Painter, r ui.Rect) { drawQR(pt, r, code, 14) })
 				})
 			})
 		}, nil, func() {
@@ -355,20 +354,6 @@ func (a *app) signInDialog(p palette) {
 			})
 		})
 	})
-}
-
-// qrDisplaySize keeps the sign-in code whole on small high-scale windows.
-// The readable 120 DIP floor still leaves a full quiet zone while avoiding a
-// half-visible QR that invites a premature scroll before the user can scan.
-func qrDisplaySize(c *ui.Context) float32 {
-	size := c.Size().Get()
-	if size.Height <= 480 && textScaleNow(c) >= 1.5 {
-		return 96
-	}
-	if size.Height <= 520 && textScaleNow(c) >= 1.5 {
-		return 112
-	}
-	return 208
 }
 
 // drawQR 在 r 内绘制清晰方格，并保留 pad 大小的静区。
