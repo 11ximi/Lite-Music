@@ -995,8 +995,9 @@ func (a *app) npPaneTab(l npLayout, p palette, t npTab, c *ui.Context, scrollEl 
 		a.watchModel()
 		return a.npPane == t.pane
 	}
+	pad := max(float32(4), 8/max(l.scale, 1))
 	b := ui.ButtonBase().Key(t.pane).Label(t.label).AccessSelected(selected).Style(
-		style.Height(32), style.Padding(0, 8), style.Gap(2), style.NoShrink(true),
+		style.Height(32), style.Padding(0, pad), style.Gap(2), style.NoShrink(true),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
 		style.Background(func() style.Color {
 			if selected() {
