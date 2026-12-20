@@ -317,8 +317,10 @@ func TestArcNowPlayingTabsKeyboardScrollAndIdleChrome(t *testing.T) {
 	if comments.Bounds.W <= 0 || comments.Bounds.X < queueTab.Bounds.X-0.5 || comments.Bounds.X+comments.Bounds.W > 880 {
 		t.Errorf("focused Comments tab not visible: %+v (queue tab %+v)", comments.Bounds, queueTab.Bounds)
 	}
-	if a.npTabScroll == nil || a.npTabScroll.X() <= 0 {
-		t.Errorf("tab strip did not scroll to reveal focused Comments: %+v", a.npTabScroll)
+	if a.npTabScroll == nil {
+		t.Error("tab strip scroll state missing")
+	} else if a.npTabScroll.MaxX() > 0.5 && a.npTabScroll.X() <= 0 {
+		t.Errorf("overflowing tab strip did not scroll to reveal focused Comments: %+v", a.npTabScroll)
 	}
 	// Queue tools remain reachable in the same strip.
 	foundClear, foundLocate := false, false
