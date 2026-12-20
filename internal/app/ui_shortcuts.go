@@ -314,6 +314,13 @@ func (a *app) globalShortcutActions(c *ui.Context) {
 			a.retryGlobalShortcuts()
 			a.modelChanged()
 		})
+	} else if len(a.settings.GlobalShortcuts) > 0 {
+		// 用真实按钮做隐形占位，确保各平台字体下的宽度与失败态完全一致，
+		// 否则健康态 Box/失败态 Button 的字宽差会让整行 Wrap。
+		ui.Button(T("Retry")).Key("retry-global-shortcuts-slot").
+			Disabled(true).AccessHidden(true).Style(
+			style.Width(retryWidth), style.MinWidth(retryWidth), style.FontSize(libraryTextSize(12.5)), style.Opacity(0),
+		)
 	} else {
 		ui.Box().Key("retry-global-shortcuts-slot").Style(style.Width(retryWidth), style.Height(1), style.NoShrink(true))
 	}
