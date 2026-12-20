@@ -260,6 +260,8 @@ func TestArcNowPlayingFrames(t *testing.T) {
 		arcNPFrame(t, dir, fmt.Sprintf("np-queue-unavailable-880x580-%s", arcNPTheme(dark)), arcNPQueue(false, true), 880, 580, dark, 1, nil)
 	}
 	arcNPFrame(t, dir, "np-queue-880x580-light-200", arcNPQueue(true, false), 880, 580, false, 2, nil)
+	arcNPFrame(t, dir, "np-queue-640x420-light-200", arcNPQueue(true, false), 640, 420, false, 2, nil)
+	arcNPFrame(t, dir, "np-queue-640x420-dark-200", arcNPQueue(true, false), 640, 420, true, 2, nil)
 	{
 		a := arcNPQueue(true, false)
 		arcNPFrame(t, dir, "np-queue-800x580-light", a, 800, 580, false, 1, nil)

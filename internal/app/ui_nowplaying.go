@@ -962,7 +962,7 @@ func (a *app) npTabStrip(l npLayout, p palette, queueList **ui.ListElement[queue
 	tabScroll := ensureScroll(&a.npTabScroll)
 	var scrollEl ui.Element
 	ui.Row().Key("np-tabs").Style(
-		style.Height(l.tabH), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(4),
+		style.Height(l.tabH), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(2),
 	).Children(func() {
 		sv := ui.ScrollView().Key("np-tab-scroll").Style(
 			style.Direction(style.Horizontal), style.Overflow(style.ScrollX),
@@ -970,7 +970,7 @@ func (a *app) npTabStrip(l npLayout, p palette, queueList **ui.ListElement[queue
 		).Scrollbars(false).TrackScroll(tabScroll)
 		scrollEl = sv
 		sv.Children(func() {
-			ui.Row().Style(style.Height(l.tabH), style.Gap(4), style.Align(style.Center)).Children(func() {
+			ui.Row().Style(style.Height(l.tabH), style.Gap(2), style.Align(style.Center)).Children(func() {
 				ui.For(func() []npTab {
 					a.watchModel()
 					a.watchPlay()
@@ -995,8 +995,9 @@ func (a *app) npPaneTab(l npLayout, p palette, t npTab, c *ui.Context, scrollEl 
 		a.watchModel()
 		return a.npPane == t.pane
 	}
+	pad := max(float32(4), 8/max(l.scale, 1))
 	b := ui.ButtonBase().Key(t.pane).Label(t.label).AccessSelected(selected).Style(
-		style.Height(32), style.Padding(0, 10), style.Gap(2), style.NoShrink(true),
+		style.Height(32), style.Padding(0, pad), style.Gap(2), style.NoShrink(true),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
 		style.Background(func() style.Color {
 			if selected() {
@@ -1115,7 +1116,8 @@ func (a *app) npPaneTools(l npLayout, p palette, pane int, queueList **ui.ListEl
 // modes, so switching panes never moves the same tab.
 func (a *app) npInsetTabs(l npLayout, p palette) {
 	inset := float32(0)
-	if l.split {
+	// 宽窗让舞台/墙面标签与右侧面板左缘对齐；窄窗优先保证五个标签完整可读。
+	if l.split && l.w >= 1000 {
 		inset = l.leftW + l.gap
 	}
 	ui.Box().Style(style.Width(style.Fill), style.Height(l.tabH), style.MinWidth(0), style.Padding(0, 0, 0, inset)).Children(func() {
@@ -1420,7 +1422,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 		scroll := ui.ScrollView().Key("lyrics").Style(
 			style.Grow(1),
 			style.Dynamic(func() style.Attr {
-				return style.Padding(0, 8, c.Size().Get().Height*0.5, 0)
+				return style.Padding(14, 8, c.Size().Get().Height*0.5, 0)
 			}),
 			style.Invisible(func() bool { return q.dim.Get() > 0.98 }),
 		).TrackScroll(scrollState)
@@ -1516,7 +1518,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 									ui.RichText(func() {
 										for wi, wd := range l.Words {
 											lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-											ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.muted.Mix(p.accent, lit)))
+											ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.text.Mix(p.accent, lit)))
 										}
 									}).Key("words").Lang(lang).Style(
 										style.FontSize(libraryTextSize(30)), style.FontWeight(700),
@@ -1547,8 +1549,25 @@ func (a *app) lyricsPane(tr *music.Track) {
 				})
 			})
 		})
+		a.lyricsEdgeFade(p, topFn, true)
+		a.lyricsEdgeFade(p, topFn, false)
 		a.quietCard(q, topFn)
 	})
+}
+
+// lyricsEdgeFade 在歌词滚动区上下添加与纸面同色的渐隐遮罩，让缩放后的滚动裁切不呈现硬切字形。
+func (a *app) lyricsEdgeFade(p palette, _ func() float32, top bool) {
+	paper := p.paper()
+	opaque, clear := paper, paper.Alpha(0)
+	stops := []ui.GradientStop{{Color: opaque, At: 0}, {Color: clear, At: 1}}
+	layout := []style.Attr{style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(30)}
+	if top {
+		layout = append(layout, style.Top(0))
+	} else {
+		layout = append(layout, style.Bottom(0))
+		stops = []ui.GradientStop{{Color: clear, At: 0}, {Color: opaque, At: 1}}
+	}
+	ui.Box().Style(layout...).Style(ui.GradientFill(ui.LinearGradient{Angle: 180, Stops: stops})).IgnoreInput(true).PassThrough(true)
 }
 
 func ifBool(b bool, yes, no int) int {
@@ -1606,7 +1625,7 @@ func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Durati
 							ui.RichText(func() {
 								for wi, wd := range l.Words {
 									lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-									ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.muted.Mix(p.accent, lit)))
+									ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.text.Mix(p.accent, lit)))
 								}
 							}).Key("words").Lang(lang).Style(
 								style.FontSize(libraryTextSize(st.size)), style.FontWeight(style.Weight(st.weight)),

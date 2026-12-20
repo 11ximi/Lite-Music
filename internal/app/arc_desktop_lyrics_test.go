@@ -49,6 +49,12 @@ func TestArcDesktopLyricsToolbarAndColorsStayPut(t *testing.T) {
 				if _, ok := tt.Find("Custom Lyrics Color"); !ok {
 					t.Fatal("custom editor missing")
 				}
+				well, wellOK := tt.AccessByRole(ui.RoleColorWell, T("Choose Lyrics Color"))
+				pick, pickOK := tt.AccessByRole(ui.RoleButton, T("Pick Color from Screen"))
+				if !wellOK || !pickOK || well.Bounds.W < 44 || well.Bounds.H < 30 ||
+					well.Bounds.X+well.Bounds.W > pick.Bounds.X-3 || pick.Bounds.X+pick.Bounds.W > 824 {
+					t.Fatalf("custom color well overflows or overlaps picker: well=%+v pick=%+v", well.Bounds, pick.Bounds)
+				}
 				if err := tt.Click("Back"); err != nil {
 					t.Fatal(err)
 				}

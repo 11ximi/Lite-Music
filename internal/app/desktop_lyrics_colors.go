@@ -52,7 +52,7 @@ func (a *app) desktopLyricsStyleControls(look *ui.Signal[desktopLyricsLook], bac
 	})
 	// The editor keeps the same slot when hidden; presets never leave hidden
 	// text inputs or color wells in the keyboard order.
-	ui.Box().Key("lyrics-custom-slot").Style(style.Width(90+32+32+144+3*8), style.Height(32), style.NoShrink(true)).Children(func() {
+	ui.Box().Key("lyrics-custom-slot").Style(style.Width(90+46+32+144+3*8), style.Height(32), style.NoShrink(true)).Children(func() {
 		ui.Show(func() bool { a.watchModel(); return s.DesktopLyricsColor == "custom" }, func() {
 			draft := ui.NewSignal(s.DesktopLyricsCustomColor)
 			errText := ui.NewSignal("")
@@ -88,7 +88,7 @@ func (a *app) desktopLyricsStyleControls(look *ui.Signal[desktopLyricsLook], bac
 						validate(true)
 					}
 				})
-				ui.ColorWell(color).Key("lyrics-color-well").Label(T("Choose Lyrics Color")).Style(style.Width(32), style.Height(32), style.NoShrink(true)).OnChange(func() {
+				ui.ColorWell(color).Key("lyrics-color-well").Label(T("Choose Lyrics Color")).Style(style.Width(46), style.Height(32), style.NoShrink(true)).OnChange(func() {
 					v := color.Peek()
 					hex := fmt.Sprintf("#%02x%02x%02x", v.R, v.G, v.B)
 					s.DesktopLyricsCustomColor = hex

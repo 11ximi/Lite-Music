@@ -317,8 +317,10 @@ func TestArcNowPlayingTabsKeyboardScrollAndIdleChrome(t *testing.T) {
 	if comments.Bounds.W <= 0 || comments.Bounds.X < queueTab.Bounds.X-0.5 || comments.Bounds.X+comments.Bounds.W > 880 {
 		t.Errorf("focused Comments tab not visible: %+v (queue tab %+v)", comments.Bounds, queueTab.Bounds)
 	}
-	if a.npTabScroll == nil || a.npTabScroll.X() <= 0 {
-		t.Errorf("tab strip did not scroll to reveal focused Comments: %+v", a.npTabScroll)
+	if a.npTabScroll == nil {
+		t.Error("tab strip scroll state missing")
+	} else if a.npTabScroll.MaxX() > 0.5 && a.npTabScroll.X() <= 0 {
+		t.Errorf("overflowing tab strip did not scroll to reveal focused Comments: %+v", a.npTabScroll)
 	}
 	// Queue tools remain reachable in the same strip.
 	foundClear, foundLocate := false, false
@@ -707,6 +709,23 @@ func TestArcNowPlayingFocusRingsInsideScroll(t *testing.T) {
 		lb := arcAccess(t, tt, ui.RoleButton, "Nobody says a word").Bounds
 		if !arcRingPresent(t, tt, 1180, 780, lb, focus) {
 			t.Errorf("dark=%v lyric line focus ring clipped", dark)
+		}
+	}
+}
+
+func TestArcNowPlayingStageTabsStayVisibleAtLargeScale(t *testing.T) {
+	for _, size := range [][2]float32{{880, 580}, {640, 420}} {
+		a := arcNPStage("flow", true, true)
+		tt := newTesterWith(t, a.view, size[0], size[1], ui.TesterOptions{})
+		tt.SetPreferences(ui.Preferences{TextScale: 2})
+		settled(tt)
+		tool := arcAccessNamed(t, tt, T("Stage Style")).Bounds
+		limit := min(size[0], tool.X)
+		for _, tab := range []string{"Lyrics", "Stage", "Queue", "Wall", "Comments"} {
+			b := arcAccess(t, tt, ui.RoleButton, tab).Bounds
+			if b.W <= 0 || b.X < 0 || b.X+b.W > limit+0.5 {
+				t.Fatalf("%dx%d tab %q clipped at large scale: %+v (tool %+v)", int(size[0]), int(size[1]), tab, b, tool)
+			}
 		}
 	}
 }
