@@ -504,7 +504,7 @@ func (a *app) settingsView() {
 							scroll.ScrollTo(0, 0)
 						}
 					})
-					ui.ScrollView().Key("settings-scroll").TrackScroll(scroll).Style(
+					ui.ScrollView().Key("settings-scroll").TrackScroll(scroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
 						style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(8),
 						style.Dynamic(func() style.Attr {
 							side := settingsPagePad(c)
