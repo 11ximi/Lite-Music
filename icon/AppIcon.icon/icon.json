@@ -20,9 +20,9 @@
     {
       "layers": [
         {
-          "image-name": "bars.svg",
-          "name": "bars",
-          "glass": false
+          "image-name": "mark.svg",
+          "name": "mark",
+          "glass": true
         }
       ],
       "shadow": {
@@ -45,8 +45,8 @@
     {
       "value": {
         "linear-gradient": [
-          "srgb:0.12941,0.11765,0.10980,1.00000",
-          "srgb:0.07843,0.07059,0.06275,1.00000"
+          "srgb:0.10588,0.12157,0.16078,1.00000",
+          "srgb:0.05490,0.06667,0.09020,1.00000"
         ],
         "orientation": {
           "start": {
@@ -64,8 +64,8 @@
       "appearance": "dark",
       "value": {
         "linear-gradient": [
-          "srgb:0.16471,0.14902,0.13333,1.00000",
-          "srgb:0.06275,0.05490,0.04706,1.00000"
+          "srgb:0.12941,0.14902,0.19608,1.00000",
+          "srgb:0.04706,0.05490,0.07451,1.00000"
         ],
         "orientation": {
           "start": {

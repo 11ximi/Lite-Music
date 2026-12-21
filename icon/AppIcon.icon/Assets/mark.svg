@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs>
+<linearGradient id="vert" x1="168" y1="86" x2="340" y2="938" gradientUnits="userSpaceOnUse">
+  <stop offset="0%" stop-color="#FFFFFF"/>
+  <stop offset="55%" stop-color="#DCE3EE"/>
+  <stop offset="100%" stop-color="#94A3B8"/>
+</linearGradient>
+<linearGradient id="foot" x1="168" y1="938" x2="906" y2="512" gradientUnits="userSpaceOnUse">
+  <stop offset="0%" stop-color="#64748B"/>
+  <stop offset="50%" stop-color="#9AA8BC"/>
+  <stop offset="100%" stop-color="#EDF2F7"/>
+</linearGradient>
+<linearGradient id="beam" x1="396" y1="215" x2="906" y2="525" gradientUnits="userSpaceOnUse">
+  <stop offset="0%" stop-color="#FF734F"/>
+  <stop offset="58%" stop-color="#F23E2F"/>
+  <stop offset="100%" stop-color="#C81E2B"/>
+</linearGradient>
+<linearGradient id="crease" x1="324" y1="736" x2="452" y2="736" gradientUnits="userSpaceOnUse">
+  <stop offset="0%" stop-color="#0B1120" stop-opacity="0.34"/>
+  <stop offset="100%" stop-color="#0B1120" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="apexShadow" x1="816" y1="538" x2="732" y2="594" gradientUnits="userSpaceOnUse">
+  <stop offset="0%" stop-color="#0B1120" stop-opacity="0.28"/>
+  <stop offset="100%" stop-color="#0B1120" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="beamHi" x1="416" y1="224" x2="884" y2="494" gradientUnits="userSpaceOnUse">
+  <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.32"/>
+  <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+</linearGradient>
+<clipPath id="footClip">
+  <path d="M 184 934 L 892 525 C 906 517, 906 497, 892 489 L 792 431 L 324 691 L 168 914 C 168 930, 175 939, 184 934 Z"/>
+</clipPath>
+</defs>
+<g transform="translate(155.12,133.12) scale(0.74)">
+  <!-- 1) Lower ascending L-blade + clipped fold/contact shadows -->
+  <path d="M 184 934 L 892 525 C 906 517, 906 497, 892 489 L 792 431 L 324 691 L 168 914 C 168 930, 175 939, 184 934 Z" fill="url(#foot)"/>
+  <g clip-path="url(#footClip)">
+    <rect x="324" y="620" width="136" height="280" fill="url(#crease)"/>
+    <polygon points="710,456 910,456 910,610 660,610" fill="url(#apexShadow)"/>
+  </g>
+
+  <!-- 2) Tall vertical L-blade -->
+  <path d="M 168 106 C 168 90, 184 80, 198 88 L 324 161 L 324 691 L 184 934 C 174 934, 168 924, 168 910 Z" fill="url(#vert)"/>
+  <path d="M 178 112 L 178 902" stroke="#FFFFFF" stroke-opacity="0.36" stroke-width="6" stroke-linecap="round"/>
+
+  <!-- Single clean outer rim around the unified L (zero internal seam stroke) -->
+  <path d="M 168 106 C 168 90, 184 80, 198 88 L 324 161 L 324 691 L 792 431 L 892 489 C 906 497, 906 517, 892 525 L 184 934 C 174 934, 168 924, 168 910 Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- 3) Floating vermilion-coral Play light-blade (collinear with top edge, flush apex) -->
+  <path d="M 396 234 C 396 220, 411 211, 423 218 L 892 489 C 906 497, 906 517, 892 525 L 860 543 C 844 552, 825 552, 809 543 L 407 311 C 400 307, 396 299, 396 291 Z" fill="url(#beam)"/>
+  <path d="M 424 226 L 882 490" stroke="url(#beamHi)" stroke-width="6" stroke-linecap="round"/>
+</g>
+</svg>
