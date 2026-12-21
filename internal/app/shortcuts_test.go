@@ -511,7 +511,8 @@ func TestShortcutRecordingBlurAndUnfocusedExit(t *testing.T) {
 	if a.shortcutRecording() || len(registered) != 1 || a.settingsToast == "" {
 		t.Fatalf("blur did not cancel recording and restore hotkeys: editing=%q, reg=%d, toast=%q", a.shortcutEditing, len(registered), a.settingsToast)
 	}
-	// 提示会覆盖窗口底部几秒，等它消失再继续点击下方行。
+	// 提示会覆盖窗口底部几秒；把指针移出提示区域后等它消失，再继续点击下方行。
+	tt.MoveTo(ui.Point{X: 20, Y: 20})
 	tt.Advance(10 * time.Second)
 	tt.Frame()
 

@@ -7,31 +7,43 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// settingsPagePad uses the paper panel's inner width: narrower windows keep
-// usable columns without widening the window.
-func settingsPanelWidth(c *ui.Context) float32 {
-	return max(0, c.Size().Get().Width-2*shellInset-settingsSidebarWidth-shellGap)
-}
-
-func settingsPagePad(c *ui.Context) float32 {
-	if settingsPanelWidth(c) < 500 {
-		return 16
+// settingsPanelWidth 返回设置双栏所在的模态面板宽度。真实窗口里模态宽度
+// 固定不超过 780 DIP；测试直接挂载设置视图时沿用当前测试画布宽度。
+func (a *app) settingsPanelWidth(c *ui.Context) float32 {
+	width := c.Size().Get().Width
+	if a.settingsOpen {
+		return max(0, min(settingsModalWidth, width*0.92))
 	}
-	return pagePad
+	return max(0, width)
 }
 
-func settingsHeaderHeight(c *ui.Context) float32 {
-	safe := topBarOf(c)
-	line := float32(math.Ceil(float64(16 * textScaleNow(c) * 1.25)))
-	return max(safe, line+8)
+func settingsSidebarWidthFor(panel float32) float32 {
+	if panel < 700 {
+		return settingsSidebarCompactWidth
+	}
+	return settingsSidebarWidth
 }
 
-func settingsRowInnerWidth(c *ui.Context) float32 {
-	return max(0, settingsPanelWidth(c)-2*settingsPagePad(c)-2*16)
+func (a *app) settingsSidebarWidth(c *ui.Context) float32 {
+	return settingsSidebarWidthFor(a.settingsPanelWidth(c))
 }
 
-func settingsCardInnerWidth(c *ui.Context) float32 {
-	return max(0, settingsPanelWidth(c)-2*settingsPagePad(c)-2*16)
+func (a *app) settingsRightWidth(c *ui.Context) float32 {
+	return max(0, a.settingsPanelWidth(c)-a.settingsSidebarWidth(c))
+}
+
+// settingsPagePad uses the right pane's inner width: narrower panels keep
+// usable columns without widening the modal.
+func (a *app) settingsPagePad(c *ui.Context) float32 {
+	return 22
+}
+
+func (a *app) settingsRowInnerWidth(c *ui.Context) float32 {
+	return max(0, a.settingsRightWidth(c)-2*a.settingsPagePad(c)-2*14-2)
+}
+
+func (a *app) settingsCardInnerWidth(c *ui.Context) float32 {
+	return max(0, a.settingsRightWidth(c)-2*a.settingsPagePad(c)-2*16)
 }
 
 func settingsFeedbackHeight(c *ui.Context) float32 {
@@ -52,9 +64,9 @@ type settingsRowMetrics struct {
 	controlWidth float32
 }
 
-func settingsRowMetricsFor(c *ui.Context, kind settingsRowKind, preferred func(*ui.Context, float32) float32) settingsRowMetrics {
+func (a *app) settingsRowMetricsFor(c *ui.Context, kind settingsRowKind, preferred func(*ui.Context, float32) float32) settingsRowMetrics {
 	scale := textScaleNow(c)
-	inner := settingsRowInnerWidth(c)
+	inner := a.settingsRowInnerWidth(c)
 	w := preferred(c, scale)
 	stacked := false
 	if kind == settingsRowToggle {
@@ -67,8 +79,8 @@ func settingsRowMetricsFor(c *ui.Context, kind settingsRowKind, preferred func(*
 	return settingsRowMetrics{stacked: stacked, scale: scale, controlWidth: w}
 }
 
-func settingsControlWidthAttr(c *ui.Context, kind settingsRowKind, preferred func(*ui.Context, float32) float32) style.Attr {
-	m := ui.Untrack(func() settingsRowMetrics { return settingsRowMetricsFor(c, kind, preferred) })
+func (a *app) settingsControlWidthAttr(c *ui.Context, kind settingsRowKind, preferred func(*ui.Context, float32) float32) style.Attr {
+	m := ui.Untrack(func() settingsRowMetrics { return a.settingsRowMetricsFor(c, kind, preferred) })
 	if m.stacked {
 		return style.Width(style.Fill)
 	}
@@ -77,14 +89,14 @@ func settingsControlWidthAttr(c *ui.Context, kind settingsRowKind, preferred fun
 
 // settingsResponsiveRow lays label and control side by side while both keep
 // their minimum reading widths, and stacks them when the row cannot.
-func settingsResponsiveRow(kind settingsRowKind, preferred func(*ui.Context, float32) float32, label func(), control func()) {
+func (a *app) settingsResponsiveRow(kind settingsRowKind, preferred func(*ui.Context, float32) float32, label func(), control func()) {
 	c := ui.Current()
 	ui.DynamicOn(func() settingsRowMetrics {
-		return settingsRowMetricsFor(c, kind, preferred)
+		return a.settingsRowMetricsFor(c, kind, preferred)
 	}, func(m settingsRowMetrics) {
 		if m.stacked {
 			ui.Column().Style(
-				style.Padding(12, 16), style.Gap(8), style.Align(style.Start), style.MinHeight(48),
+				style.Padding(10, 14), style.Gap(8), style.Align(style.Start), style.MinHeight(44),
 			).Children(func() {
 				label()
 				ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start)).Children(control)
@@ -92,7 +104,7 @@ func settingsResponsiveRow(kind settingsRowKind, preferred func(*ui.Context, flo
 			return
 		}
 		ui.Row().Style(
-			style.Padding(12, 16), style.Gap(16), style.Align(style.Center), style.MinHeight(48),
+			style.Padding(10, 14), style.Gap(16), style.Align(style.Center), style.MinHeight(44),
 		).Children(func() {
 			label()
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center)).Children(control)
@@ -153,9 +165,9 @@ func settingsSegmentedWidthFn(labels []string) func(*ui.Context, float32) float3
 // option still fits without an ellipsis; three-option controls (Appearance)
 // keep each localized option's natural width so a wider label like System is
 // not shortened by an equal split.
-func settingsSegmentedLayout(c *ui.Context, labels []string) (float32, bool) {
+func (a *app) settingsSegmentedLayout(c *ui.Context, labels []string) (float32, bool) {
 	scale := textScaleNow(c)
-	inner := settingsRowInnerWidth(c)
+	inner := a.settingsRowInnerWidth(c)
 	if len(labels) <= 2 {
 		w := min(settingsSegmentedFillWidth(scale, labels), inner)
 		avail := w - 4 - 4*float32(len(labels)-1) - 2
@@ -226,13 +238,13 @@ func settingsRowOptions(options []settingsRowOption) (settingsRowKind, func(*ui.
 	return kind, preferred
 }
 
-func settingsRowView(pal *ui.Signal[palette], label, desc string, control func(), options ...settingsRowOption) {
-	settingsRowFeedback(pal, label, desc, control, nil, options...)
+func (a *app) settingsRowView(pal *ui.Signal[palette], label, desc string, control func(), options ...settingsRowOption) {
+	a.settingsRowFeedback(pal, label, desc, control, nil, options...)
 }
 
 // settingsRowFeedback reserves the error slot so a failure never moves the
 // controls below it.
-func settingsRowFeedback(pal *ui.Signal[palette], label, desc string, control func(), feedback func() string, options ...settingsRowOption) {
+func (a *app) settingsRowFeedback(pal *ui.Signal[palette], label, desc string, control func(), feedback func() string, options ...settingsRowOption) {
 	kind, preferred := settingsRowOptions(options)
-	settingsResponsiveRow(kind, preferred, settingsLabelBlock(label, desc, feedback, pal), control)
+	a.settingsResponsiveRow(kind, preferred, settingsLabelBlock(label, desc, feedback, pal), control)
 }

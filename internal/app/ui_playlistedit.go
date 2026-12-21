@@ -371,14 +371,14 @@ func (a *app) playlistNameDialog() {
 		ui.Watch(nameSig.Get, func(next, _ string) {
 			a.naming.name = next
 		})
-		dialogShell(c, p, panel, 360, "playlist-name-body", func() {
+		a.dialogShell(c, p, panel, 360, "playlist-name-body", func() {
 			dialogTitleText(title)
 			in := ui.TextInput(nameSig)
 			in.Placeholder(T("Playlist Name")).OnSubmit(func() {
 				a.submitName()
 			})
 			in.Key("name").Label(T("Playlist Name")).Style(
-				s.FontSize(libraryTextSize(14)), s.Width(s.Fill),
+				s.FontSize(libraryTextSize(13)), s.Width(s.Fill),
 			).AutoFocus()
 		}, nil, func() {
 			dialogButton(p, "playlist-name-cancel", dialogLabel(T("Cancel")), false, nil, func() {
@@ -426,7 +426,7 @@ func (a *app) deletePlaylistDialog() {
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
 		backdrop.Style(s.Background(dialogScrim(p)))
 		panel.Key("playlist-delete").Label(T("Delete Playlist"))
-		dialogShell(c, p, panel, 360, "playlist-delete-body", func() {
+		a.dialogShell(c, p, panel, 360, "playlist-delete-body", func() {
 			dialogTitleText(T("Delete Playlist"))
 			dialogBodyText(func() string {
 				a.watchDialogs()

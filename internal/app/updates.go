@@ -168,7 +168,7 @@ func (a *app) restartForUpdate() {
 
 // updateToast 在打开设置时把提示放进设置窗口，否则放进主窗口。
 func (a *app) updateToast(msg string, isErr bool) {
-	if a.settingsWin != nil {
+	if a.settingsOpen {
 		a.showSettingsToast(msg, isErr)
 		return
 	}

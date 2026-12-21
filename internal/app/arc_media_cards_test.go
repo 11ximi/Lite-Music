@@ -43,7 +43,7 @@ func TestArcMediaCardIndependentActions(t *testing.T) {
 	settled(tt)
 	open, ok := tt.AccessByRole(ui.RoleButton, "Evening")
 	play, playOK := tt.AccessByRole(ui.RoleButton, "Play Evening")
-	if !ok || !playOK || !open.Focusable || !play.Focusable || play.Bounds.W != 38 || play.Bounds.H != 38 {
+	if !ok || !playOK || !open.Focusable || !play.Focusable || play.Bounds.W != 32 || play.Bounds.H != 32 {
 		t.Fatalf("independent accessible actions: open=%+v play=%+v", open, play)
 	}
 	// Opacity alone must not take the button out of accessibility or activate it.
@@ -259,7 +259,7 @@ func TestArcMediaCardTextScaleAndTitleSlot(t *testing.T) {
 			t.Fatalf("glyphs did not enlarge: scale=%g ink=%d min=%d base=%d", scale, ink, minInk, baseInk)
 		}
 		meta, _ := tt.AccessByRole(ui.RoleText, "Artist · 12 songs")
-		slot := 13 * scale * mediaTitleLeading * 2
+		slot := mediaTitleSize * scale * mediaTitleLeading * 2
 		if gap := meta.Bounds.Y - info.Bounds.Y; math.Abs(float64(gap-slot-mediaCaptionGap)) > 1 {
 			t.Fatalf("caption slot=%g gap=%g want=%g", slot, gap, slot+mediaCaptionGap)
 		}
@@ -303,7 +303,7 @@ func TestArcMediaCardPageSemanticsAndQueue(t *testing.T) {
 			if hasPlay != wantPlay {
 				t.Fatalf("play=%t want=%t", hasPlay, wantPlay)
 			}
-			if wantPlay && (play.Bounds.W != 38 || play.Bounds.H != 38) {
+			if wantPlay && (math.Abs(float64(play.Bounds.W-32)) > 0.5 || math.Abs(float64(play.Bounds.H-32)) > 0.5) {
 				t.Fatalf("play target=%+v", play.Bounds)
 			}
 			before := append([]music.Track(nil), a.pl.Queue()...)

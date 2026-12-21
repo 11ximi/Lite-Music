@@ -79,7 +79,7 @@ func (a *app) albumHeader(d *albumData) {
 	a.detailHeader(false, func(radius float32) {
 		a.coverFill(al.ImageURL, 600, radius)
 	}, func() {
-		ui.Text(T("Album")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+		ui.Text(T("Album")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted))
 		detailTitle(al.Name)
 		ui.RichText(func() {
 			for i, ar := range al.Artists {
@@ -101,7 +101,7 @@ func (a *app) albumHeader(d *albumData) {
 				sep = " · "
 			}
 			ui.Text(sep + strings.Join(meta, " · "))
-		}).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+		}).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(2))
 	}, func() {
 		a.playButtons(tracks)
 		if a.can("saveAlbum") {

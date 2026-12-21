@@ -18,8 +18,8 @@ func barLayoutAt(scale float32) barLayout {
 	}
 	title := float32(math.Ceil(float64(17 * scale)))
 	subtitle := float32(math.Ceil(float64(15 * scale)))
-	top := max(float32(48), float32(math.Ceil(float64((title+subtitle+2)/2)))*2)
-	bottom := max(float32(28), subtitle)
+	top := max(float32(40), float32(math.Ceil(float64((title+subtitle+2)/2)))*2)
+	bottom := max(float32(24), subtitle)
 	return barLayout{top: top, bottom: bottom, height: 8 + top + bottom, clock: playerClockWidth * scale, scale: scale}
 }
 
@@ -27,6 +27,7 @@ const (
 	playerBarFloatX      = 12
 	playerBarFloatBottom = 12
 	playerBarReserve     = playerBarHeight + playerBarFloatBottom
+	playerBarPadX        = 12
 )
 
 func playerBarHeightOf(c *ui.Context) float32 { return barLayoutAt(textScaleNow(c)).height }
@@ -46,6 +47,7 @@ func (a *app) barButton(icon *ui.SVG, label string, size float32, selected func(
 	b := ui.ButtonBase().Label(label).Tooltip(label).AccessSelected(selected).Style(
 		style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(uiControlRadius),
 		style.Align(style.Center), style.Justify(style.Center),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 		style.TextColor(func() style.Color {
 			if selected() {
 				return p.accent
@@ -58,11 +60,20 @@ func (a *app) barButton(icon *ui.SVG, label string, size float32, selected func(
 			}
 			return style.Transparent
 		}),
-		style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
+		style.Hover(style.Background(p.hover)),
+		style.Pressed(style.Background(p.press), style.Scale(0.97)),
 		style.Disabled(style.Background(style.Transparent)),
 	)
 	if icon != nil {
-		b.Children(func() { ui.Icon(icon).Style(style.Width(16), style.Height(16)) })
+		b.Children(func() { ui.Icon(icon).Style(style.Width(14), style.Height(14)) })
+	}
+	return b
+}
+
+func (a *app) barIconButton(icon *ui.SVG, label string, iconSize, target float32, selected func() bool) ui.Element {
+	b := a.barButton(nil, label, target, selected)
+	if icon != nil {
+		b.Children(func() { ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize)) })
 	}
 	return b
 }
@@ -70,26 +81,26 @@ func (a *app) barButton(icon *ui.SVG, label string, size float32, selected func(
 func (a *app) barTransport() {
 	p := a.pal
 	hasTrack := func() bool { a.watchPlay(); return a.pl.Current() != nil }
-	ui.Row().Key("bar-transport").Style(style.Width(180), style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
-		a.barButton(iconShuffle, T("Shuffle"), 32, func() bool { a.watchPlay(); return a.pl.Shuffle() }).Key("shuffle").Disabled(func() bool { return !hasTrack() }).OnClick(func() { a.pl.ToggleShuffle(); a.playChanged() })
-		a.barButton(nil, T("Previous"), 32, nil).Key("prev").Disabled(func() bool { return !hasTrack() }).Children(func() { ui.Icon(iconPrev).Style(style.Width(18), style.Height(18), style.TextColor(p.text)) }).OnClick(func() { a.pl.Prev(); a.playChanged() })
-		a.barButton(nil, T("Play/Pause"), 36, nil).Key("play-pause").Disabled(func() bool { return !hasTrack() }).Children(func() {
+	ui.Row().Key("bar-transport").Style(style.Width(160), style.NoShrink(true), style.Gap(2), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		a.barIconButton(iconShuffle, T("Shuffle"), 13, 28, func() bool { a.watchPlay(); return a.pl.Shuffle() }).Key("shuffle").Disabled(func() bool { return !hasTrack() }).OnClick(func() { a.pl.ToggleShuffle(); a.playChanged() })
+		a.barButton(nil, T("Previous"), 28, nil).Key("prev").Disabled(func() bool { return !hasTrack() }).Children(func() { ui.Icon(iconPrev).Style(style.Width(14), style.Height(14), style.TextColor(p.text)) }).OnClick(func() { a.pl.Prev(); a.playChanged() })
+		a.barButton(nil, T("Play/Pause"), 32, nil).Key("play-pause").Disabled(func() bool { return !hasTrack() }).Children(func() {
 			ui.DynamicOn(func() bool { a.watchPlay(); return a.pl.Playing() }, func(playing bool) {
 				icon := iconPlay
 				if playing {
 					icon = iconPause
 				}
-				ui.Icon(icon).Style(style.Width(22), style.Height(22), style.TextColor(p.text))
+				ui.Icon(icon).Style(style.Width(18), style.Height(18), style.TextColor(p.text))
 			})
 		}).OnClick(func() { a.pl.TogglePlay(); a.playChanged() })
-		a.barButton(nil, T("Next"), 32, nil).Key("next").Disabled(func() bool { return !hasTrack() }).Children(func() { ui.Icon(iconNext).Style(style.Width(18), style.Height(18), style.TextColor(p.text)) }).OnClick(func() { a.pl.Next(); a.playChanged() })
-		a.barButton(nil, T("Repeat"), 32, func() bool { a.watchPlay(); return a.pl.Repeat() != player.RepeatOff }).Key("repeat").Disabled(func() bool { return !hasTrack() }).Children(func() {
+		a.barButton(nil, T("Next"), 28, nil).Key("next").Disabled(func() bool { return !hasTrack() }).Children(func() { ui.Icon(iconNext).Style(style.Width(14), style.Height(14), style.TextColor(p.text)) }).OnClick(func() { a.pl.Next(); a.playChanged() })
+		a.barButton(nil, T("Repeat"), 28, func() bool { a.watchPlay(); return a.pl.Repeat() != player.RepeatOff }).Key("repeat").Disabled(func() bool { return !hasTrack() }).Children(func() {
 			ui.DynamicOn(func() int { a.watchPlay(); return int(a.pl.Repeat()) }, func(repeat int) {
 				icon := iconRepeat
 				if repeat == int(player.RepeatOne) {
 					icon = iconRepeat1
 				}
-				ui.Icon(icon).Style(style.Width(16), style.Height(16))
+				ui.Icon(icon).Style(style.Width(13), style.Height(13))
 			})
 		}).OnClick(func() { a.pl.CycleRepeat(); a.playChanged() })
 	})
@@ -160,7 +171,7 @@ func (a *app) barInfo() {
 							if tr == nil {
 								color = p.muted
 							}
-							ui.Text(name).TooltipTruncated().Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(13.5)), style.FontWeight(600), style.SingleLine(true), style.LineHeight(17.0/13.5), style.TextColor(color))
+							ui.Text(name).TooltipTruncated().Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.SingleLine(true), style.LineHeight(17.0/13.5), style.TextColor(color))
 						})
 						rowLineSlot(func() float32 { return float32(math.Ceil(float64(15 * textScaleNow(c)))) }, func() {
 							if tr == nil {
@@ -187,29 +198,31 @@ func (a *app) barInfo() {
 					}
 				})
 			}
-			ui.Box().Style(style.Width(32), style.Height(32), style.NoShrink(true)).Children(func() {
-				if tr == nil || !a.trackLib(tr).canLike(tr) {
-					return
-				}
-				liked := func() bool { a.watchModel(); return a.isLiked(tr) }
-				label := func() string {
-					if liked() {
-						return T("Unlike")
+			if tr != nil {
+				ui.Box().Style(style.Width(28), style.Height(28), style.NoShrink(true)).Children(func() {
+					if !a.trackLib(tr).canLike(tr) {
+						return
 					}
-					return T("Like")
-				}
-				b := a.barButton(nil, T("Like"), 32, liked).Key("bar-like").Label(label).Tooltip(label)
-				b.Children(func() {
-					ui.DynamicOn(liked, func(on bool) {
-						icon := iconHeart
-						if on {
-							icon = iconHeartFill
+					liked := func() bool { a.watchModel(); return a.isLiked(tr) }
+					label := func() string {
+						if liked() {
+							return T("Unlike")
 						}
-						ui.Icon(icon).Style(style.Width(16), style.Height(16))
+						return T("Like")
+					}
+					b := a.barButton(nil, T("Like"), 28, liked).Key("bar-like").Label(label).Tooltip(label)
+					b.Children(func() {
+						ui.DynamicOn(liked, func(on bool) {
+							icon := iconHeart
+							if on {
+								icon = iconHeartFill
+							}
+							ui.Icon(icon).Style(style.Width(14), style.Height(14))
+						})
 					})
+					b.OnClick(func() { a.toggleLike(tr) })
 				})
-				b.OnClick(func() { a.toggleLike(tr) })
-			})
+			}
 		})
 	})
 }
@@ -218,9 +231,9 @@ func (a *app) barTools() {
 	has := func() bool { a.watchPlay(); return a.pl.Current() != nil }
 	ui.Row().Key("bar-tools").Style(style.Width(140), style.NoShrink(true), style.Gap(4), style.Align(style.Center)).Children(func() {
 		if desktopLyricsAvailable() {
-			a.barButton(iconDesktopLyrics, T("Desktop Lyrics"), 32, func() bool { a.watchModel(); return a.settings.DesktopLyrics }).Key("desktop-lyrics").OnClick(func() { a.setDesktopLyrics(!a.settings.DesktopLyrics); a.modelChanged() })
+			a.barButton(iconDesktopLyrics, T("Desktop Lyrics"), 28, func() bool { a.watchModel(); return a.settings.DesktopLyrics }).Key("desktop-lyrics").OnClick(func() { a.setDesktopLyrics(!a.settings.DesktopLyrics); a.modelChanged() })
 		} else {
-			ui.Box().Style(style.Width(32), style.Height(32), style.NoShrink(true))
+			ui.Box().Style(style.Width(28), style.Height(28), style.NoShrink(true))
 		}
 		label := func() string {
 			a.watchPlay()
@@ -229,7 +242,7 @@ func (a *app) barTools() {
 			}
 			return T("Lyrics")
 		}
-		lyr := a.barButton(iconLyrics, T("Lyrics"), 32, func() bool {
+		lyr := a.barButton(iconLyrics, T("Lyrics"), 28, func() bool {
 			a.watchModel()
 			a.watchPlay()
 			if tr := a.pl.Current(); tr != nil && tr.ShowID != "" {
@@ -243,7 +256,7 @@ func (a *app) barTools() {
 				a.modelChanged()
 			}
 		})
-		a.barButton(iconQueue, T("Queue"), 32, func() bool { a.watchModel(); return a.nowPlaying && a.npPane == paneQueue }).Key("queue").Disabled(func() bool { return !has() }).OnClick(func() {
+		a.barButton(iconQueue, T("Queue"), 28, func() bool { a.watchModel(); return a.nowPlaying && a.npPane == paneQueue }).Key("queue").Disabled(func() bool { return !has() }).OnClick(func() {
 			if has() {
 				a.nowPlaying, a.npPane = true, paneQueue
 				a.modelChanged()
@@ -262,29 +275,83 @@ func (a *app) playerBar() {
 	ui.DynamicOn(func() palette { a.watchModel(); c.Theme(); return a.pal }, func(p palette) { a.playerBarBody(p) })
 }
 
+func barInnerWidthFor(width float32) float32 {
+	content := max(0, width-mainContentLeft()-shellInset-2*shellBorder)
+	return content - 2*playerBarFloatX - 2*shellBorder - 2*playerBarPadX
+}
+
+func barCenterWidthFor(width float32) float32 {
+	inner := barInnerWidthFor(width)
+	return max(72, min(float32(440), inner-188-140-16))
+}
+
+func barRightWidthFor(width float32) float32 {
+	inner, center := barInnerWidthFor(width), barCenterWidthFor(width)
+	side := max(0, (inner-center-16)/2)
+	if side < 180 {
+		return 140
+	}
+	return side
+}
+
 func (a *app) playerBarBody(p palette) {
 	c := ui.Current()
+	clockAttrs := func() []style.Attr {
+		return []style.Attr{
+			style.FontSize(libraryTextSize(12)),
+			style.FixedLineHeight(func() float32 { return float32(math.Ceil(float64(15 * textScaleNow(c)))) }),
+			style.TextColor(p.muted), style.FontFeatures("tnum"),
+			style.Width(libraryTextSize(playerClockWidth)), style.NoShrink(true), style.SingleLine(true),
+		}
+	}
+	centerStyle := []style.Attr{
+		style.Width(func() style.Length { return style.Px(barCenterWidthFor(c.Size().Peek().Width)) }),
+		style.NoShrink(true), style.Align(style.Stretch), style.Justify(style.Center),
+	}
+	showClocks := func() bool {
+		return barCenterWidthFor(c.Size().Peek().Width) >= 2*playerClockWidth*textScaleNow(c)+92
+	}
 	ui.Column().Key("player-bar").Role(ui.RoleRegion).Label(T("Playback")).Style(
-		style.Position(style.Absolute), style.Left(playerBarFloatX), style.Right(playerBarFloatX), style.Bottom(playerBarFloatBottom),
-		style.Height(func() float32 { return playerBarHeightOf(c) }), style.Padding(3, 16), style.MinWidth(0),
+		style.Position(style.Absolute),
+		style.Left(playerBarFloatX+shellBorder), style.Right(playerBarFloatX+shellBorder),
+		style.Bottom(playerBarFloatBottom+shellBorder),
+		style.Height(func() float32 { return playerBarHeightOf(c) }), style.Padding(3, playerBarPadX), style.MinWidth(0),
 		style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(p.hairline),
 		style.Background(p.raised),
 		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: p.cardShade}),
 	).Children(func() {
-		ui.Row().Style(style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).top }), style.NoShrink(true), style.Align(style.Center), style.Gap(func() float32 {
-			if mainContentWidth(c) >= 800 {
-				return 12
-			}
-			return 8
-		})).Children(func() {
-			ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(0)).Children(a.barInfo)
-			a.barTransport()
-			a.barTools()
-		})
-		ui.Row().Style(style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).bottom }), style.NoShrink(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Text(func() string { a.watchPlay(); return clock(a.pl.Position()) }).Style(style.FontSize(libraryTextSize(12)), style.FixedLineHeight(func() float32 { return float32(math.Ceil(float64(15 * textScaleNow(c)))) }), style.TextColor(p.muted), style.FontFeatures("tnum"), style.Width(libraryTextSize(playerClockWidth)), style.NoShrink(true), style.SingleLine(true), style.TextAlign(style.End))
-			a.scrubber(&a.barScrub, p.controlBorder, p.accent, 28, p.accent, true).Key("bar-scrub").Style(style.Grow(1)).Disabled(func() bool { a.watchPlay(); return a.pl.Current() == nil || a.pl.Duration() <= 0 })
-			ui.Text(func() string { a.watchPlay(); return clock(a.pl.Duration()) }).Style(style.FontSize(libraryTextSize(12)), style.FixedLineHeight(func() float32 { return float32(math.Ceil(float64(15 * textScaleNow(c)))) }), style.TextColor(p.muted), style.FontFeatures("tnum"), style.Width(libraryTextSize(playerClockWidth)), style.NoShrink(true), style.SingleLine(true))
+		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+			ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(84), style.MinHeight(0)).Children(a.barInfo)
+			ui.Column().Key("bar-center").Style(centerStyle...).Children(func() {
+				ui.Row().Style(
+					style.Width(style.Fill),
+					style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).top }),
+					style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
+				).Children(func() { a.barTransport() })
+				ui.Row().Style(
+					style.Width(style.Fill),
+					style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).bottom }),
+					style.NoShrink(true), style.Gap(6), style.Align(style.Center),
+				).Children(func() {
+					ui.Show(showClocks, func() {
+						attrs := clockAttrs()
+						attrs = append(attrs, style.TextAlign(style.End))
+						ui.Text(func() string { a.watchPlay(); return clock(a.pl.Position()) }).Style(attrs...)
+					})
+					a.scrubber(&a.barScrub, p.controlBorder, p.accent, 28, p.accent, true).Key("bar-scrub").
+						Style(style.Grow(1), style.MinWidth(0)).
+						Disabled(func() bool { a.watchPlay(); return a.pl.Current() == nil || a.pl.Duration() <= 0 })
+					ui.Show(showClocks, func() {
+						ui.Text(func() string { a.watchPlay(); return clock(a.pl.Duration()) }).Style(clockAttrs()...)
+					})
+				})
+			})
+			ui.Row().Style(
+				style.Width(func() style.Length { return style.Px(barRightWidthFor(c.Size().Get().Width)) }),
+				style.NoShrink(true), style.Align(style.Center), style.Justify(style.End),
+			).Children(func() {
+				a.barTools()
+			})
 		})
 	})
 }

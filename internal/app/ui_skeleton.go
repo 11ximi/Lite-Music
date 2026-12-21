@@ -107,19 +107,19 @@ func (a *app) homeSkeleton(s shimmer, feature bool, now time.Time) {
 				if feature {
 					ui.Box().Style(style.Padding(0, 12, cardRowGap, 12)).Children(func() { a.homeFeatureSkeleton(s, l.k) })
 					ui.Box().Style(style.Padding(0, 12)).Children(func() {
-						s.text(uiSectionSize, 1.375).Style(style.Width(120), style.Margin(20, 0, 12, 0))
+						s.text(uiSectionSize, 1.35).Style(style.Width(120), style.Margin(16, 0, 10, 0))
 					})
 					a.homePlaylistCardsSkeleton(s, l.cols, l.cols)
 					return
 				}
 				ui.Box().Style(style.Padding(0, 12)).Children(func() {
-					s.text(uiSectionSize, 1.375).Style(style.Width(108), style.Margin(8, 0, 12, 0))
+					s.text(uiSectionSize, 1.35).Style(style.Width(108), style.Margin(8, 0, 10, 0))
 				})
 				for i := range 5 {
 					a.homeTrackSkeletonRow(s, i)
 				}
 				ui.Box().Style(style.Padding(0, 12)).Children(func() {
-					s.text(uiSectionSize, 1.375).Style(style.Width(82), style.Margin(24, 0, 12, 0))
+					s.text(uiSectionSize, 1.35).Style(style.Width(82), style.Margin(20, 0, 10, 0))
 				})
 				a.homePlaylistCardsSkeleton(s, l.cols, l.cols)
 			})
@@ -136,49 +136,35 @@ func (a *app) homeFeatureSkeleton(s shimmer, k featureGeometry) {
 		ui.Column().Style(style.Gap(2)).Children(func() {
 			for range 3 {
 				ui.Row().Style(style.Height(44), style.Gap(10), style.Padding(8, 10), style.Align(style.Center)).Children(func() {
-					s.bone(4).Style(style.Width(22), style.Height(22), style.NoShrink(true))
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-						s.text(13, 1.35).Style(style.Width(style.Percent(68)))
+					s.bone(4).Style(style.Width(20), style.Height(20), style.NoShrink(true))
+					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+						s.text(13.5, 1.3).Style(style.Width(style.Percent(68)))
 						s.text(12, 1.3).Style(style.Width(style.Percent(42)))
 					})
 				})
 			}
 		})
 	}
-	ui.Column().Style(
-		style.Width(style.Fill), style.Padding(k.pad), style.Gap(12), style.Align(style.Stretch),
-		style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(a.pal.hairline), style.Background(a.pal.raised),
+	ui.Row().Style(
+		style.Width(style.Fill), style.MinHeight(dailyHeight), style.Padding(k.pad), style.Gap(16), style.Align(style.Center),
+		style.Radius(dailyRadius), style.BorderWidth(1), style.BorderColor(a.pal.hairline), style.Background(a.pal.surface),
 	).Children(func() {
-		ui.Row().Style(style.Gap(16), style.Align(style.Start)).Children(func() {
-			s.bone(8).Style(style.Width(k.cover), style.Height(k.cover), style.NoShrink(true))
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(5)).Children(func() {
-				s.text(16, 1.35).Style(style.Width(style.Percent(78)))
-				s.text(16, 1.35).Style(style.Width(style.Percent(46)))
-				s.text(13, 1.4).Style(style.Width(style.Percent(62)))
-				if !k.actionsBelow {
-					ui.Row().Style(style.Margin(6, 0, 0, 0), style.Gap(8)).Children(func() {
-						buttonSkeleton(k.playMinWidth)
-						if a.library.signedOut() {
-							buttonSkeleton(96)
-						}
-					})
-				}
-			})
-			if k.picks && !k.picksBelow {
-				ui.Box().Style(style.Width(k.picksWidth), style.NoShrink(true)).Children(func() { pickSkeleton() })
-			}
-		})
-		if k.actionsBelow {
-			ui.Row().Style(style.Gap(8)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(5)).Children(func() {
+			s.text(12, 1.3).Style(style.Width(92))
+			s.text(24, 1.25).Style(style.Width(style.Percent(76)))
+			s.text(24, 1.25).Style(style.Width(style.Percent(48)))
+			s.text(13, 1.4).Style(style.Width(style.Percent(62)))
+			ui.Row().Style(style.Margin(8, 0, 0, 0), style.Gap(8)).Children(func() {
 				buttonSkeleton(k.playMinWidth)
 				if a.library.signedOut() {
 					buttonSkeleton(96)
 				}
 			})
+		})
+		if k.picks {
+			ui.Box().Style(style.Width(k.picksWidth), style.NoShrink(true)).Children(func() { pickSkeleton() })
 		}
-		if k.picks && k.picksBelow {
-			ui.Box().Style(style.Width(style.Fill)).Children(func() { pickSkeleton() })
-		}
+		s.bone(8).Style(style.Width(k.cover), style.Height(k.cover), style.NoShrink(true))
 	})
 }
 
@@ -314,8 +300,8 @@ func (a *app) detailHeaderSkeleton(s shimmer, round bool) {
 		s.bone(radius).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0))
 	}, func() {
 		s.text(12, 1.3).Style(style.Width(36))
-		s.text(uiTitleSize, 1.28).Style(style.Width(style.Percent(48)))
-		s.text(13, 1.3).Style(style.Width(style.Percent(60)))
+		s.text(uiTitleSize, 1.3).Style(style.Width(style.Percent(48)))
+		s.text(12, 1.3).Style(style.Width(style.Percent(60)))
 	}, func() {
 		s.bone(uiControlRadius).Style(style.Width(92), style.Height(uiControlHeight), style.NoShrink(true))
 		s.bone(uiControlRadius).Style(style.Width(120), style.Height(uiControlHeight), style.NoShrink(true))

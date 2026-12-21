@@ -119,7 +119,7 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 	_ = sourceBase
 	baseRow := arcLargestBounds(t, base, "Online Music")
 	bigRow := arcLargestBounds(t, big, "Online Music")
-	if baseRow.H < 29.5 || bigRow.H < 59.5 {
+	if baseRow.H < 27.5 || bigRow.H < 55.5 {
 		t.Fatalf("source row heights wrong: %.1f / %.1f", baseRow.H, bigRow.H)
 	}
 	baseText := arcTextBounds(t, base, "Online Music")
@@ -129,10 +129,10 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 	}
 	_, accountBase := menuFrameTester(t, "account", 900, 600, false, 1)
 	_, accountBig := menuFrameTester(t, "account", 900, 600, false, 2)
-	if h := arcLargestBounds(t, accountBase, T("Sign Out")).H; h < 29.5 {
+	if h := arcLargestBounds(t, accountBase, T("Sign Out")).H; h < 27.5 {
 		t.Fatalf("account row at 100%% too short: %.1f", h)
 	}
-	if h := arcLargestBounds(t, accountBig, T("Sign Out")).H; h < 59.5 {
+	if h := arcLargestBounds(t, accountBig, T("Sign Out")).H; h < 55.5 {
 		t.Fatalf("account row at 200%% too short: %.1f", h)
 	}
 	// An open popover follows dark/light theme changes in place.
@@ -188,7 +188,7 @@ func TestArcSearchHistoryAndSuggestionPopup(t *testing.T) {
 	if panel.Y+panel.H > 420-7.5 {
 		t.Fatalf("history popup overflowed window: %+v", panel)
 	}
-	if row := arcLargestBounds(t, tt, menuFrameLongSuggestion(0)); row.H < 59.5 {
+	if row := arcLargestBounds(t, tt, menuFrameLongSuggestion(0)); row.H < 55.5 {
 		t.Fatalf("history row at 200%% too short: %+v", row)
 	}
 	clearVisible := func() ui.Rect {
@@ -310,7 +310,7 @@ func TestArcNativeMenuThemeAndKeyboard(t *testing.T) {
 					t.Fatalf("native menu panel not raised: %v", style.RGB(r, g, b))
 				}
 				row := arcLargestBounds(t, tt, T("Rename…"))
-				if row.H < 30*scale-0.5 {
+				if row.H < 28*scale-0.5 {
 					t.Fatalf("native menu row at scale %.0f too short: %.1f", scale, row.H)
 				}
 			}

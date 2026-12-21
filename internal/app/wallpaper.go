@@ -30,7 +30,7 @@ const (
 
 // pickWallpaper 可由测试替换，文件选择器不阻塞界面。
 var pickWallpaper = func(a *app, got func(string)) {
-	parent := a.settingsWin
+	parent := a.win
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
 			Parent:  parent,

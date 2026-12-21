@@ -6,8 +6,8 @@ import (
 )
 
 const (
-	mediaCaptionGap   = 4
-	mediaTitleSize    = 13
+	mediaCaptionGap   = 3
+	mediaTitleSize    = 13.5
 	mediaTitleLeading = 1.35
 	mediaMetaSize     = 12
 	mediaMetaLeading  = 1.3
@@ -38,7 +38,7 @@ func (a *app) mediaCard(spec mediaCardSpec) {
 			style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 			style.Padding(0), style.Radius(uiControlRadius), style.Background(style.Transparent),
 		).OnClick(spec.onOpen)
-		ui.Column().PassThrough(true).Style(style.Gap(10), style.MinWidth(0), style.Align(style.Stretch)).Children(func() {
+		ui.Column().PassThrough(true).Style(style.Gap(8), style.MinWidth(0), style.Align(style.Stretch)).Children(func() {
 			radius := float32(10)
 			if spec.round {
 				radius = 999
@@ -55,8 +55,8 @@ func (a *app) mediaCard(spec mediaCardSpec) {
 				}
 				if spec.onPlay != nil {
 					button := ui.ButtonBase().Key("play").Label(Tf("Play %s", spec.title)).Tooltip(T("Play")).Style(
-						style.Position(style.Absolute), style.Bottom(10), style.Right(10),
-						style.Width(38), style.Height(38), style.Radius(999),
+						style.Position(style.Absolute), style.Bottom(8), style.Right(8),
+						style.Width(32), style.Height(32), style.Radius(999),
 						style.Align(style.Center), style.Justify(style.Center),
 						style.Background(p.accent), style.TextColor(p.onAccent), style.Opacity(0),
 						style.GroupHover(style.Opacity(1)), style.GroupFocusWithin(style.Opacity(1)),
@@ -64,7 +64,7 @@ func (a *app) mediaCard(spec mediaCardSpec) {
 						style.Pressed(style.Background(style.Palette.AccentPressed)),
 					).PassThrough(func() bool { return !hovered.Get() && !root.FocusWithin() })
 					button.Children(func() {
-						ui.Icon(iconPlay).PassThrough(true).Style(style.Width(15), style.Height(15), style.Margin(0, 0, 0, 2))
+						ui.Icon(iconPlay).PassThrough(true).Style(style.Width(13), style.Height(13), style.Margin(0, 0, 0, 1))
 					})
 					button.OnClick(spec.onPlay)
 				}

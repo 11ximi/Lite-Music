@@ -118,11 +118,7 @@ func (a *app) startSignIn() {
 	a.dialogsChanged()
 	gen := d.gen
 	if a.signInOver != nil {
-		owner := a.win
-		if d.inSettings {
-			owner = a.settingsWin
-		}
-		a.signInOver.Store(owner)
+		a.signInOver.Store(a.win)
 	}
 	if p, ok := lib.src.(music.Prompter); ok {
 		p.OnSignInPrompt(func(prompt music.SignInPrompt) {
@@ -268,7 +264,7 @@ func (a *app) signInDialog(p palette) {
 		})
 
 		var cancel ui.Element
-		dialogShell(c, p, panel, 360, "sign-in-body", func() {
+		a.dialogShell(c, p, panel, 360, "sign-in-body", func() {
 			dialogTitleText(title)
 			ui.ZStack().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start)).Children(func() {
 				// Reserve the help copy's height so waiting and short errors do
@@ -299,7 +295,7 @@ func (a *app) signInDialog(p palette) {
 					}
 				}).Style(
 					style.Width(style.Fill), style.MinWidth(0),
-					style.FontSize(libraryTextSize(13)), style.LineHeight(1.45),
+					style.FontSize(libraryTextSize(12.5)), style.LineHeight(1.45),
 					style.TextColor(func() style.Color {
 						a.watchDialogs()
 						if a.signIn.err != "" {
@@ -380,26 +376,28 @@ func (a *app) accountRow() {
 	// 账号未确认时保持行高，避免向可能已登录的用户显示登录入口。
 	if lib.account == nil && lib.accountUnknown() {
 		s := a.pageShimmer()
-		ui.Row().Key("account-unknown").Style(style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Align(style.Center), style.Margin(4, 0, 0, 0)).Children(func() {
-			s.bone(13).Style(style.Width(26), style.Height(26))
-			s.text(13, 1.3).Style(style.Width(96))
+		ui.Row().Key("account-unknown").Style(style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Align(style.Center), style.Margin(2, 0, 0, 0)).Children(func() {
+			s.bone(12).Style(style.Width(24), style.Height(24))
+			s.text(12.5, 1.3).Style(style.Width(96))
 		})
 		return
 	}
 	if lib.account == nil {
 		a.accountOpen = false
 		b := ui.ButtonBase().Key("account").Style(
-			style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10), style.Margin(4, 0, 0, 0),
+			style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
 			style.Align(style.Center), style.Justify(style.Start),
-			style.Hover(style.Background(p.hover)),
+			ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+			style.Hover(style.Background(p.shellHover())),
+			style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 		)
 		if lib.can("signIn") {
 			label := Tf("Sign in to %s", lib.name())
 			b.Label(label).Children(func() {
-				ui.Box().Style(style.Width(26), style.Height(26), style.Radius(13), style.Background(p.press), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					ui.Icon(iconUser).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
+				ui.Box().Style(style.Width(24), style.Height(24), style.Radius(12), style.Background(p.press), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+					ui.Icon(iconUser).Style(style.Width(13), style.Height(13), style.TextColor(p.muted))
 				})
-				ui.Text(label).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				ui.Text(label).TooltipTruncated().Style(style.FontSize(12.5), style.FontWeight(500), style.TextColor(p.muted), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 			b.OnClick(func() {
 				a.promptSignIn(lib)
@@ -407,10 +405,10 @@ func (a *app) accountRow() {
 			return
 		}
 		b.Label(T("Settings")).Tooltip(T("Settings")).Children(func() {
-			ui.Box().Style(style.Width(26), style.Height(26), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Icon(iconSettings).Style(style.Width(15), style.Height(15), style.TextColor(p.muted))
+			ui.Box().Style(style.Width(24), style.Height(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(iconSettings).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
 			})
-			ui.Text(T("Settings")).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(p.muted))
+			ui.Text(T("Settings")).Style(style.FontSize(12.5), style.FontWeight(500), style.TextColor(p.muted))
 		})
 		b.OnClick(func() {
 			a.openSettings()
@@ -434,20 +432,22 @@ func (a *app) accountRow() {
 	})
 	acc := lib.account
 	b := ui.ButtonBase().Key("account").Style(
-		style.Height(40), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(10), style.Margin(4, 0, 0, 0),
+		style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
 		style.Align(style.Center), style.Justify(style.Start),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 		style.Dynamic(func() style.Attr {
 			if open.Get() {
-				return style.Background(p.hover)
+				return style.Background(p.shellActive())
 			}
 			return style.Background(style.Transparent)
 		}),
-		style.Hover(style.Background(p.hover)),
+		style.Hover(style.Background(p.shellHover())),
+		style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 	)
 	b.Label(acc.Name).Expanded(open).Children(func() {
-		a.avatar(acc.ImageURL, 26, p.press)
-		ui.Text(acc.Name).TooltipTruncated().Style(style.FontSize(13), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
-		ui.Icon(iconUpDown).Style(style.Width(13), style.Height(13), style.TextColor(p.faint))
+		a.avatar(acc.ImageURL, 24, p.press)
+		ui.Text(acc.Name).TooltipTruncated().Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+		ui.Icon(iconUpDown).Style(style.Width(12), style.Height(12), style.TextColor(p.faint))
 	})
 	b.OnClick(func() {
 		next := !a.accountOpen
@@ -465,6 +465,7 @@ func (a *app) accountMenu(row ui.Element, open *ui.Signal[bool]) {
 		attrs := append(popoverPanelAttrs(a, c), style.MinWidth(sidebarWidth-28))
 		panel.Key("account-menu").Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(T("Account")).
 			Style(attrs...).KeepScrollbars(true).ScrollbarAxes(false, true)
+		panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return popoverPalette(a, c) }))
 		shortcut := "Ctrl+,"
 		if runtime.GOOS == "darwin" {
 			shortcut = "⌘,"
@@ -491,11 +492,11 @@ func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.E
 		Style(popoverRowAttrs(a, c)...).FocusRing(false)
 	b.Children(func() {
 		ui.Icon(icon).Style(
-			style.Width(popoverFont(c, 14)), style.Height(popoverFont(c, 14)),
+			style.Width(popoverFont(c, 13)), style.Height(popoverFont(c, 13)),
 			style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.muted })),
 		)
 		ui.Text(label).Style(
-			style.FontSize(popoverFont(c, 14)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Grow(1),
+			style.FontSize(popoverFont(c, 13)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Grow(1),
 			style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.text })),
 		)
 		if shortcut != "" {
@@ -530,26 +531,26 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 		return
 	}
 	p := a.pal
-	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.Margin(16, 0, 6, 0)).Children(func() {
+	ui.Row().Key(fmt.Sprint("lists-", mine)).Style(style.Align(style.Center), style.Margin(12, 0, 4, 0)).Children(func() {
 		b := ui.ButtonBase().Key("toggle").Style(
-			style.Grow(1), style.Height(26), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6),
+			style.Grow(1), style.Height(24), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6),
 			style.Align(style.Center), style.Justify(style.Start),
-			style.Hover(style.Background(p.hover)),
+			style.Hover(style.Background(p.shellHover())),
 		).Role(ui.RoleDisclosure).Label(title).Tooltip(title).Expanded(!*collapsed)
 		b.OnClick(func() {
 			*collapsed = !*collapsed
 			a.modelChanged()
 		})
 		b.Children(func() {
-			ui.Text(title).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+			ui.Text(title).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 			arrow := iconDown
 			if *collapsed {
 				arrow = iconForward
 			}
-			ui.Icon(arrow).Style(style.Width(12), style.Height(12), style.NoShrink(true), style.TextColor(p.muted))
+			ui.Icon(arrow).Style(style.Width(11), style.Height(11), style.NoShrink(true), style.TextColor(p.muted))
 		})
 		if canCreate {
-			iconButton(iconPlus, 13, p.muted, T("New Playlist")).Key("new-playlist").Tooltip(T("New Playlist")).Style(style.Width(26), style.Height(26), style.Radius(6)).OnClick(func() {
+			iconButton(iconPlus, 11, p.muted, T("New Playlist")).Key("new-playlist").Tooltip(T("New Playlist")).Style(style.Width(24), style.Height(24), style.Radius(6)).OnClick(func() {
 				a.newPlaylist(nil)
 			})
 		}
@@ -565,21 +566,30 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			pl := &lists[i]
 			id := pl.ID
 			selected := a.route.page == pagePlaylist && a.route.id == id && !a.nowPlaying
-			bg := style.Transparent
-			hoverBg := p.hover
-			if selected {
-				bg = p.selected
-				hoverBg = p.selected
-			}
-			b := ui.ButtonBase().Key(id).Style(
-				style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(10), style.Radius(8),
+			attrs := []style.Attr{
+				style.MinHeight(30), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius),
 				style.Align(style.Center), style.Justify(style.Start),
-				style.Background(bg),
-				style.Hover(style.Background(hoverBg)),
-			).AccessSelected(selected).Label(pl.Name)
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+			}
+			if selected {
+				attrs = append(attrs,
+					style.Background(p.shellActive()),
+					style.BorderWidth(1), style.BorderColor(p.hairline),
+					style.Hover(style.Background(p.shellActive()), style.BorderColor(p.controlBorder)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+					style.FocusVisible(style.BorderColor(p.focus)),
+				)
+			} else {
+				attrs = append(attrs,
+					style.Hover(style.Background(p.shellHover())),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+					style.FocusVisible(style.BorderColor(p.focus)),
+				)
+			}
+			b := ui.ButtonBase().Key(id).Style(attrs...).AccessSelected(selected).Label(pl.Name)
 			b.Children(func() {
-				a.cover(pl.ImageURL, 80, 22, 5)
-				ui.Text(pl.Name).TooltipTruncated().Style(style.FontSize(13), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+				a.cover(pl.ImageURL, 80, 20, 4)
+				ui.Text(pl.Name).TooltipTruncated().Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 			switch {
 			case mine && pl.Fixed:

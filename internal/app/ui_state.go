@@ -48,15 +48,15 @@ func (a *app) pageState(spec pageStateSpec) {
 	p := a.pal
 	full := spec.placement == stateFull
 	icon := spec.icon
-	boxSize, iconSize, iconRadius := float32(64), float32(28), float32(16)
-	titleSize, titleLead := float32(20), float32(1.3)
-	messageSize := float32(14)
-	iconToTitle, titleToMessage, textToActions := float32(16), float32(8), float32(16)
+	boxSize, iconSize, iconRadius := float32(48), float32(22), float32(14)
+	titleSize, titleLead := float32(15), float32(1.3)
+	messageSize := float32(12.5)
+	iconToTitle, titleToMessage, textToActions := float32(12), float32(6), float32(12)
 	if !full {
-		boxSize, iconSize, iconRadius = 40, 20, 10
-		titleSize, titleLead = 14, 1.4
-		messageSize = 13
-		iconToTitle = 8
+		boxSize, iconSize, iconRadius = 32, 18, 10
+		titleSize, titleLead = 13.5, 1.4
+		messageSize = 12
+		iconToTitle = 6
 	}
 	iconForeground, iconBackground := p.muted, p.hover
 	if spec.tone == stateError {
@@ -134,7 +134,7 @@ func (a *app) pageState(spec pageStateSpec) {
 			ui.Column().Style(
 				style.Width(style.Fill), style.MinWidth(0),
 				style.MinHeight(func() float32 {
-					return max(0, c.Size().Get().Height-2*shellInset-2*shellBorder-top-playerBarReserveOf(c))
+					return max(0, c.Size().Get().Height-shellInset-mainHeaderHeight(c.TitleBar().Get())-top-playerBarReserveOf(c)-2*shellBorder)
 				}),
 				style.Padding(func() style.Edges { return style.Pad(8, pagePadding(c)) }),
 				style.Align(style.Center), style.Justify(style.Center),
@@ -146,19 +146,20 @@ func (a *app) pageState(spec pageStateSpec) {
 func (a *app) pageStateAction(action pageStateAction) {
 	p := a.pal
 	attrs := []style.Attr{
-		style.Height(style.Auto), style.MinHeight(uiControlHeight), style.Padding(8, 16), style.Gap(8),
+		style.Height(style.Auto), style.MinHeight(uiControlHeight), style.Padding(4, 10), style.Gap(6),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
-		style.MaxWidth(style.Percent(100)),
+		style.MaxWidth(style.Percent(100)), style.NoShrink(true),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 	}
 	if action.primary {
 		hover := p.accent.Mix(style.RGB(255, 255, 255), 0.12)
 		pressed := p.accent.Mix(style.RGB(0, 0, 0), 0.12)
 		attrs = append(attrs, style.Background(p.accent), style.TextColor(p.onAccent),
-			style.Hover(style.Background(hover)), style.Pressed(style.Background(pressed)))
+			style.Hover(style.Background(hover)), style.Pressed(style.Background(pressed), style.Scale(0.97)))
 	} else {
-		attrs = append(attrs, style.Background(p.hover.Over(p.bg)), style.TextColor(p.text),
-			style.BorderWidth(1), style.BorderColor(p.controlBorder),
-			style.Hover(style.Background(p.press.Over(p.bg))), style.Pressed(style.Opacity(0.96)))
+		attrs = append(attrs, style.Background(p.surface), style.TextColor(p.text),
+			style.BorderWidth(1), style.BorderColor(p.hairline),
+			style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press), style.Scale(0.97)))
 	}
 	if action.disabled {
 		attrs = append(attrs, style.Opacity(0.5))
@@ -166,10 +167,10 @@ func (a *app) pageStateAction(action pageStateAction) {
 	b := ui.ButtonBase().Key(action.key).Label(action.label).Style(attrs...).AccessDisabled(action.disabled)
 	b.Children(func() {
 		if action.icon != nil {
-			ui.Icon(action.icon).Style(style.Width(16), style.Height(16), style.NoShrink(true))
+			ui.Icon(action.icon).Style(style.Width(14), style.Height(14), style.NoShrink(true))
 		}
 		ui.Text(action.label).Style(
-			style.FontSize(libraryTextSize(14)), style.FontWeight(600), style.LineHeight(1.3),
+			style.FontSize(libraryTextSize(12.5)), style.FontWeight(500), style.LineHeight(1.3),
 			style.TextAlign(style.Center), style.Shrink(1), style.MinWidth(0),
 		)
 	})

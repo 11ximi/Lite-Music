@@ -21,17 +21,23 @@ func (a *app) columns(min float32) int {
 	return max(2, int((inner+20)/(min+20)))
 }
 
-func (a *app) heading(title, sub string) {
-	ui.Column().Style(style.Gap(4), style.Margin(0, 0, 16, 0)).Children(func() {
+// pageHeader 统一纸面内页头的副标题与标题排版，页面只提供文字内容。
+func (a *app) pageHeader(title, sub string) {
+	ui.Column().Style(style.Gap(2), style.Margin(0, 0, 14, 0)).Children(func() {
 		if sub != "" {
-			ui.Text(sub).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(a.pal.muted), style.LetterSpacing(0.4))
+			ui.Text(sub).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(a.pal.muted))
 		}
-		ui.Text(title).Role(ui.RoleHeading).Level(1).TooltipTruncated().Style(style.FontSize(libraryTextSize(uiTitleSize)), style.FontWeight(600), style.LineHeight(1.28), style.LetterSpacing(-0.3), style.MaxLines(2), style.MinWidth(0))
+		ui.Text(title).Role(ui.RoleHeading).Level(1).TooltipTruncated().Style(
+			style.FontSize(libraryTextSize(uiTitleSize)), style.FontWeight(600),
+			style.LineHeight(1.3), style.LetterSpacing(-0.2), style.MaxLines(2), style.MinWidth(0),
+		)
 	})
 }
 
+func (a *app) heading(title, sub string) { a.pageHeader(title, sub) }
+
 func (a *app) section(title string) ui.Element {
-	return ui.Text(title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LineHeight(1.375), style.Margin(uiGroupGap, 0, 12, 0), style.MinWidth(0))
+	return ui.Text(title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LineHeight(1.35), style.Margin(uiGroupGap, 0, 10, 0), style.MinWidth(0))
 }
 
 func (a *app) homeHello(now time.Time) {
@@ -39,7 +45,15 @@ func (a *app) homeHello(now time.Time) {
 	if a.account != nil && a.account.Name != "" {
 		hello = Tf("%s, %s", hello, a.account.Name)
 	}
-	a.heading(hello, i18n.Today(now))
+	ui.Column().Style(style.Gap(3), style.Margin(0, 0, 12, 0)).Children(func() {
+		ui.Text(i18n.Today(now)).Style(
+			style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(a.pal.muted), style.SingleLine(true),
+		)
+		ui.Text(hello).Role(ui.RoleHeading).Level(1).Style(
+			style.FontSize(libraryTextSize(20)), style.FontWeight(600), style.LineHeight(1.25),
+			style.LetterSpacing(-0.3), style.TextColor(a.pal.text), style.MaxLines(2),
+		)
+	})
 }
 
 // pickFolders 在协程中打开阻塞的原生文件夹对话框，测试可替换。
@@ -177,16 +191,16 @@ func (a *app) playlistHeader(pl *music.Playlist) {
 	a.detailHeader(false, func(radius float32) {
 		a.coverFill(pl.ImageURL, 600, radius)
 	}, func() {
-		ui.Text(T("Playlist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+		ui.Text(T("Playlist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted))
 		detailTitle(pl.Name)
 		var meta []string
 		if pl.Owner != "" {
 			meta = append(meta, pl.Owner)
 		}
 		meta = append(meta, i18n.Songs(len(pl.Tracks)))
-		ui.Text(strings.Join(meta, " · ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+		ui.Text(strings.Join(meta, " · ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(2))
 		if d := strings.TrimSpace(pl.Description); d != "" {
-			ui.Text(strings.ReplaceAll(d, "\n", " ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
+			ui.Text(strings.ReplaceAll(d, "\n", " ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.4), style.Margin(2, 0, 0, 0))
 		}
 	}, func() {
 		a.playButtons(pl.Tracks, pl.PermissionsPending)
@@ -216,16 +230,17 @@ func (a *app) likedPage() {
 	lib := a.library
 	header := func() {
 		p := a.pal
-		a.detailHeader(false, func(float32) {
+		a.detailHeader(false, func(radius float32) {
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-				style.Radius(uiPanelRadius), style.Background(p.selected), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Icon(iconHeartFill).Style(style.Width(64), style.Height(64), style.TextColor(p.accent))
+				style.Radius(radius), style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.hairline),
+				style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(iconHeartFill).Style(style.Width(44), style.Height(44), style.TextColor(p.accent))
 			})
 		}, func() {
-			ui.Text(T("Playlist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+			ui.Text(T("Playlist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted))
 			detailTitle(a.builtinTitle("liked"))
 			if lib.likedPaged.loaded {
-				ui.Text(i18n.Songs(len(lib.likedList))).Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted))
+				ui.Text(i18n.Songs(len(lib.likedList))).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted))
 			}
 		}, func() { a.playButtons(lib.likedList) })
 	}

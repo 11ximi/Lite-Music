@@ -11,29 +11,29 @@ import (
 
 const (
 	trackRowPadX        = 12
-	trackRowPadY        = 8
-	trackRowGap         = 14
+	trackRowPadY        = 6
+	trackRowGap         = 12
 	trackRowLineGap     = 3
-	trackRowTitleSize   = 14
-	trackRowSubSize     = 12.5
+	trackRowTitleSize   = 13.5
+	trackRowSubSize     = 12
 	trackRowTitleLead   = 1.35
 	trackRowSubLead     = 1.3
-	trackRowIndexSize   = 13
-	trackRowIndexWidth  = 26
-	trackRowDuration    = 12.5
+	trackRowIndexSize   = 12.5
+	trackRowIndexWidth  = 24
+	trackRowDuration    = 12
 	trackRowDurationW   = 52
-	trackRowCover       = 38
-	trackRowHeart       = 32
-	trackRowMinHeight   = 54
-	trackRowTitleFloor  = 60
+	trackRowCover       = 34
+	trackRowHeart       = 28
+	trackRowMinHeight   = 48
+	trackRowTitleFloor  = 56
 	episodeRowTitleSize = 13.5
 	episodeRowSubSize   = 12
 	episodeRowTitleLead = 1.35
 	episodeRowSubLead   = 1.3
 	episodeRowDuration  = 12
-	episodeRowCover     = 40
+	episodeRowCover     = 36
 	episodePlaySlot     = 20
-	episodeRowMinHeight = 60
+	episodeRowMinHeight = 52
 )
 
 type trackRowKey struct {

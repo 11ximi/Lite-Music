@@ -67,8 +67,8 @@ func TestMaterialOpacityBoundsAndModes(t *testing.T) {
 			bg, side := glassS.materialOpacity(false)
 			if c.Vibrancy().Get() {
 				checked = true
-				if bg != 0.50 || side != 0.45 {
-					t.Errorf("glass 最低不透明度 = (%v, %v), want (0.5, 0.45)", bg, side)
+				if bg != 0.94 || side != 0.45 {
+					t.Errorf("glass 最低不透明度 = (%v, %v), want (0.94, 0.45)", bg, side)
 				}
 			}
 			tBg, tSide := transS.materialOpacity(false)
@@ -103,7 +103,8 @@ func TestMainBackgroundFallbackCoverage(t *testing.T) {
 	}
 }
 
-// 材质不透明度只改变外壳；主内容纸面的像素和不透明度始终稳定。
+// 材质不透明度只改变外壳；玻璃纸面保持固定的主题染色透度（浅 0.94），
+// 切回不透明材质后内容区恢复完全不透明。
 func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	windowMaterialOn(t)
 	a := newTestApp()
@@ -113,18 +114,24 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	tt.SetVibrancy(true)
 	a.modelChanged()
 	settled(tt)
-	lowContent := tt.Image().RGBAAt(1000, 680)
+	lowContent := tt.Image().RGBAAt(1000, 600)
 	_, _, _, lowSide := tt.Image().At(16, 680).RGBA()
+	if a.pal.contentPaper().A != uint8(math.Round(glassPaperLight*255)) {
+		t.Fatalf("浅色玻璃纸面透度 = %d，want %d", a.pal.contentPaper().A, int(math.Round(glassPaperLight*255)))
+	}
 
 	a.settings.MaterialOpacity = materialMaxOpacity
 	a.modelChanged()
 	tt.Frame()
 	settled(tt)
-	highContent := tt.Image().RGBAAt(1000, 680)
+	highContent := tt.Image().RGBAAt(1000, 600)
 	_, _, _, highSide := tt.Image().At(16, 680).RGBA()
 
-	if lowContent != highContent || lowContent.A != 255 {
-		t.Fatalf("调节外壳时内容纸面发生变化：%v -> %v", lowContent, highContent)
+	if lowContent.A == 255 || lowContent.A < 235 {
+		t.Fatalf("玻璃纸面应轻微透底但保持可读：alpha=%d", lowContent.A)
+	}
+	if highContent.A == 255 || highContent.A < 235 {
+		t.Fatalf("玻璃纸面在高不透明度下仍应保持轻微透底：alpha=%d", highContent.A)
 	}
 	if lowSide >= highSide || lowSide>>8 < 110 {
 		t.Fatalf("外壳未在可读范围内响应不透明度：%d -> %d", lowSide>>8, highSide>>8)
@@ -134,7 +141,7 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	a.modelChanged()
 	tt.Frame()
 	settled(tt)
-	_, _, _, opaqueContent := tt.Image().At(1000, 680).RGBA()
+	_, _, _, opaqueContent := tt.Image().At(1000, 600).RGBA()
 	if opaqueContent != 0xffff {
 		t.Fatalf("切回不透明后内容区未完全覆盖：alpha=%d", opaqueContent>>8)
 	}
@@ -145,6 +152,7 @@ func TestMaterialOpacitySliderInput(t *testing.T) {
 	windowMaterialOn(t)
 	a := newTestApp()
 	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settings.WindowMaterial = "opaque"
 	a.settingsQuery = "Material Opacity"
 	tt := newTester(t, a.settingsView, 900, 700)
 	settled(tt)

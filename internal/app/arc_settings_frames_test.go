@@ -79,7 +79,7 @@ func TestArcSettingsFrames(t *testing.T) {
 	captionsAvailable = func() bool { return true }
 	defer func() { captionsAvailable = oldCaptions }()
 
-	pages := []string{"general", "desktop-lyrics", "sources", "shortcuts", "playback", "cache", "podcasts", "experiments"}
+	pages := []string{"general", "appearance", "desktop-lyrics", "sources", "shortcuts", "playback", "cache", "podcasts", "experiments"}
 	sizes := [][2]int{{780, 640}, {640, 420}}
 	scales := []float32{0, 1.25, 1.5, 2}
 	for _, page := range pages {
@@ -332,4 +332,49 @@ func settingsScaleSuffix(scale float32) string {
 		return "100"
 	}
 	return fmt.Sprintf("%.0f", scale*100)
+}
+
+func TestArcSettingsSaveErrorFrames(t *testing.T) {
+	dir := framesDir(t)
+	old := renameSettings
+	t.Cleanup(func() { renameSettings = old })
+	renameSettings = func(string, string) error { return errors.New("disk full") }
+	for _, dark := range []bool{false, true} {
+		a := newTestApp()
+		a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+		a.settingsPage = "appearance"
+		tt := settingsFrameTester(t, a, 780, 640, dark, 0)
+		if err := tt.Click("#5e81ac"); err != nil {
+			t.Fatal(err)
+		}
+		tt.MoveTo(ui.Point{X: 300, Y: 400})
+		settled(tt)
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		saveFrame(t, dir, "arc-settings-save-error-780x640-"+theme+".png", tt.Image())
+	}
+}
+
+func TestArcSettingsFontDropdownFrames(t *testing.T) {
+	dir := framesDir(t)
+	for _, dark := range []bool{false, true} {
+		a := newTestApp()
+		a.settingsPage = "appearance"
+		a.fontChoicesLoaded = true
+		a.fontChoices = []string{"Inter", "Noto Sans", "Segoe UI", "Source Sans"}
+		tt := settingsFrameTester(t, a, 780, 640, dark, 0)
+		field, ok := tt.AccessByRole(ui.RoleComboBox, T("Interface Font"))
+		if !ok {
+			t.Fatal("interface font combobox missing")
+		}
+		tt.ClickAt(field.Bounds.Center())
+		settled(tt)
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		saveFrame(t, dir, "arc-settings-font-dropdown-780x640-"+theme+".png", tt.Image())
+	}
 }

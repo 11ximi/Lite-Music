@@ -135,12 +135,48 @@ func assertShellWallpaperIsolation(t *testing.T, material string, opacity float6
 			t.Fatalf("壁纸外壳的次级文字对比度不足：point=%v contrast=%.2f", point, ratio)
 		}
 	}
-	for y := 500; y < 700; y++ {
+	if a.pal.contentPaper().A == 255 {
+		for y := 500; y < 700; y++ {
+			for x := 850; x < 1100; x++ {
+				pixel := img.RGBAAt(x, y)
+				if pixel != before.RGBAAt(x, y) || pixel.A != 255 {
+					t.Fatalf("壁纸渗入不透明纸面 (%d,%d)：%v", x, y, pixel)
+				}
+			}
+		}
+		return
+	}
+	// 玻璃材质下纸面保留主题染色并轻透出模糊后的壁纸：覆盖完整、无锐利条纹，
+	// 次级文字对比度仍需达到 4.5:1。只比较原先的空白纸面像素，跳过文字与播放栏。
+	blank := before.RGBAAt(860, 520)
+	changed := false
+	minL, maxL := 999, -1
+	for y := 500; y < 660; y++ {
 		for x := 850; x < 1100; x++ {
 			pixel := img.RGBAAt(x, y)
-			if pixel != before.RGBAAt(x, y) || pixel.A != 255 {
-				t.Fatalf("壁纸渗入内容纸面 (%d,%d)：%v", x, y, pixel)
+			if pixel.A != 255 {
+				t.Fatalf("玻璃纸面未覆盖背景 (%d,%d)：alpha=%d", x, y, pixel.A)
 			}
+			if before.RGBAAt(x, y) != blank {
+				continue
+			}
+			if pixel != blank {
+				changed = true
+			}
+			l := int(pixel.R) + int(pixel.G) + int(pixel.B)
+			minL, maxL = min(minL, l), max(maxL, l)
+		}
+	}
+	if !changed {
+		t.Fatal("玻璃纸面没有透出模糊壁纸的环境色")
+	}
+	if maxL >= 0 && maxL-minL > 72 {
+		t.Fatalf("壁纸条纹未被纸面柔化：亮度范围 %d", maxL-minL)
+	}
+	for _, point := range [][2]int{{860, 510}, {950, 600}, {1080, 650}} {
+		pixel := img.RGBAAt(point[0], point[1])
+		if ratio := arcContrast(a.pal.muted, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
+			t.Fatalf("玻璃纸面次级文字对比度不足：point=%v contrast=%.2f", point, ratio)
 		}
 	}
 }

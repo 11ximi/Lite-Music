@@ -55,16 +55,16 @@ func TestArcLibraryDetailGeometryAndTextScale(t *testing.T) {
 				tt := newTester(t, a.view, width, 780)
 				settled(tt)
 				cover, ok := tt.Find("Cover")
-				want := float32(176)
+				want := float32(96)
 				pad := float32(pagePad)
 				if width < 1000 {
-					want, pad = 144, 16
+					want, pad = 80, 16
 				}
 				if !ok || cover.W != want || cover.H != want || math.Abs(float64(cover.X-mainContentLeft()-shellBorder-pad)) > 1 {
 					t.Fatalf("cover geometry: %+v found=%t want size %g pad %g", cover, ok, want, pad)
 				}
 				title, ok := tt.AccessByRole(ui.RoleHeading, "")
-				if !ok || title.Level != 1 || title.Bounds.X < cover.X+cover.W+uiGroupGap-1 {
+				if !ok || title.Level != 1 || title.Bounds.X < cover.X+cover.W+12 {
 					t.Fatalf("detail title semantics/position: %+v found=%t", title, ok)
 				}
 				base := title.Bounds.H

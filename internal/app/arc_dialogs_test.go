@@ -87,7 +87,7 @@ func TestArcDialogGeometryAndTextScale(t *testing.T) {
 							if !ok {
 								t.Fatalf("action %q missing", label)
 							}
-							if btn.Bounds.H < 35.5 || btn.Bounds.W <= 0 {
+							if btn.Bounds.H < uiControlHeight-0.5 || btn.Bounds.W <= 0 {
 								t.Fatalf("action %q collapsed: %+v", label, btn.Bounds)
 							}
 							if btn.Bounds.X < panel.Bounds.X-0.5 || btn.Bounds.Y < panel.Bounds.Y-0.5 ||

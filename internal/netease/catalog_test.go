@@ -411,7 +411,7 @@ func TestHomePublishesRecommendationsBeforeEntryCovers(t *testing.T) {
 	var preview *music.Browse
 	select {
 	case preview = <-ready:
-		if len(preview.Sections[1].Playlists) != 1 || preview.Sections[1].Playlists[0].ID != "4" || preview.Sections[0].Links[0].Page != "daily" || preview.Sections[0].Links[1].Page != "charts" {
+		if len(preview.Sections[1].Playlists) != 1 || preview.Sections[1].Playlists[0].ID != "4" || len(preview.Sections[0].Links) != 1 || preview.Sections[0].Links[0].Page != "daily" {
 			t.Fatal("提前发布的推荐或导航不完整")
 		}
 	case <-time.After(5 * time.Second):
@@ -420,10 +420,10 @@ func TestHomePublishesRecommendationsBeforeEntryCovers(t *testing.T) {
 	close(release)
 	select {
 	case got := <-done:
-		if got.err != nil || got.page.Sections[0].Links[0].ImageURL != "https://img.test/daily" || got.page.Sections[0].Links[1].ImageURL != "https://img.test/chart" {
+		if got.err != nil || got.page.Sections[0].Links[0].ImageURL != "https://img.test/daily" {
 			t.Fatalf("最终入口封面未补齐：%v", got.err)
 		}
-		if preview.Sections[0].Links[0].ImageURL != "" || preview.Sections[0].Links[1].ImageURL != "" {
+		if preview.Sections[0].Links[0].ImageURL != "" {
 			t.Fatal("补图修改了已发布页面")
 		}
 	case <-time.After(5 * time.Second):
@@ -474,7 +474,7 @@ func TestPagesAndEpisodes(t *testing.T) {
 		t.Fatal("艺人转换错误", err)
 	}
 	home, err := s.Home()
-	if err != nil || home.Sections[1].Playlists[0].Tracks[0].Source != ID || home.Sections[0].Links[0].ImageURL != "https://img.test/daily" || home.Sections[0].Links[1].ImageURL != "https://img.test/chart-song" {
+	if err != nil || home.Sections[1].Playlists[0].Tracks[0].Source != ID || len(home.Sections[0].Links) != 1 || home.Sections[0].Links[0].ImageURL != "https://img.test/daily" {
 		t.Fatal("首页转换错误", err)
 	}
 	if toplist != 0 {

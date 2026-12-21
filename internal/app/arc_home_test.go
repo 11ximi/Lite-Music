@@ -61,6 +61,45 @@ func arcHomeVirtualApp(lists int) *app {
 	return a
 }
 
+func TestArcNetEaseDiscoverFrames(t *testing.T) {
+	dir := framesDir(t)
+	for _, dark := range []bool{false, true} {
+		a := newTestApp()
+		a.library.id = "netease"
+		a.route = route{page: pageHome, src: "netease"}
+		tracks := framesTracks(a)
+		a.library.home = &music.Browse{
+			Title: T("Discover Music"),
+			Sections: []music.Section{
+				{Title: T("Discover"), Links: []music.Link{
+					{Title: T("Daily Picks"), Page: "daily", ImageURL: "cover:0", Subtitle: T("Recommendations for your taste"), Icon: "calendar"},
+					{Title: T("Charts"), Page: "charts", ImageURL: "cover:1", Subtitle: T("Discover trending music"), Icon: "chart"},
+				}},
+				{Title: T("Recommended Playlists"), Playlists: []music.Playlist{
+					{ID: "p1", Name: "Evening Walks", ImageURL: "cover:0", Owner: "Alex"},
+					{ID: "p2", Name: "Focus", ImageURL: "cover:1", Owner: "Alex"},
+					{ID: "p3", Name: "Late Night", ImageURL: "cover:2", Owner: "Alex"},
+				}},
+			},
+		}
+		a.library.likedPaged.loaded = true
+		a.library.likedList = tracks[:2]
+		tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+		settled(tt)
+		if tt.HasText(T("Charts")) {
+			t.Fatalf("discover page still shows Charts: %q", tt.Texts())
+		}
+		if !tt.HasText(T("Daily Picks")) || !tt.HasText(T("Liked Songs")) || !tt.HasText(T("Recommended Playlists")) {
+			t.Fatalf("discover page missing fixed sections: %q", tt.Texts())
+		}
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		saveFrame(t, dir, "arc-netease-discover-"+theme+".png", tt.Image())
+	}
+}
+
 func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 	for _, width := range []float32{880, 1180, 1500} {
 		for _, scale := range []float32{1, 1.5, 2} {
@@ -84,9 +123,9 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 					t.Fatal("feature cover missing")
 				}
 				cover := coverInfo.Bounds
-				wantCover := float32(112)
+				wantCover := float32(96)
 				if width >= 1180 {
-					wantCover = 156
+					wantCover = 128
 				}
 				if cover.W != wantCover || cover.H != wantCover {
 					t.Fatalf("cover %+v want %g", cover, wantCover)
@@ -155,8 +194,8 @@ func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	settled(pickTester)
-	if n := whiteRingChanges(pickBefore, pickTester.Image(), pickBounds.Bounds); n < 100 {
-		t.Fatalf("pick keyboard focus ring not visible: %d changed border pixels", n)
+	if n := changedPixels(pickBefore, pickTester.Image(), pickBounds.Bounds); n < 40 {
+		t.Fatalf("pick keyboard focus ring not visible: %d changed pixels", n)
 	}
 	tt := newTester(t, a.view, 1500, 900)
 	settled(tt)
@@ -170,8 +209,8 @@ func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 	if !ok {
 		t.Fatal("open card button missing")
 	}
-	if n := whiteRingChanges(beforeCard, tt.Image(), openInfo.Bounds); n < 200 {
-		t.Fatalf("feature card keyboard focus ring not visible: %d changed border pixels", n)
+	if n := changedPixels(beforeCard, tt.Image(), openInfo.Bounds); n < 40 {
+		t.Fatalf("feature card keyboard focus ring not visible: %d changed pixels", n)
 	}
 	if changedPixels(beforeCard, tt.Image(), card) < 200 {
 		t.Fatal("feature card has no visible keyboard focus")
@@ -408,7 +447,7 @@ func TestArcHomeVirtualResizeFollowsPlaylistAndHistory(t *testing.T) {
 	anchored := ""
 	var anchorRect ui.Rect
 	for name, r := range visible {
-		if r.Y+r.H <= panel.Y+shellInset || r.Y >= panel.Y+panel.H-playerBarHeight-listToolsHeight {
+		if r.Y < mainHeaderHeight(ui.TitleBar{}) || r.Y+r.H <= panel.Y+shellInset || r.Y >= panel.Y+panel.H-playerBarHeight-listToolsHeight {
 			continue
 		}
 		if anchored == "" || r.Y < anchorRect.Y-1 || math.Abs(float64(r.Y-anchorRect.Y)) <= 1 && r.X < anchorRect.X {
