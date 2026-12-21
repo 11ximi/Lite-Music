@@ -250,7 +250,7 @@ func (a *app) virtualCollection(spec collectionSpec) {
 
 // collectionStatus 是收藏、播客、电台等无分页集合页的固定页脚，保持状态行高度稳定。
 func (a *app) collectionStatus(message string) {
-	ui.Row().Key("foot").Style(style.Height(56), style.Gap(12), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+	ui.Row().Key("foot").Style(style.Height(48), style.Gap(12), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 		if message != "" {
 			a.footMessage(message)
 		}
@@ -259,7 +259,7 @@ func (a *app) collectionStatus(message string) {
 
 func (a *app) footMessage(message string) {
 	ui.Text(message).Style(
-		style.FontSize(13), style.TextColor(a.pal.muted), style.TextAlign(style.Center),
+		style.FontSize(libraryTextSize(12)), style.TextColor(a.pal.muted), style.TextAlign(style.Center),
 		style.MaxLines(2), style.Shrink(1), style.MinWidth(0),
 	)
 }
@@ -299,7 +299,7 @@ func (a *app) collectionSkeleton(s shimmer, spec collectionSkeletonSpec) {
 }
 
 func (a *app) collectionGridSkeleton(s shimmer, cols int, round bool) {
-	ui.Box().Style(style.Padding(0, 12), style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.GapY(28), style.Margin(0, 0, cardRowGap, 0)).Children(func() {
+	ui.Box().Style(style.Padding(0, 12), style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.GapY(cardRowGap), style.Margin(0, 0, cardRowGap, 0)).Children(func() {
 		for i := range cols * 3 {
 			ui.Column().Key(i).Style(style.Gap(10), style.Align(style.Stretch), style.MinWidth(0)).Children(func() {
 				radius := float32(10)
@@ -315,14 +315,14 @@ func (a *app) collectionGridSkeleton(s shimmer, cols int, round bool) {
 
 func (a *app) collectionListSkeletonRow(s shimmer, i int) {
 	ui.Box().Style(style.Padding(0, 12)).Children(func() {
-		ui.Row().Key(i).Style(style.Padding(10, 12), style.Gap(14), style.Align(style.Center), style.MinHeight(84)).Children(func() {
-			s.bone(8).Style(style.Width(64), style.Height(64), style.NoShrink(true))
-			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
-				scaled := libraryTextSize(14)
+		ui.Row().Key(i).Style(style.Padding(8, 12), style.Gap(12), style.Align(style.Center), style.MinHeight(56)).Children(func() {
+			s.bone(8).Style(style.Width(44), style.Height(44), style.NoShrink(true))
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+				scaled := libraryTextSize(13.5)
 				ui.DynamicOn(scaled, func(size float32) {
-					s.text(size, 1.35).Style(style.Width(style.Percent(60)))
-					s.text(size*12.5/14, 1.3).Style(style.Width(style.Percent(35)))
-					s.text(size*12.5/14, 1.3).Style(style.Width(style.Percent(72)))
+					s.text(size, 1.3).Style(style.Width(style.Percent(60)))
+					s.text(size*12/13.5, 1.3).Style(style.Width(style.Percent(35)))
+					s.text(size*12/13.5, 1.3).Style(style.Width(style.Percent(72)))
 				})
 			})
 		})

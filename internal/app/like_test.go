@@ -475,6 +475,7 @@ func TestSegmentedFrames(t *testing.T) {
 	}
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
+		a.settingsPage = "appearance"
 		a.settings.Appearance = "light"
 		tt := newTester(t, a.settingsView, 760, 1200)
 		tt.SetScale(2)

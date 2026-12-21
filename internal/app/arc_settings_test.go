@@ -20,6 +20,7 @@ import (
 func arcSettingsPages() []struct{ id, title string } {
 	return []struct{ id, title string }{
 		{"general", T("General")},
+		{"appearance", T("Appearance")},
 		{"desktop-lyrics", T("Desktop Lyrics")},
 		{"sources", T("Music Sources")},
 		{"shortcuts", T("Keyboard Shortcuts")},
@@ -109,11 +110,11 @@ func TestArcSettingsGeometryAndIdle(t *testing.T) {
 					if !ok {
 						t.Fatalf("%s %dx%d scale %v: heading %q missing; texts=%q", page.id, size[0], size[1], scale, page.title, tt.Texts())
 					}
-					left := float32(shellInset + settingsSidebarWidthFor(float32(size[0]), scale) + shellGap)
-					if heading.Bounds.W <= 0 || heading.Bounds.X < left-0.5 || heading.Bounds.X+heading.Bounds.W > float32(size[0])-shellInset+0.5 {
+					sidebarRight := settingsSidebarWidthFor(float32(size[0]))
+					if heading.Bounds.W <= 0 || heading.Bounds.X < sidebarRight-0.5 || heading.Bounds.X+heading.Bounds.W > float32(size[0])+0.5 {
 						t.Fatalf("%s %dx%d scale %v: heading outside panel: %+v", page.id, size[0], size[1], scale, heading.Bounds)
 					}
-					if nav, ok := tt.AccessByRole(ui.RoleNavigation, T("Settings")); !ok || nav.Bounds.X < shellInset-0.5 || nav.Bounds.X+nav.Bounds.W > left-0.5 {
+					if nav, ok := tt.AccessByRole(ui.RoleNavigation, T("Settings")); !ok || nav.Bounds.X < -0.5 || nav.Bounds.X+nav.Bounds.W > sidebarRight+0.5 {
 						t.Fatalf("%s %dx%d scale %v: navigation outside sidebar: %+v", page.id, size[0], size[1], scale, nav.Bounds)
 					}
 					for _, node := range tt.AccessAll() {
@@ -136,9 +137,9 @@ func TestArcSettingsGeometryAndIdle(t *testing.T) {
 // both columns, and controls scale with the system text preference.
 func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	arcSettingsAvailable(t)
-	row := func(w, h int, scale float32) (*app, *ui.Tester) {
-		a := settingsFrameApp("general")
-		a.settingsPage = "general"
+	rowPage := func(w, h int, scale float32, page string) (*app, *ui.Tester) {
+		a := settingsFrameApp(page)
+		a.settingsPage = page
 		a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 		tt := newTesterWith(t, a.settingsView, float32(w), float32(h), ui.TesterOptions{Dark: false})
 		if scale > 0 {
@@ -146,6 +147,9 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 		}
 		settled(tt)
 		return a, tt
+	}
+	row := func(w, h int, scale float32) (*app, *ui.Tester) {
+		return rowPage(w, h, scale, "general")
 	}
 	inspect := func(tt *ui.Tester) (label, selectBox ui.Rect, trigger ui.AccessInfo, ok bool) {
 		label, ok = tt.Find(T("Language"))
@@ -202,21 +206,23 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	if bigTrigger.Bounds.H-baseTrigger.Bounds.H < 10 {
 		t.Fatalf("select control did not grow with text: %v -> %v", baseTrigger.Bounds.H, bigTrigger.Bounds.H)
 	}
-	baseAppearance, ok := base.AccessByRole(ui.RoleRadio, T("System"))
+	_, appearanceBase := rowPage(780, 640, 0, "appearance")
+	_, appearanceBig := rowPage(780, 640, 2, "appearance")
+	baseAppearance, ok := appearanceBase.AccessByRole(ui.RoleRadio, T("System"))
 	if !ok {
 		t.Fatal("appearance segment missing")
 	}
-	bigAppearance, ok := bigger.AccessByRole(ui.RoleRadio, T("System"))
+	bigAppearance, ok := appearanceBig.AccessByRole(ui.RoleRadio, T("System"))
 	if !ok {
 		t.Fatal("appearance segment missing at 200%")
 	}
 	if bigAppearance.Bounds.H-baseAppearance.Bounds.H < 8 {
 		t.Fatalf("appearance segment did not scale with text: %v -> %v", baseAppearance.Bounds.H, bigAppearance.Bounds.H)
 	}
-	if _, ok := base.AccessByRole(ui.RoleRadio, T("Dark")); !ok {
+	if _, ok := appearanceBase.AccessByRole(ui.RoleRadio, T("Dark")); !ok {
 		t.Fatal("Dark appearance segment missing")
 	}
-	_, tight := row(640, 420, 2)
+	_, tight := rowPage(640, 420, 2, "appearance")
 	for _, label := range []string{T("System"), T("Light"), T("Dark")} {
 		info, ok := tight.AccessByRole(ui.RoleRadio, label)
 		if !ok {
@@ -250,6 +256,10 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	playback.settingsPage = "playback"
 	toggleTT := newTesterWith(t, playback.settingsView, 640, 420, ui.TesterOptions{Dark: false})
 	settled(toggleTT)
+	for range 3 {
+		toggleTT.Scroll(ui.Point{X: 360, Y: 260}, 0, 300)
+		settled(toggleTT)
+	}
 	switchInfo, ok := toggleTT.AccessByRole(ui.RoleSwitch, T("Top Comments in Quiet Parts"))
 	if !ok {
 		t.Fatal("comment toggle missing")
@@ -554,7 +564,7 @@ func TestArcSettingsSourcesAndPreferences(t *testing.T) {
 	settled(tt)
 	for _, name := range []string{T("Rescan"), T("Add Folder…")} {
 		b := arcSettingsButton(t, tt, name)
-		if b.W <= 0 || b.X < shellInset+settingsSidebarWidthFor(640, 2)+shellGap || b.X+b.W > 640 || b.W >= 320 {
+		if b.W <= 0 || b.X < settingsSidebarCompactWidth || b.X+b.W > 640 || b.W >= 320 {
 			t.Fatalf("%s button clipped or stretched at 640@200%%: %+v", name, b)
 		}
 	}

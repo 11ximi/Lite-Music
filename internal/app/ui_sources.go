@@ -8,7 +8,7 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/netease"
 )
 
-const sourceTileSize = 44
+const sourceTileSize = 40
 
 var (
 	iconSourceCloud      = strokeIcon(`<path d="M6.5 17.5a4.5 4.5 0 0 1-.7-8.95 6.5 6.5 0 0 1 12.4-1.1A4 4 0 0 1 20 15"/><path d="M16 19V11l4-1v7"/><ellipse cx="14.25" cy="19" rx="1.75" ry="1.5"/><ellipse cx="18.25" cy="17" rx="1.75" ry="1.5"/>`)
@@ -27,13 +27,13 @@ func (a *app) sourceCard(lib *library, pal *ui.Signal[palette], signIn func(*lib
 			a.loadAccount(lib)
 		case lib.account != nil && lib.can("signOut"):
 			actions = func() {
-				ui.Button(T("Sign Out")).Key("sign-out").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+				ui.Button(T("Sign Out")).Key("sign-out").Style(style.FontSize(libraryTextSize(12.5))).OnClick(func() {
 					a.signOut(lib)
 				})
 			}
 		case lib.account == nil && lib.can("signIn"):
 			actions = func() {
-				ui.PrimaryButton(T("Sign In")).Key("sign-in").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+				ui.PrimaryButton(T("Sign In")).Key("sign-in").Style(style.FontSize(libraryTextSize(12.5))).OnClick(func() {
 					signIn(lib)
 				})
 			}
@@ -49,7 +49,7 @@ func (a *app) sourceCard(lib *library, pal *ui.Signal[palette], signIn func(*lib
 		sourceTile(pal, lib.id)
 	}, func() {
 		ui.Text(lib.name()).TooltipTruncated().Style(
-			style.FontSize(libraryTextSize(14.5)), style.FontWeight(600), style.LineHeight(1.3),
+			style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3),
 			style.MaxLines(2), style.TextColor(ink), style.MinWidth(0),
 		)
 		if enabled && !lib.needsSetup && lib.account != nil {
@@ -81,15 +81,15 @@ func (a *app) localCard(lib *library, pal *ui.Signal[palette]) {
 				for _, dir := range folders {
 					dir := dir
 					row := ui.Row().Key(dir).Style(
-						style.MinHeight(36), style.Padding(6, 8), style.Gap(10), style.Radius(8), style.Align(style.Center),
+						style.MinHeight(30), style.Padding(4, 8), style.Gap(8), style.Radius(8), style.Align(style.Center),
 						style.Hover(style.Background(pal.Peek().hover)),
 					)
 					row.Children(func() {
-						ui.Icon(iconFolder).Style(style.Width(15), style.Height(15), style.NoShrink(true), style.TextColor(func() style.Color { return pal.Get().muted }))
+						ui.Icon(iconFolder).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(func() style.Color { return pal.Get().muted }))
 						ui.Text(dir).TooltipTruncated().Style(
 							style.FontSize(libraryTextSize(12.5)), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0),
 						)
-						iconButton(iconX, 13, pal.Peek().muted, Tf("Remove %s", dir)).Key("remove").Tooltip(T("Remove")).OnClick(func() {
+						actionIconButton(iconX, pal.Peek().muted, Tf("Remove %s", dir)).Key("remove").Tooltip(T("Remove")).OnClick(func() {
 							a.local.RemoveFolder(dir)
 							a.modelChanged()
 						})
@@ -102,12 +102,12 @@ func (a *app) localCard(lib *library, pal *ui.Signal[palette]) {
 	if enabled {
 		actions = func() {
 			if len(folders) > 0 {
-				ui.Button(T("Rescan")).Key("rescan").Style(style.FontSize(libraryTextSize(13))).Disabled(a.local.Scanning()).OnClick(func() {
+				ui.Button(T("Rescan")).Key("rescan").Style(style.FontSize(libraryTextSize(12.5))).Disabled(a.local.Scanning()).OnClick(func() {
 					a.local.Rescan()
 					a.modelChanged()
 				})
 			}
-			ui.Button(T("Add Folder…")).Key("add-folder").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+			ui.Button(T("Add Folder…")).Key("add-folder").Style(style.FontSize(libraryTextSize(12.5))).OnClick(func() {
 				a.addMusicFolder()
 			})
 		}
@@ -121,7 +121,7 @@ func (a *app) localCard(lib *library, pal *ui.Signal[palette]) {
 	a.sourceFrame(pal, lib, enabled, func() {
 		sourceTile(pal, lib.id)
 	}, func() {
-		ui.Text(T("Local Files")).Style(style.FontSize(libraryTextSize(14.5)), style.FontWeight(600), style.LineHeight(1.3), style.TextColor(ink))
+		ui.Text(T("Local Files")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3), style.TextColor(ink))
 		ui.Text(status).Style(style.FontSize(libraryTextSize(12)), style.TextColor(func() style.Color { return pal.Get().muted }), style.LineHeight(1.35))
 	}, actions, body)
 }
@@ -134,17 +134,17 @@ func (a *app) sourceFrame(pal *ui.Signal[palette], lib *library, enabled bool, t
 		fade = 0.55
 	}
 	header := func(withActions bool) {
-		ui.Row().Style(style.Padding(14, 16), style.Gap(14), style.Align(style.Center)).Children(func() {
+		ui.Row().Style(style.Padding(10, 14), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Box().Style(style.NoShrink(true), style.Opacity(fade)).Children(tile)
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(4)).Children(about)
+			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(about)
 			if withActions && actions != nil {
 				ui.Row().Style(style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(actions)
 			}
-			ui.Box().Style(style.NoShrink(true)).Children(func() { a.sourceSwitch(lib) })
+			ui.Box().Style(style.NoShrink(true)).Children(func() { a.sourceSwitch(pal, lib) })
 		})
 	}
 	ui.DynamicOn(func() bool {
-		return settingsCardInnerWidth(c) < 400*textScaleNow(c)
+		return a.settingsCardInnerWidth(c) < 400*textScaleNow(c)
 	}, func(stacked bool) {
 		ui.Column().Key("source-card-"+lib.id).Style(
 			style.Radius(uiPanelRadius),
@@ -178,11 +178,11 @@ func sourceTile(pal *ui.Signal[palette], id string) {
 		icon = iconSourceLocal
 	}
 	ui.Box().Style(
-		style.Width(sourceTileSize), style.Height(sourceTileSize), style.Radius(12), style.NoShrink(true),
+		style.Width(sourceTileSize), style.Height(sourceTileSize), style.Radius(10), style.NoShrink(true),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Background(func() style.Color { return pal.Get().surface }),
 	).Children(func() {
-		ui.Icon(icon).Style(style.Width(24), style.Height(24), style.TextColor(func() style.Color { return pal.Get().accent }))
+		ui.Icon(icon).Style(style.Width(20), style.Height(20), style.TextColor(func() style.Color { return pal.Get().accent }))
 	})
 }
 

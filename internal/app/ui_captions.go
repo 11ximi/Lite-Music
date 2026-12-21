@@ -179,24 +179,16 @@ func megabytes(n int64) string {
 	return fmt.Sprintf("%d MB", n>>20)
 }
 
-func (a *app) captionSettings(row settingsRow) {
+func (a *app) captionSettings(pal *ui.Signal[palette], row settingsRow) {
 	m := &a.captions.model
 	s := &a.settings
 	row(T("Podcast Captions"), T("Writes down episodes on this device as they play, into captions that scroll. Uses a little more power."), func() {
-		on := ui.NewSignal(s.Captions)
-		ui.Watch(func() bool {
-			a.watchModel()
+		a.settingsSwitch(pal, "captions", T("Podcast Captions"), func() bool {
 			return s.Captions
-		}, func(next, _ bool) {
-			if on.Peek() != next {
-				on.Set(next)
-			}
-		})
-		ui.Switch(on, "").Key("captions").Label(T("Podcast Captions")).Disabled(func() bool {
-			a.watchModel()
+		}, func() bool {
 			return !a.modelReady()
-		}).OnChange(func() {
-			s.Captions = on.Peek()
+		}, func(on bool) {
+			s.Captions = on
 			a.changed()
 			a.syncCaptions()
 			a.modelChanged()
@@ -214,17 +206,17 @@ func (a *app) captionSettings(row settingsRow) {
 	row(T("Speech Recognition Model"), desc, func() {
 		switch {
 		case m.downloading:
-			ui.Button(T("Cancel")).Key("model").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+			a.settingsActionButton(pal, settingsButtonSecondary, "model", T("Cancel"), iconX, nil, func() {
 				a.cancelModelDownload()
 				a.modelChanged()
 			})
 		case a.modelReady():
-			ui.Button(T("Delete")).Key("model").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+			a.settingsActionButton(pal, settingsButtonGhost, "model", T("Delete"), iconTrash, nil, func() {
 				a.deleteModel()
 				a.modelChanged()
 			})
 		default:
-			ui.Button(T("Download")).Key("model").Style(style.FontSize(libraryTextSize(13))).OnClick(func() {
+			a.settingsActionButton(pal, settingsButtonPrimary, "model", T("Download"), iconDownload, nil, func() {
 				a.startModelDownload()
 				a.modelChanged()
 			})

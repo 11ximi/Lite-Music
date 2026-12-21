@@ -124,9 +124,6 @@ func TestArcNowPlayingLayoutMatrix(t *testing.T) {
 						padX = 24
 					}
 					split := w-2*padX >= 640
-					if scale >= 1.5 && w-2*padX < 1000 {
-						split = false
-					}
 					if split {
 						if cover.Bounds.W < 96 {
 							t.Errorf("cover = %v, want at least 96 DIP", cover.Bounds)

@@ -96,8 +96,6 @@ type app struct {
 	toast      string       // 只显示一次的消息
 	toastErr   bool         // 当前主窗口提示是否为错误样式
 	homeToast  bool         // 下次首页加载完成后提示已刷新
-	dailyBars  barState     // 推荐卡片播放按钮上的均衡条
-	dailySpin  spinState    // 推荐卡片上的唱片
 
 	barLayout       barLayout // 当前底栏文字缩放几何，供尚未布局时的封面起点使用。
 	trackListScroll *ui.ScrollState
@@ -137,6 +135,9 @@ type app struct {
 	shortcutFocus        string // 快捷键按钮当前焦点，用于就地错误反馈
 	settingsToast        string // 设置窗口视口内的一次性提示
 	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
+	settingsSaveErr      string // 最近一次普通设置保存失败的原因；成功保存后清空
+	fontChoices          []string
+	fontChoicesLoaded    bool
 
 	suggestions suggestState // 搜索框查询对应的建议
 
@@ -185,15 +186,15 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	settings    settings
-	settingsWin *mygo.Window
-	lyricsWin   *mygo.Window // 独立桌面歌词窗口，关闭时销毁
-	desktop     desktopLyricsState
-	material    string      // 已应用的窗口材质
-	cacheUsed   int64       // 歌曲缓存占用字节数，测量前为 -1
-	trim        *time.Timer // 切页后归还空闲堆，连续切页时推迟
-	trimmed     time.Time   // 上次归还空闲堆的时间
-	trimFree    func()      // 归还空闲堆，测试中替换以免真的回收
+	settings     settings
+	settingsOpen bool
+	lyricsWin    *mygo.Window // 独立桌面歌词窗口，关闭时销毁
+	desktop      desktopLyricsState
+	material     string      // 已应用的窗口材质
+	cacheUsed    int64       // 歌曲缓存占用字节数，测量前为 -1
+	trim         *time.Timer // 切页后归还空闲堆，连续切页时推迟
+	trimmed      time.Time   // 上次归还空闲堆的时间
+	trimFree     func()      // 归还空闲堆，测试中替换以免真的回收
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
@@ -341,9 +342,6 @@ func (a *app) redraw() {
 	}
 	if a.notch != nil && a.notch.win != nil {
 		a.notch.win.Invalidate()
-	}
-	if a.settingsWin != nil {
-		a.settingsWin.Invalidate()
 	}
 	if a.lyricsWin != nil {
 		a.lyricsWin.Invalidate()

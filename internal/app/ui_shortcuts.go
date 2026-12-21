@@ -203,11 +203,10 @@ func (a *app) shortcutSettings(pal *ui.Signal[palette], block settingsBlock, que
 			ui.Column().Key("app-shortcuts-group").Style(style.Gap(6)).Children(func() {
 				ui.Row().Style(style.Padding(0, 4), style.Wrap(true), style.GapX(8), style.GapY(8), style.Align(style.Center), style.MinHeight(24)).Children(func() {
 					ui.Text(appTitle).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.muted), style.Grow(1), style.MinWidth(0))
-					ui.Button(T("Restore Defaults")).Key("restore-shortcuts").
-						Label(T("Restore default shortcuts")).Style(style.FontSize(libraryTextSize(12.5))).OnClick(func() {
+					a.settingsActionButton(pal, settingsButtonSecondary, "restore-shortcuts", T("Restore Defaults"), iconRefresh, nil, func() {
 						a.restoreDefaultShortcuts()
 						a.modelChanged()
-					})
+					}).Label(T("Restore default shortcuts"))
 				})
 				a.shortcutFeedbackSlot(pal, false)
 				a.shortcutCard(p, appItems, false)
@@ -231,7 +230,7 @@ func (a *app) shortcutSettings(pal *ui.Signal[palette], block settingsBlock, que
 			ui.Column().Key("global-shortcuts-group").Style(style.Gap(6)).Children(func() {
 				ui.Row().Style(style.Padding(0, 4), style.Wrap(true), style.GapX(8), style.GapY(8), style.Align(style.Center), style.MinHeight(24)).Children(func() {
 					ui.Text(globalTitle).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.muted), style.Grow(1), style.MinWidth(0))
-					a.globalShortcutActions(c)
+					a.globalShortcutActions(pal, c)
 				})
 				a.shortcutFeedbackSlot(pal, true)
 				a.shortcutCard(p, globalItems, true)
@@ -241,7 +240,8 @@ func (a *app) shortcutSettings(pal *ui.Signal[palette], block settingsBlock, que
 }
 
 // shortcutTabBar 在一行内放置应用内/全局标签和当前分组的操作，窄窗时换行。
-func (a *app) shortcutTabBar(p palette, tab int) {
+func (a *app) shortcutTabBar(pal *ui.Signal[palette], tab int) {
+	p := pal.Peek()
 	c := ui.Current()
 	ui.Row().Key("shortcut-tabs-row").Style(
 		style.Width(style.Fill), style.Wrap(true), style.GapX(8), style.GapY(8), style.Align(style.Center),
@@ -265,22 +265,19 @@ func (a *app) shortcutTabBar(p palette, tab int) {
 				b := ui.ButtonBase().Key(idx).AccessSelected(idx == tab).Label(label).Style(
 					style.MinHeight(24), style.Padding(4, 10), style.Radius(6), style.Gap(6),
 					style.Align(style.Center), style.Justify(style.Center),
-					style.Background(bg), style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
+					style.Background(bg),
+					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+					style.Hover(style.Background(p.hover)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
 				)
 				b.Children(func() {
 					ui.Text(text).Style(style.FontSize(libraryTextSize(13)), style.FontWeight(500), style.TextColor(color), style.SingleLine(true))
 					if idx == 1 {
-						// 故障圆点始终占位，只切换颜色，避免失败态多出的 6 DIP
-						// 加 gap 把右侧 Retry/Clear All 整体挤动。
-						ui.Box().Style(
-							style.Width(6), style.Height(6), style.Radius(3), style.NoShrink(true),
-							style.Background(func() style.Color {
-								if a.globalShortcutProblem() {
-									return p.accent
-								}
-								return style.Transparent
-							}),
-						)
+						dot := p.accent
+						if !a.globalShortcutProblem() {
+							dot = style.Transparent
+						}
+						ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(dot), style.NoShrink(true))
 					}
 				})
 				b.OnClick(func() {
@@ -294,14 +291,13 @@ func (a *app) shortcutTabBar(p palette, tab int) {
 			}
 		})
 		if tab == 0 {
-			ui.Button(T("Restore Defaults")).Key("restore-shortcuts").
-				Label(T("Restore default shortcuts")).Style(style.FontSize(libraryTextSize(12.5))).OnClick(func() {
+			a.settingsActionButton(pal, settingsButtonSecondary, "restore-shortcuts", T("Restore Defaults"), iconRefresh, nil, func() {
 				a.restoreDefaultShortcuts()
 				a.modelChanged()
-			})
+			}).Label(T("Restore default shortcuts"))
 			return
 		}
-		a.globalShortcutActions(c)
+		a.globalShortcutActions(pal, c)
 	})
 }
 
@@ -312,40 +308,25 @@ func (a *app) globalShortcutProblem() bool {
 
 // globalShortcutActions 只在需要时提供重试与清除，健康态保持安静；重试槽
 // 始终预留同宽位置，出现时不改变动作行高度。
-func (a *app) globalShortcutActions(c *ui.Context) {
+func (a *app) globalShortcutActions(pal *ui.Signal[palette], c *ui.Context) {
 	retryWidth := func() style.Length {
-		return style.Px(max(float32(48), settingsActionWidth(T("Retry"), 12.5, textScaleNow(c))-16))
+		return style.Px(settingsActionWidth(T("Retry"), 12.5, textScaleNow(c)) + 20)
 	}
-	// 动作按钮单独成组，使用更紧的 4 DIP 间距与 padding，
-	// 确保 640×420@200% 下不依赖宿主行 Wrap 作为宽度兜底。
-	ui.Row().Key("global-shortcut-actions").Style(style.Align(style.Center), style.Gap(4), style.NoShrink(true)).Children(func() {
-		if len(a.globalShortcutFailed) > 0 {
-			ui.Button(T("Retry")).Key("retry-global-shortcuts").
-				Label(T("Retry global shortcuts")).Style(
-				style.Width(retryWidth), style.MinWidth(retryWidth), style.MaxWidth(retryWidth),
-				style.Padding(6, 6), style.FontSize(libraryTextSize(12.5)),
-			).OnClick(func() {
-				a.retryGlobalShortcuts()
-				a.modelChanged()
-			})
-		} else if len(a.settings.GlobalShortcuts) > 0 {
-			// 用真实按钮做隐形占位，确保各平台字体下的宽度与失败态完全一致。
-			ui.Button(T("Retry")).Key("retry-global-shortcuts-slot").
-				Disabled(true).AccessHidden(true).Style(
-				style.Width(retryWidth), style.MinWidth(retryWidth), style.MaxWidth(retryWidth),
-				style.Padding(6, 6), style.FontSize(libraryTextSize(12.5)), style.Opacity(0),
-			)
-		} else {
-			ui.Box().Key("retry-global-shortcuts-slot").Style(style.Width(retryWidth), style.Height(1), style.NoShrink(true))
-		}
-		if len(a.settings.GlobalShortcuts) > 0 {
-			ui.Button(T("Clear All")).Key("clear-global-shortcuts").
-				Label(T("Remove all global shortcuts")).Style(style.Padding(6, 6), style.FontSize(libraryTextSize(12.5))).OnClick(func() {
-				a.clearGlobalShortcuts()
-				a.modelChanged()
-			})
-		}
-	})
+	if len(a.globalShortcutFailed) > 0 {
+		a.settingsActionButton(pal, settingsButtonSecondary, "retry-global-shortcuts", T("Retry"), iconRefresh, nil, func() {
+			a.retryGlobalShortcuts()
+			a.modelChanged()
+		}).Label(T("Retry global shortcuts")).Style(style.Width(retryWidth))
+	} else {
+		a.settingsActionButton(pal, settingsButtonSecondary, "retry-global-shortcuts-slot", T("Retry"), iconRefresh, nil, nil).
+			Disabled(true).AccessHidden(true).Style(style.Width(retryWidth), style.Opacity(0))
+	}
+	if len(a.settings.GlobalShortcuts) > 0 {
+		a.settingsActionButton(pal, settingsButtonSecondary, "clear-global-shortcuts", T("Clear All"), iconTrash, nil, func() {
+			a.clearGlobalShortcuts()
+			a.modelChanged()
+		}).Label(T("Remove all global shortcuts"))
+	}
 }
 
 // shortcutCard 绘制一组快捷键行。
@@ -402,14 +383,14 @@ func (a *app) shortcutRow(p palette, action shortcutAction, global bool, editing
 	preferred := func(_ *ui.Context, scale float32) float32 {
 		return max(120*scale, settingsActionWidth(label, 13, scale))
 	}
-	settingsResponsiveRow(settingsRowRegular, preferred, func() {
+	a.settingsResponsiveRow(settingsRowRegular, preferred, func() {
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {
 			ui.Text(T(action.label)).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
 		})
 	}, func() {
 		c := ui.Current()
 		attrs := []style.Attr{style.FontSize(libraryTextSize(13))}
-		if ui.Untrack(func() bool { return settingsRowMetricsFor(c, settingsRowRegular, preferred).stacked }) {
+		if ui.Untrack(func() bool { return a.settingsRowMetricsFor(c, settingsRowRegular, preferred).stacked }) {
 			attrs = append(attrs, style.Width(style.Fill))
 		} else {
 			attrs = append(attrs, style.Width(style.Px(ui.Untrack(func() float32 { return preferred(c, textScaleNow(c)) }))))
@@ -420,6 +401,10 @@ func (a *app) shortcutRow(p palette, action shortcutAction, global bool, editing
 		if errMsg != "" {
 			attrs = append(attrs, style.TextColor(p.accent))
 		}
+		attrs = append(attrs,
+			ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+			style.Pressed(style.Scale(0.97)),
+		)
 		button := ui.Button(label).Key(keyName).Label(change).Style(attrs...)
 		if errMsg != "" {
 			button.Invalid(true).Description(errMsg)

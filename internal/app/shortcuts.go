@@ -154,7 +154,11 @@ func (a *app) shortcutRun(id string) {
 	case "forward":
 		a.goForward()
 	case "settings":
-		a.openSettings()
+		if a.settingsOpen {
+			a.closeSettings()
+		} else {
+			a.openSettings()
+		}
 	}
 }
 

@@ -399,7 +399,7 @@ func TestArcTrackRowGeometryAndTextScale(t *testing.T) {
 		{880, 580, 2, false, true, pagePlaylist},
 		{1180, 780, 1, false, false, pageAlbum},
 		{1180, 780, 2, false, false, pageAlbum},
-		{640, 420, 2, false, false, pagePlaylist},
+		{640, 420, 2, false, true, pagePlaylist},
 	}
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s-%g-s%g", pageName(tc.page), tc.width, tc.scale), func(t *testing.T) {

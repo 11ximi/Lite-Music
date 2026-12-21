@@ -55,6 +55,14 @@ func arcMenuPanel(t *testing.T, tt *ui.Tester, name string) ui.Rect {
 	return ui.Rect{}
 }
 
+// 直接比对主题色前切到不透明材质，避免把玻璃与背后内容的合成色当成面板底色。
+func opaqueMenuTester(t *testing.T, scene string, w, h int, dark bool, scale float32) *ui.Tester {
+	t.Helper()
+	a := menuFrameApp(scene)
+	a.settings.WindowMaterial = "opaque"
+	return mountMenuFrame(t, a, scene, w, h, dark, scale)
+}
+
 func TestArcPopoverSurfaceContrastAndPixels(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		p := paletteFor(&ui.Theme{Dark: dark})
@@ -70,7 +78,7 @@ func TestArcPopoverSurfaceContrastAndPixels(t *testing.T) {
 		for _, scene := range []string{"source", "account", "search-history", "search-suggest"} {
 			for _, size := range [][2]int{{900, 600}, {640, 420}} {
 				for _, scale := range []float32{1, 2} {
-					_, tt := menuFrameTester(t, scene, size[0], size[1], dark, scale)
+					tt := opaqueMenuTester(t, scene, size[0], size[1], dark, scale)
 					name := map[string]string{
 						"source":         T("Music Source"),
 						"account":        T("Account"),
@@ -119,7 +127,7 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 	_ = sourceBase
 	baseRow := arcLargestBounds(t, base, "Online Music")
 	bigRow := arcLargestBounds(t, big, "Online Music")
-	if baseRow.H < 29.5 || bigRow.H < 59.5 {
+	if baseRow.H < 27.5 || bigRow.H < 55.5 {
 		t.Fatalf("source row heights wrong: %.1f / %.1f", baseRow.H, bigRow.H)
 	}
 	baseText := arcTextBounds(t, base, "Online Music")
@@ -129,14 +137,14 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 	}
 	_, accountBase := menuFrameTester(t, "account", 900, 600, false, 1)
 	_, accountBig := menuFrameTester(t, "account", 900, 600, false, 2)
-	if h := arcLargestBounds(t, accountBase, T("Sign Out")).H; h < 29.5 {
+	if h := arcLargestBounds(t, accountBase, T("Sign Out")).H; h < 27.5 {
 		t.Fatalf("account row at 100%% too short: %.1f", h)
 	}
-	if h := arcLargestBounds(t, accountBig, T("Sign Out")).H; h < 59.5 {
+	if h := arcLargestBounds(t, accountBig, T("Sign Out")).H; h < 55.5 {
 		t.Fatalf("account row at 200%% too short: %.1f", h)
 	}
 	// An open popover follows dark/light theme changes in place.
-	_, tt := menuFrameTester(t, "account", 900, 600, false, 1)
+	tt := opaqueMenuTester(t, "account", 900, 600, false, 1)
 	light := paletteFor(&ui.Theme{})
 	dark := paletteFor(&ui.Theme{Dark: true})
 	panel := arcLargestBounds(t, tt, T("Account"))
@@ -188,7 +196,7 @@ func TestArcSearchHistoryAndSuggestionPopup(t *testing.T) {
 	if panel.Y+panel.H > 420-7.5 {
 		t.Fatalf("history popup overflowed window: %+v", panel)
 	}
-	if row := arcLargestBounds(t, tt, menuFrameLongSuggestion(0)); row.H < 59.5 {
+	if row := arcLargestBounds(t, tt, menuFrameLongSuggestion(0)); row.H < 55.5 {
 		t.Fatalf("history row at 200%% too short: %+v", row)
 	}
 	clearVisible := func() ui.Rect {
@@ -310,7 +318,7 @@ func TestArcNativeMenuThemeAndKeyboard(t *testing.T) {
 					t.Fatalf("native menu panel not raised: %v", style.RGB(r, g, b))
 				}
 				row := arcLargestBounds(t, tt, T("Rename…"))
-				if row.H < 30*scale-0.5 {
+				if row.H < 28*scale-0.5 {
 					t.Fatalf("native menu row at scale %.0f too short: %.1f", scale, row.H)
 				}
 			}

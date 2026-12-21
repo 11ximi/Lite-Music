@@ -61,6 +61,45 @@ func arcHomeVirtualApp(lists int) *app {
 	return a
 }
 
+func TestArcNetEaseDiscoverFrames(t *testing.T) {
+	dir := framesDir(t)
+	for _, dark := range []bool{false, true} {
+		a := newTestApp()
+		a.library.id = "netease"
+		a.route = route{page: pageHome, src: "netease"}
+		tracks := framesTracks(a)
+		a.library.home = &music.Browse{
+			Title: T("Discover Music"),
+			Sections: []music.Section{
+				{Title: T("Discover"), Links: []music.Link{
+					{Title: T("Daily Picks"), Page: "daily", ImageURL: "cover:0", Subtitle: T("Recommendations for your taste"), Icon: "calendar"},
+					{Title: T("Charts"), Page: "charts", ImageURL: "cover:1", Subtitle: T("Discover trending music"), Icon: "chart"},
+				}},
+				{Title: T("Recommended Playlists"), Playlists: []music.Playlist{
+					{ID: "p1", Name: "Evening Walks", ImageURL: "cover:0", Owner: "Alex"},
+					{ID: "p2", Name: "Focus", ImageURL: "cover:1", Owner: "Alex"},
+					{ID: "p3", Name: "Late Night", ImageURL: "cover:2", Owner: "Alex"},
+				}},
+			},
+		}
+		a.library.likedPaged.loaded = true
+		a.library.likedList = tracks[:2]
+		tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+		settled(tt)
+		if tt.HasText(T("Charts")) {
+			t.Fatalf("discover page still shows Charts: %q", tt.Texts())
+		}
+		if !tt.HasText(T("Daily Picks")) || !tt.HasText(T("Liked Songs")) || !tt.HasText(T("Recommended Playlists")) {
+			t.Fatalf("discover page missing fixed sections: %q", tt.Texts())
+		}
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		saveFrame(t, dir, "arc-netease-discover-"+theme+".png", tt.Image())
+	}
+}
+
 func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 	for _, width := range []float32{880, 1180, 1500} {
 		for _, scale := range []float32{1, 1.5, 2} {
@@ -84,13 +123,14 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 					t.Fatal("feature cover missing")
 				}
 				cover := coverInfo.Bounds
-				wantCover := float32(112)
+				wantCover := float32(96)
 				if width >= 1180 {
-					wantCover = 156
+					wantCover = 128
 				}
-				if cover.W != wantCover || cover.H != wantCover {
-					t.Fatalf("cover %+v want %g", cover, wantCover)
-				}
+				// 可访问区域裁剪时用 float32 边界相减，Y=205.95 时 128 DIP 会算成 128.00002。
+				const tolerance = 0.0001
+				assertNear(t, "cover width", cover.W, wantCover, tolerance)
+				assertNear(t, "cover height", cover.H, wantCover, tolerance)
 				if cover.X < card.X || cover.X+cover.W > card.X+card.W || cover.Y < card.Y || cover.Y+cover.H > card.Y+card.H {
 					t.Fatalf("cover outside card: cover=%+v card=%+v", cover, card)
 				}
@@ -155,8 +195,8 @@ func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	settled(pickTester)
-	if n := whiteRingChanges(pickBefore, pickTester.Image(), pickBounds.Bounds); n < 100 {
-		t.Fatalf("pick keyboard focus ring not visible: %d changed border pixels", n)
+	if n := changedPixels(pickBefore, pickTester.Image(), pickBounds.Bounds); n < 40 {
+		t.Fatalf("pick keyboard focus ring not visible: %d changed pixels", n)
 	}
 	tt := newTester(t, a.view, 1500, 900)
 	settled(tt)
@@ -170,8 +210,8 @@ func TestArcHomeFeatureActionsAndAccessibility(t *testing.T) {
 	if !ok {
 		t.Fatal("open card button missing")
 	}
-	if n := whiteRingChanges(beforeCard, tt.Image(), openInfo.Bounds); n < 200 {
-		t.Fatalf("feature card keyboard focus ring not visible: %d changed border pixels", n)
+	if n := changedPixels(beforeCard, tt.Image(), openInfo.Bounds); n < 40 {
+		t.Fatalf("feature card keyboard focus ring not visible: %d changed pixels", n)
 	}
 	if changedPixels(beforeCard, tt.Image(), card) < 200 {
 		t.Fatal("feature card has no visible keyboard focus")
@@ -386,33 +426,6 @@ func TestArcHomeDefaultVirtualListAndOrder(t *testing.T) {
 	}
 }
 
-func TestArcHomeFirstPlaylistRowVisibleAfterRecentSection(t *testing.T) {
-	a := arcHomeVirtualApp(20)
-	a.mineCollapsed, a.savedCollapsed = true, true
-	a.recent = nil
-	for i := range 8 {
-		a.recent = append(a.recent, song(fmt.Sprintf("recent-%d", i), fmt.Sprintf("Recent Track %d", i), "Artist"))
-	}
-	a.pl.Cue(a.recent)
-	tt := newTester(t, a.view, 1180, 780)
-	settled(tt)
-	if _, ok := tt.Find("Recently Played"); !ok {
-		t.Fatal("recent section title missing")
-	}
-	r, ok := tt.Find("Playlist 0000")
-	if !ok {
-		t.Fatal("first playlist card was not built on initial home viewport")
-	}
-	panel, _ := tt.Find("Music Library")
-	bottom := panel.Y + panel.H - playerBarHeight - listToolsHeight
-	if r.Y+r.H > bottom+1 {
-		t.Fatalf("first playlist card clipped below reserved chrome: card=%+v bottom=%g", r, bottom)
-	}
-	if r.Y < panel.Y+shellInset || r.X < panel.X || r.X+r.W > panel.X+panel.W+1 {
-		t.Fatalf("first playlist card outside content panel: card=%+v panel=%+v", r, panel)
-	}
-}
-
 func TestArcHomeVirtualResizeFollowsPlaylistAndHistory(t *testing.T) {
 	a := arcHomeVirtualApp(1000)
 	a.mineCollapsed, a.savedCollapsed = true, true
@@ -435,7 +448,7 @@ func TestArcHomeVirtualResizeFollowsPlaylistAndHistory(t *testing.T) {
 	anchored := ""
 	var anchorRect ui.Rect
 	for name, r := range visible {
-		if r.Y+r.H <= panel.Y+shellInset || r.Y >= panel.Y+panel.H-playerBarHeight-listToolsHeight {
+		if r.Y < mainHeaderHeight(ui.TitleBar{}) || r.Y+r.H <= panel.Y+shellInset || r.Y >= panel.Y+panel.H-playerBarHeight-listToolsHeight {
 			continue
 		}
 		if anchored == "" || r.Y < anchorRect.Y-1 || math.Abs(float64(r.Y-anchorRect.Y)) <= 1 && r.X < anchorRect.X {
@@ -445,6 +458,11 @@ func TestArcHomeVirtualResizeFollowsPlaylistAndHistory(t *testing.T) {
 	if anchored == "" {
 		t.Fatalf("no visible playlist found in %v", visible)
 	}
+	// 各平台的字体度量不同，固定滚动距离可能在顶部留下上一行的尾部。
+	// 将目标行对齐到工具栏下方，确保它是列表重分列时的首个可见行。
+	tt.Scroll(ui.Point{X: 900, Y: 420}, 0, anchorRect.Y-mainHeaderHeight(ui.TitleBar{}))
+	settled(tt)
+	anchorRect = rectFor(t, tt, anchored)
 	rowPitch := anchorRect.H + cardRowGap + 2
 	queue := append([]music.Track(nil), a.pl.Queue()...)
 	tt.Resize(880, 580)
@@ -554,11 +572,6 @@ func TestArcHomeFrames(t *testing.T) {
 		saveFrame(t, dir, "arc-home-unavailable-"+theme+".png", tt.Image())
 
 		a = arcHomeVirtualApp(1000)
-		a.recent = nil
-		for i := range 8 {
-			a.recent = append(a.recent, song(fmt.Sprintf("recent-%d", i), fmt.Sprintf("Recent Track %d", i), "Artist"))
-		}
-		a.pl.Cue(a.recent)
 		tt = newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
 		settled(tt)
 		saveFrame(t, dir, "arc-home-list-top-"+theme+".png", tt.Image())

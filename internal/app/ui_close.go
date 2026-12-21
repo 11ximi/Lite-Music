@@ -111,7 +111,7 @@ func (a *app) closeMainDialog(p palette) {
 				remember.Set(next)
 			}
 		})
-		dialogShell(c, p, panel, 420, "close-main-body", func() {
+		a.dialogShell(c, p, panel, 420, "close-main-body", func() {
 			dialogTitleText(T("Close the Main Window?"))
 			dialogBodyText(T("Quit the app, or keep playing in the tray."), p.muted)
 			ui.Checkbox(remember, T("Remember My Choice")).Key("remember-close").OnChange(func() {
@@ -127,7 +127,7 @@ func (a *app) closeMainDialog(p palette) {
 					return a.closing.err
 				}).Style(
 					s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true),
-					s.FontSize(libraryTextSize(13)), s.LineHeight(1.45), s.TextColor(p.accent),
+					s.FontSize(libraryTextSize(12.5)), s.LineHeight(1.45), s.TextColor(p.accent),
 				)
 			})
 		}, func() {
