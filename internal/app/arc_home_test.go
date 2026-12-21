@@ -127,9 +127,10 @@ func TestArcHomeFeatureGeometryAndTextScale(t *testing.T) {
 				if width >= 1180 {
 					wantCover = 128
 				}
-				if cover.W != wantCover || cover.H != wantCover {
-					t.Fatalf("cover %+v want %g", cover, wantCover)
-				}
+				// 可访问区域裁剪时用 float32 边界相减，Y=205.95 时 128 DIP 会算成 128.00002。
+				const tolerance = 0.0001
+				assertNear(t, "cover width", cover.W, wantCover, tolerance)
+				assertNear(t, "cover height", cover.H, wantCover, tolerance)
 				if cover.X < card.X || cover.X+cover.W > card.X+card.W || cover.Y < card.Y || cover.Y+cover.H > card.Y+card.H {
 					t.Fatalf("cover outside card: cover=%+v card=%+v", cover, card)
 				}
