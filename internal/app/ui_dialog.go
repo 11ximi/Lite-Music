@@ -1,8 +1,6 @@
 package app
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -96,13 +94,6 @@ func dialogButton(p palette, key string, label func() string, primary bool, disa
 		b.OnClick(onClick)
 	}
 	return b
-}
-
-func dialogActionWidth(label string, scale float32) float32 {
-	w := ui.ShapeText(label, style.Of(
-		style.Font(uiFont), style.FontSize(12.5*scale), style.FontWeight(500),
-	), 0).Width
-	return float32(math.Ceil(float64(w + 20)))
 }
 
 func dialogActionsRow(content func()) ui.Element {

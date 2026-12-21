@@ -337,17 +337,11 @@ func (a *app) signInDialog(p palette) {
 				a.dialogsChanged()
 			})
 			cancel.AutoFocus(ui.FocusOptions{FocusVisible: true})
-			ui.Show(func() bool { return !effWaiting() }, func() {
-				dialogButton(p, "sign-in-submit", dialogLabel(T("Sign In")), true, nil, func() {
-					a.startSignIn()
-					cancel.Focus()
-				})
-			})
-			ui.Show(effWaiting, func() {
-				ui.Box().Style(style.Width(func() style.Length {
-					return style.Px(dialogActionWidth(T("Sign In"), textScaleNow(c)))
-				}))
-			})
+			// 等待时保留按钮的实际布局，避免手工测量文字的取整误差挪动取消按钮。
+			dialogButton(p, "sign-in-submit", dialogLabel(T("Sign In")), true, nil, func() {
+				a.startSignIn()
+				cancel.Focus()
+			}).Style(style.Invisible(effWaiting))
 		})
 	})
 }

@@ -174,6 +174,7 @@ func TestArcDialogSurfacePixels(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
 			a := newTestApp()
+			a.settings.WindowMaterial = "opaque"
 			p := paletteFor(&ui.Theme{Dark: dark})
 			a.requestMainClose()
 			view := func() {
@@ -704,6 +705,9 @@ func TestArcSignInFocusTimingAndError(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(T("Waiting for you to finish signing in…")) {
 		t.Fatalf("waiting copy missing after settle: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, T("Sign In")); ok {
+		t.Fatal("Sign In is still accessible while waiting")
 	}
 	cancelAfter, _ := tt.AccessByRole(ui.RoleButton, T("Cancel"))
 	if math.Abs(float64(cancelAfter.Bounds.X-cancelBefore.Bounds.X)) > 0.25 ||

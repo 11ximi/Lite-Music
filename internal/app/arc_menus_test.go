@@ -55,6 +55,14 @@ func arcMenuPanel(t *testing.T, tt *ui.Tester, name string) ui.Rect {
 	return ui.Rect{}
 }
 
+// 直接比对主题色前切到不透明材质，避免把玻璃与背后内容的合成色当成面板底色。
+func opaqueMenuTester(t *testing.T, scene string, w, h int, dark bool, scale float32) *ui.Tester {
+	t.Helper()
+	a := menuFrameApp(scene)
+	a.settings.WindowMaterial = "opaque"
+	return mountMenuFrame(t, a, scene, w, h, dark, scale)
+}
+
 func TestArcPopoverSurfaceContrastAndPixels(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		p := paletteFor(&ui.Theme{Dark: dark})
@@ -70,7 +78,7 @@ func TestArcPopoverSurfaceContrastAndPixels(t *testing.T) {
 		for _, scene := range []string{"source", "account", "search-history", "search-suggest"} {
 			for _, size := range [][2]int{{900, 600}, {640, 420}} {
 				for _, scale := range []float32{1, 2} {
-					_, tt := menuFrameTester(t, scene, size[0], size[1], dark, scale)
+					tt := opaqueMenuTester(t, scene, size[0], size[1], dark, scale)
 					name := map[string]string{
 						"source":         T("Music Source"),
 						"account":        T("Account"),
@@ -136,7 +144,7 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 		t.Fatalf("account row at 200%% too short: %.1f", h)
 	}
 	// An open popover follows dark/light theme changes in place.
-	_, tt := menuFrameTester(t, "account", 900, 600, false, 1)
+	tt := opaqueMenuTester(t, "account", 900, 600, false, 1)
 	light := paletteFor(&ui.Theme{})
 	dark := paletteFor(&ui.Theme{Dark: true})
 	panel := arcLargestBounds(t, tt, T("Account"))

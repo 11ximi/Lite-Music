@@ -245,6 +245,7 @@ func TestArcShellOpaqueFallback(t *testing.T) {
 // 内容面板与窗口上缘齐平，空白纸面保持单一底色，稳定后的窗口不请求空闲帧。
 func TestArcShellPaperAndIdleBudget(t *testing.T) {
 	a := newTestApp()
+	a.settings.WindowMaterial = "opaque"
 	tt := newTester(t, a.view, 880, 580)
 	settled(tt)
 	panel, _ := tt.Find("Music Library")

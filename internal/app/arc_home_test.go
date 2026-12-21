@@ -458,6 +458,11 @@ func TestArcHomeVirtualResizeFollowsPlaylistAndHistory(t *testing.T) {
 	if anchored == "" {
 		t.Fatalf("no visible playlist found in %v", visible)
 	}
+	// 各平台的字体度量不同，固定滚动距离可能在顶部留下上一行的尾部。
+	// 将目标行对齐到工具栏下方，确保它是列表重分列时的首个可见行。
+	tt.Scroll(ui.Point{X: 900, Y: 420}, 0, anchorRect.Y-mainHeaderHeight(ui.TitleBar{}))
+	settled(tt)
+	anchorRect = rectFor(t, tt, anchored)
 	rowPitch := anchorRect.H + cardRowGap + 2
 	queue := append([]music.Track(nil), a.pl.Queue()...)
 	tt.Resize(880, 580)
