@@ -111,7 +111,7 @@ func TestArcToastThemeGeometryAndScale(t *testing.T) {
 						root := arcToastStatus(t, tt, sc.msg)
 						left, right, bottom, maxWidth := mainContentLeft(), float32(shellInset), playerBarHeightOf(ctx)+playerBarFloatBottom+shellInset+shellBorder+14, float32(420)
 						if sc.settings {
-							left, right, bottom, maxWidth = shellInset+settingsSidebarWidthFor(float32(size[0]), scale)+shellGap, shellInset, shellInset+16, 380
+							left, right, bottom, maxWidth = settingsSidebarWidthFor(float32(size[0]))+16, 16, 34+16, 420
 						}
 						w := float32(size[0])
 						limit := max(float32(0), min(maxWidth, w-left-right-32))

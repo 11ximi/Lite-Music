@@ -7,6 +7,7 @@ import (
 // 设置中选择复古样式后按该样式显示当前歌曲，选择封面则恢复。
 func TestChoosePlayerStyle(t *testing.T) {
 	a := newTestApp()
+	a.settingsPage = "playback"
 	tt := newTester(t, a.settingsView, 780, 800)
 	settled(tt)
 	shown := "Cover"

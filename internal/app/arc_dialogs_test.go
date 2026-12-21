@@ -87,7 +87,7 @@ func TestArcDialogGeometryAndTextScale(t *testing.T) {
 							if !ok {
 								t.Fatalf("action %q missing", label)
 							}
-							if btn.Bounds.H < 35.5 || btn.Bounds.W <= 0 {
+							if btn.Bounds.H < uiControlHeight-0.5 || btn.Bounds.W <= 0 {
 								t.Fatalf("action %q collapsed: %+v", label, btn.Bounds)
 							}
 							if btn.Bounds.X < panel.Bounds.X-0.5 || btn.Bounds.Y < panel.Bounds.Y-0.5 ||
@@ -109,21 +109,11 @@ func TestArcDialogGeometryAndTextScale(t *testing.T) {
 						}
 						if sc.name == "sign in QR" {
 							qr, ok := tt.AccessByRole(ui.RoleImage, T("Sign-in QR Code"))
-							wantQR := float32(208)
-							if size[1] <= 480 && scale >= 1.5 {
-								wantQR = 96
-							} else if size[1] <= 520 && scale >= 1.5 {
-								wantQR = 112
+							if !ok || math.Abs(float64(qr.Bounds.W-208)) > 0.5 {
+								t.Fatalf("QR is not fixed 208 wide: %+v ok=%v", qr.Bounds, ok)
 							}
-							if !ok || math.Abs(float64(qr.Bounds.W-wantQR)) > 0.5 {
-								t.Fatalf("QR is not %.0f wide: %+v ok=%v", wantQR, qr.Bounds, ok)
-							}
-							if qr.Bounds.X < panel.Bounds.X-0.5 || qr.Bounds.X+qr.Bounds.W > panel.Bounds.X+panel.Bounds.W+0.5 ||
-								qr.Bounds.Y < panel.Bounds.Y-0.5 || qr.Bounds.Y+qr.Bounds.H > panel.Bounds.Y+panel.Bounds.H+0.5 {
-								t.Fatalf("QR clipped: qr=%+v panel=%+v", qr.Bounds, panel.Bounds)
-							}
-							if len(rects) > 0 && qr.Bounds.Y+qr.Bounds.H > rects[0].Y+0.5 {
-								t.Fatalf("QR overlaps actions: qr=%+v action=%+v", qr.Bounds, rects[0])
+							if qr.Bounds.X < panel.Bounds.X-0.5 || qr.Bounds.X+qr.Bounds.W > panel.Bounds.X+panel.Bounds.W+0.5 {
+								t.Fatalf("QR clipped horizontally: qr=%+v panel=%+v", qr.Bounds, panel.Bounds)
 							}
 						}
 					})
@@ -184,6 +174,7 @@ func TestArcDialogSurfacePixels(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
 			a := newTestApp()
+			a.settings.WindowMaterial = "opaque"
 			p := paletteFor(&ui.Theme{Dark: dark})
 			a.requestMainClose()
 			view := func() {
@@ -256,18 +247,50 @@ func TestArcDialogScrollKeepsActionsFixed(t *testing.T) {
 	if !tt.Focused(T("Cancel")) {
 		t.Fatal("Cancel is not initially focused")
 	}
-	if qr.Bounds.Y < panel.Bounds.Y-0.5 || qr.Bounds.Y+qr.Bounds.H > panel.Bounds.Y+panel.Bounds.H+0.5 {
-		t.Fatalf("QR is clipped at 640x420@200%%: %+v in panel %+v", qr.Bounds, panel.Bounds)
+	if qr.Bounds.H >= 207 {
+		t.Fatalf("QR should be clipped at the top of the scrolled body: %+v", qr.Bounds)
 	}
 	if cancel.Bounds.Y+cancel.Bounds.H > panel.Bounds.Y+panel.Bounds.H+0.5 {
 		t.Fatalf("Cancel is outside the panel: %+v", cancel.Bounds)
 	}
 	beforeCancel := cancel.Bounds
+	topQR := qr.Bounds
 	tt.Key(0, ui.KeyPageDown)
 	tt.Frame()
+	qr, _ = tt.AccessByRole(ui.RoleImage, T("Sign-in QR Code"))
 	cancel, _ = tt.AccessByRole(ui.RoleButton, T("Cancel"))
+	if qr.Bounds.Y >= topQR.Y {
+		t.Fatalf("PageDown did not scroll the body: QR %.1f -> %.1f", topQR.Y, qr.Bounds.Y)
+	}
 	if cancel.Bounds != beforeCancel {
 		t.Fatalf("actions moved while scrolling: %+v -> %+v", beforeCancel, cancel.Bounds)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	qr, _ = tt.AccessByRole(ui.RoleImage, T("Sign-in QR Code"))
+	if qr.Bounds.H < 207 {
+		t.Fatalf("QR not fully visible after End: %+v", qr.Bounds)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	qr, _ = tt.AccessByRole(ui.RoleImage, T("Sign-in QR Code"))
+	if qr.Bounds.Y != topQR.Y {
+		t.Fatalf("Home did not return to the top: %.1f -> %.1f", topQR.Y, qr.Bounds.Y)
+	}
+	// Wheel scrolling over the body also moves the content without moving actions.
+	body, ok := tt.AccessByRole(ui.RoleScroll, "")
+	if !ok {
+		t.Fatal("dialog body scroll missing")
+	}
+	tt.Scroll(ui.Point{X: body.Bounds.X + body.Bounds.W/2, Y: body.Bounds.Y + body.Bounds.H/2}, 0, 120)
+	settled(tt)
+	qr, _ = tt.AccessByRole(ui.RoleImage, T("Sign-in QR Code"))
+	cancel, _ = tt.AccessByRole(ui.RoleButton, T("Cancel"))
+	if qr.Bounds.Y >= topQR.Y {
+		t.Fatalf("wheel did not scroll the body: QR %.1f -> %.1f", topQR.Y, qr.Bounds.Y)
+	}
+	if cancel.Bounds != beforeCancel {
+		t.Fatalf("actions moved on wheel: %+v -> %+v", beforeCancel, cancel.Bounds)
 	}
 	_ = a
 
@@ -682,6 +705,9 @@ func TestArcSignInFocusTimingAndError(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText(T("Waiting for you to finish signing in…")) {
 		t.Fatalf("waiting copy missing after settle: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, T("Sign In")); ok {
+		t.Fatal("Sign In is still accessible while waiting")
 	}
 	cancelAfter, _ := tt.AccessByRole(ui.RoleButton, T("Cancel"))
 	if math.Abs(float64(cancelAfter.Bounds.X-cancelBefore.Bounds.X)) > 0.25 ||

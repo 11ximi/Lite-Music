@@ -77,8 +77,8 @@ func TestArcNavSourceSwitcherGeometryAndFocus(t *testing.T) {
 	if !ok {
 		t.Fatal("source switcher missing")
 	}
-	if math.Abs(float64(trigger.W-(sidebarWidth-28))) > 1 || math.Abs(float64(trigger.H-36)) > 0.5 {
-		t.Fatalf("source switcher geometry: %+v, want width %d height 36", trigger, sidebarWidth-28)
+	if math.Abs(float64(trigger.W-(sidebarWidth-24))) > 1 || math.Abs(float64(trigger.H-30)) > 0.5 {
+		t.Fatalf("source switcher geometry: %+v, want width %d height 30", trigger, sidebarWidth-24)
 	}
 	base := tt.Image()
 	if err := tt.Focus("Music Source"); err != nil {

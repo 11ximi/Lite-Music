@@ -360,14 +360,14 @@ func (a *app) volumeButton(color style.Color) {
 		}
 		return T("Mute")
 	}
-	b := a.barButton(nil, T("Mute"), 32, func() bool { a.watchModel(); return a.volume == 0 }).Key("volume-button").Label(label).Tooltip(label)
+	b := a.barButton(nil, T("Mute"), 28, func() bool { a.watchModel(); return a.volume == 0 }).Key("volume-button").Label(label).Tooltip(label)
 	b.Children(func() {
 		ui.DynamicOn(func() *ui.SVG {
 			a.watchPlay()
 			a.watchModel()
 			return volumeIcon(a.volume)
 		}, func(ic *ui.SVG) {
-			ui.Icon(ic).Style(style.Width(16), style.Height(16))
+			ui.Icon(ic).Style(style.Width(14), style.Height(14))
 		})
 	})
 	b.OnHover(func(in bool) {
@@ -405,6 +405,7 @@ func (a *app) volumeButton(color style.Color) {
 			style.Align(style.Center),
 			style.Gap(8),
 		).Label(T("Volume"))
+		panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return a.uiPalette(c) }))
 		ui.Watch(panel.FocusWithin, func(on, _ bool) { panelFocused.Set(on); updateHover() })
 		// The pointer-only bridge spans the placement gap without changing panel geometry.
 		ui.Box().Style(style.Position(style.Absolute), style.Bottom(-8), style.Left(0), style.Right(0), style.Height(8)).OnHover(func(on bool) { panelHovered.Set(on); updateHover() })

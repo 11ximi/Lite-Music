@@ -217,7 +217,7 @@ func TestSearchFieldClickFocuses(t *testing.T) {
 		if !ok {
 			t.Fatal("no search field")
 		}
-		tt.ClickAt(ui.Point{X: sidebarWidth/2 + at.dx, Y: r.Y + r.H/2 + at.dy})
+		tt.ClickAt(ui.Point{X: sidebarWidth/2 + at.dx, Y: r.Y + r.H/2 + min(at.dy, r.H/2-1)})
 		tt.Frame()
 		tt.Type("迷星叫")
 		tt.Frame()

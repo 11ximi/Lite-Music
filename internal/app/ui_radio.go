@@ -246,9 +246,9 @@ func (a *app) radioCard(lib *library) {
 		}
 		ui.DynamicOn(func() bannerLayout {
 			cover := detailCoverSize(c)
-			pad, gap := float32(20), float32(20)
+			pad, gap := float32(16), float32(12)
 			if mainContentWidth(c) < 700 {
-				pad, gap = 16, 16
+				pad, gap = 12, 12
 			}
 			return bannerLayout{pad: pad, gap: gap, cover: cover, scale: max(1, c.Preferences().TextScale)}
 		}, func(k bannerLayout) {
@@ -261,15 +261,15 @@ func (a *app) radioCard(lib *library) {
 						label = radioLabel(pl.Radio())
 					}
 					ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Icon(iconRadio).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.TextColor(p.muted))
-						ui.Text(label).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.muted), style.MaxLines(1), style.MinWidth(0), style.Shrink(1))
+						ui.Icon(iconRadio).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(p.muted))
+						ui.Text(label).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted), style.MaxLines(1), style.MinWidth(0), style.Shrink(1))
 					})
 					if tr == nil {
-						ui.Text(T("Hear something new")).Style(style.FontSize(libraryTextSize(24)), style.FontWeight(600), style.LineHeight(1.25), style.LetterSpacing(-0.3), style.MaxLines(2), style.MinWidth(0))
+						ui.Text(T("Hear something new")).Style(style.FontSize(libraryTextSize(18)), style.FontWeight(600), style.LineHeight(1.25), style.LetterSpacing(-0.2), style.MaxLines(2), style.MinWidth(0))
 						if first.Description != "" {
-							ui.Text(first.Description).TooltipTruncated().Style(style.FontSize(libraryTextSize(13.5)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.MinWidth(0))
+							ui.Text(first.Description).TooltipTruncated().Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.MinWidth(0))
 						}
-						ui.Row().Style(style.Wrap(true), style.Margin(10, 0, 0, 0)).Children(func() {
+						ui.Row().Style(style.Wrap(true), style.Margin(8, 0, 0, 0)).Children(func() {
 							label := T("Start Listening")
 							if a.radioStarting != "" {
 								label = T("Tuning in…")
@@ -280,34 +280,34 @@ func (a *app) radioCard(lib *library) {
 						})
 						return
 					}
-					ui.Text(tr.Name).TooltipTruncated().Style(style.FontSize(libraryTextSize(24)), style.FontWeight(600), style.LineHeight(1.25), style.LetterSpacing(-0.3), style.MaxLines(2), style.MinWidth(0))
+					ui.Text(tr.Name).TooltipTruncated().Style(style.FontSize(libraryTextSize(18)), style.FontWeight(600), style.LineHeight(1.25), style.LetterSpacing(-0.2), style.MaxLines(2), style.MinWidth(0))
 					switch {
 					case pl.Loading():
-						ui.Text(T("Buffering…")).Style(style.FontSize(libraryTextSize(13.5)), style.TextColor(p.muted), style.MaxLines(1))
+						ui.Text(T("Buffering…")).Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.MaxLines(1))
 					case pl.Err() != "":
-						ui.Text(pl.Err()).Tooltip(pl.Err()).Style(style.FontSize(libraryTextSize(13.5)), style.TextColor(p.accent), style.MaxLines(2), style.LineHeight(1.35), style.MinWidth(0))
+						ui.Text(pl.Err()).Tooltip(pl.Err()).Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.accent), style.MaxLines(2), style.LineHeight(1.35), style.MinWidth(0))
 					default:
-						a.artistLinks(tr, p.muted, p.text, true).Style(style.FontSize(libraryTextSize(13.5)), style.MaxLines(2), style.LineHeight(1.35), style.MinWidth(0))
+						a.artistLinks(tr, p.muted, p.text, true).Style(style.FontSize(libraryTextSize(12.5)), style.MaxLines(2), style.LineHeight(1.35), style.MinWidth(0))
 					}
-					ui.Row().Style(style.Gap(14), style.Align(style.Center), style.Margin(12, 0, 0, 0)).Children(func() {
-						a.likeButton(tr, 20, p.muted)
+					ui.Row().Style(style.Gap(10), style.Align(style.Center), style.Margin(10, 0, 0, 0)).Children(func() {
+						a.likeButton(tr, 16, p.muted)
 						play := ui.ButtonBase().Key("play").Style(
-							style.Width(56), style.Height(56), style.Align(style.Center), style.Justify(style.Center),
+							style.Width(40), style.Height(40), style.Align(style.Center), style.Justify(style.Center),
 							style.Radius(999), style.Background(p.accent), style.TextColor(p.onAccent),
-							ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}),
+							ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 							style.Hover(style.Background(p.accent.Mix(p.onAccent, 0.12))),
-							style.Pressed(style.Scale(0.96)),
+							style.Pressed(style.Scale(0.97)),
 						).Label(T("Play/Pause"))
 						play.Children(func() {
 							playPauseReactive(func() bool {
 								a.watchPlay()
 								return pl.Playing()
-							}, 22)
+							}, 18)
 						})
 						play.OnClick(func() {
 							pl.TogglePlay()
 						})
-						iconButton(iconNext, 20, p.muted, T("Next")).Key("next").OnClick(func() {
+						actionIconButton(iconNext, p.muted, T("Next")).Key("next").OnClick(func() {
 							pl.Next()
 						})
 					})
@@ -330,14 +330,14 @@ func (a *app) radioCovers(tr *music.Track, size float32) {
 		if next != nil {
 			back := ui.Box().Key("back-"+next.ID).Style(
 				style.Position(style.Absolute), style.Top(8), style.Left(8),
-				style.Width(size), style.Height(size), style.Radius(12),
+				style.Width(size), style.Height(size), style.Radius(10),
 				style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline), style.Opacity(0.65),
 			)
 			back.Children(func() { a.coverFill(next.Album.ImageURL, 400, 12) })
 		}
 		front := ui.Box().Key("front").Style(
 			style.Position(style.Absolute), style.Top(0), style.Left(0),
-			style.Width(size), style.Height(size), style.Radius(12),
+			style.Width(size), style.Height(size), style.Radius(10),
 			style.Background(p.hover), style.BorderWidth(1), style.BorderColor(p.hairline),
 		)
 		if tr == nil {
@@ -346,6 +346,6 @@ func (a *app) radioCovers(tr *music.Track, size float32) {
 			})
 			return
 		}
-		front.Children(func() { a.coverFill(tr.Album.ImageURL, 600, 12) })
+		front.Children(func() { a.coverFill(tr.Album.ImageURL, 600, 10) })
 	})
 }

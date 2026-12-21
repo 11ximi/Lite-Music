@@ -1,5 +1,5 @@
-// Command tray 生成 macOS 菜单栏模板图标：透明底黑色竖线，供系统着色。
-// 使用有向距离与超采样，输出 18 点菜单栏尺寸的两倍像素。
+// Command tray 生成 macOS 菜单栏模板图标：透明底黑色「钛金刃播放 L」剪影，供系统着色。
+// 使用有向距离与 16×16 超采样，输出 18 点菜单栏尺寸的两倍像素（36×36）。
 //
 // 从仓库根目录执行：
 //
@@ -21,47 +21,62 @@ import (
 
 type pt struct{ x, y float64 }
 
-func sub(a, b pt) pt      { return pt{a.x - b.x, a.y - b.y} }
-func dot(a, b pt) float64 { return a.x*b.x + a.y*b.y }
-func length(a pt) float64 { return math.Hypot(a.x, a.y) }
-
-// 三条圆头竖线，中间最高；与桌面图标同一套比例，去掉底板只留符号。
+// 在 1024 基准坐标系下定义 M2（钛金刃播放 L）的三个凸多边形部件：
+// 左竖刃 + 左下斜刃拼成锐利 L，右上光刃留出略微加宽的间隙，确保 18pt 菜单栏清晰可辨。
 var (
-	barWidth = 2.6
-	bars     = []struct{ a, b pt }{
-		{pt{5.2, 14.4}, pt{5.2, 7.4}},
-		{pt{9.0, 14.4}, pt{9.0, 4.0}},
-		{pt{12.8, 14.4}, pt{12.8, 6.4}},
+	vertBlade = []pt{
+		{168, 92},
+		{336, 189},
+		{336, 704},
+		{168, 932},
+	}
+	footBlade = []pt{
+		{176, 934},
+		{898, 518},
+		{792, 434},
+		{336, 698},
+	}
+	topBlade = []pt{
+		{426, 174},
+		{898, 446},
+		{814, 502},
+		{406, 266},
 	}
 
 	// 按较长边缩放，居中放入 18 点正方形。
-	fit = 15.6
+	fit = 15.2
 )
 
-// segDist 返回点 p 到线段 ab 的距离，线段两端因此自然成了圆头。
-func segDist(p, a, b pt) float64 {
-	pa, ba := sub(p, a), sub(b, a)
-	h := math.Max(0, math.Min(1, dot(pa, ba)/dot(ba, ba)))
-	return length(sub(pa, pt{ba.x * h, ba.y * h}))
+// pointInConvex 判断点 p 是否位于凸多边形 poly（顺时针或逆时针均可）内部。
+func pointInConvex(p pt, poly []pt) bool {
+	var pos, neg bool
+	n := len(poly)
+	for i := range n {
+		a, b := poly[i], poly[(i+1)%n]
+		cross := (b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x)
+		if cross > 0 {
+			pos = true
+		} else if cross < 0 {
+			neg = true
+		}
+		if pos && neg {
+			return false
+		}
+	}
+	return true
 }
 
 func inside(p pt) bool {
-	for _, b := range bars {
-		if segDist(p, b.a, b.b) < barWidth/2 {
-			return true
-		}
-	}
-	return false
+	return pointInConvex(p, vertBlade) || pointInConvex(p, footBlade) || pointInConvex(p, topBlade)
 }
 
-// frame 保存将图形边界适配到正方形的缩放与偏移。
+// frame 保存将图形边界适配到 18 点正方形的缩放与偏移。
 func frame() (scale float64, off pt) {
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for y := -5.0; y < 25; y += 0.02 {
-		for x := -5.0; x < 25; x += 0.02 {
-			if inside(pt{x, y}) {
-				x0, y0, x1, y1 = math.Min(x0, x), math.Min(y0, y), math.Max(x1, x), math.Max(y1, y)
-			}
+	for _, poly := range [][]pt{vertBlade, footBlade, topBlade} {
+		for _, v := range poly {
+			x0, y0 = math.Min(x0, v.x), math.Min(y0, v.y)
+			x1, y1 = math.Max(x1, v.x), math.Max(y1, v.y)
 		}
 	}
 	scale = fit / math.Max(x1-x0, y1-y0)
@@ -139,6 +154,9 @@ func main() {
 	icon := render(36)
 	save(*out, icon)
 	if *dir != "" {
+		if err := os.MkdirAll(*dir, 0o755); err != nil {
+			log.Fatal(err)
+		}
 		save(filepath.Join(*dir, "preview-2x.png"), preview(icon, 8))
 		save(filepath.Join(*dir, "preview-1x.png"), preview(render(18), 12))
 		save(filepath.Join(*dir, "preview-large.png"), preview(render(360), 1))

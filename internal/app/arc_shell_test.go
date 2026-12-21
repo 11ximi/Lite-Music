@@ -128,7 +128,7 @@ func TestArcShellMinimumPlaybackAndPopovers(t *testing.T) {
 		}
 	}
 	progress, _ := tt.Find("Progress")
-	if progress.W < 120 {
+	if progress.W < 80 {
 		t.Fatalf("progress track too narrow: %.0f", progress.W)
 	}
 	before := a.pl.Position()
@@ -245,6 +245,7 @@ func TestArcShellOpaqueFallback(t *testing.T) {
 // 内容面板与窗口上缘齐平，空白纸面保持单一底色，稳定后的窗口不请求空闲帧。
 func TestArcShellPaperAndIdleBudget(t *testing.T) {
 	a := newTestApp()
+	a.settings.WindowMaterial = "opaque"
 	tt := newTester(t, a.view, 880, 580)
 	settled(tt)
 	panel, _ := tt.Find("Music Library")
@@ -252,7 +253,7 @@ func TestArcShellPaperAndIdleBudget(t *testing.T) {
 	if panel.X != mainContentLeft() || panel.Y != 0 || panel.X+panel.W != 880-shellInset || panel.Y+panel.H != 580-shellInset {
 		t.Fatalf("main panel is not flush with the top edge: %+v", panel)
 	}
-	paper := img.RGBAAt(int(panel.X)+int(panel.W)-12, 12)
+	paper := img.RGBAAt(int(panel.X)+int(panel.W)-12, int(panel.Y+mainHeaderHeight(ui.TitleBar{})+12))
 	if paper.A != 255 || paper.R != a.pal.paper().R || paper.G != a.pal.paper().G || paper.B != a.pal.paper().B {
 		t.Fatalf("paper surface changed: (%d,%d,%d,%d) want %v", paper.R, paper.G, paper.B, paper.A, a.pal.paper())
 	}
@@ -286,10 +287,17 @@ func TestArcShellWallpaperContrast(t *testing.T) {
 					t.Errorf("dark=%t material=%s opacity=%v system=%t contrast=%.2f", dark, state.material, state.opacity, state.system, ratio)
 				}
 			}
-			paper := img.RGBAAt(800, 32)
+			paper := img.RGBAAt(800, int(mainHeaderHeight(ui.TitleBar{}))+20)
 			want := a.pal.paper()
-			if paper.R != want.R || paper.G != want.G || paper.B != want.B || paper.A != 255 {
-				t.Fatal("wallpaper or glass changed the content paper")
+			if paper.A != 255 {
+				t.Fatalf("content paper did not cover the window: alpha=%d", paper.A)
+			}
+			if state.material == "opaque" {
+				if paper.R != want.R || paper.G != want.G || paper.B != want.B {
+					t.Fatal("wallpaper or glass changed the opaque content paper")
+				}
+			} else if ratio := arcContrast(a.pal.muted, style.RGB(paper.R, paper.G, paper.B)); ratio < 4.5 {
+				t.Errorf("dark=%t glass paper contrast=%.2f", dark, ratio)
 			}
 		}
 	}

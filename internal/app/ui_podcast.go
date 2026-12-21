@@ -145,7 +145,7 @@ func (a *app) showPage() {
 		a.detailHeader(false, func(radius float32) {
 			a.coverFill(show.ImageURL, 600, radius)
 		}, func() {
-			ui.Text(T("Podcast")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+			ui.Text(T("Podcast")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted))
 			detailTitle(show.Name)
 			meta := show.Publisher
 			if n := show.EpisodeCount; n > 0 {
@@ -155,10 +155,10 @@ func (a *app) showPage() {
 				meta += episodeCount(n)
 			}
 			if meta != "" {
-				ui.Text(meta).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+				ui.Text(meta).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(2))
 			}
 			if desc := strings.TrimSpace(show.Description); desc != "" {
-				ui.Text(strings.ReplaceAll(desc, "\n", " ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12.5)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.45), style.Margin(2, 0, 0, 0))
+				ui.Text(strings.ReplaceAll(desc, "\n", " ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(2), style.LineHeight(1.4), style.Margin(2, 0, 0, 0))
 			}
 		}, func() {
 			detailButton(iconPlay, T("Play"), p.accent, p.onAccent).Key("play-show").Disabled(len(d.episodes) == 0).OnClick(func() {
@@ -174,7 +174,7 @@ func (a *app) showPage() {
 				})
 			}
 		})
-		ui.Text(T("Episodes")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 12, 0))
+		ui.Text(T("Episodes")).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Margin(0, 0, 10, 0))
 	}
 	top, _ := a.insets()
 	a.underTop, a.underBottom = false, false

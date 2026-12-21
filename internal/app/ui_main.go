@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -16,7 +15,8 @@ import (
 
 const sidebarWidth = 232
 
-// uiFont 使用系统界面字体及中文回退，避免正文沿用代码式等宽字形。
+// uiFont 保留空值给仍使用显式字体的历史组件；界面主题字体由
+// interfaceFontStack 决定：Windows 默认跟随 lite-wsl 的 MiSans 字体栈。
 // brandFont 供歌词舞台等保留字体品牌的独立展示视图使用。
 const (
 	uiFont    = ""
@@ -30,6 +30,9 @@ func (a *app) computeTheme(base *ui.Theme, wallpaper bool) (*ui.Theme, palette) 
 func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
 	t := *base
 	p := paletteFor(&t)
+	p = themePalette(p, a.settings.ThemePreset)
+	p = accentPalette(p, a.settings.AccentColor)
+	t.Dark = p.dark
 	prefs := c.Preferences()
 	if prefs.HighContrast {
 		p.muted, p.faint, p.hairline = p.text, p.text, p.controlBorder
@@ -39,7 +42,7 @@ func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui
 	if prefs.TextScale > 0 {
 		t.FontSize *= prefs.TextScale
 	}
-	t.Font = uiFont
+	t.Font = interfaceFontStack(a.settings.InterfaceFont)
 	return &t, p
 }
 
@@ -154,7 +157,7 @@ func (a *app) view() {
 				return
 			}
 			toggle := func() {
-				if (a.searchBox.Valid() && a.searchBox.Focused()) || a.naming.open {
+				if (a.searchBox.Valid() && a.searchBox.Focused()) || a.naming.open || a.settingsOpen {
 					return
 				}
 				a.pl.TogglePlay()
@@ -182,6 +185,8 @@ func (a *app) view() {
 
 			a.nowPlayingLayer(initNP, initSettled)
 		})
+
+		a.settingsModal()
 
 		type signInDialogKey struct {
 			pal        palette
@@ -242,8 +247,16 @@ func (a *app) view() {
 
 func (a *app) shortcuts() {
 	// 处理鼠标侧键、键盘前进后退、页面滑动和媒体键。
-	ui.Shortcut(0, ui.KeyBack, a.back)
-	ui.Shortcut(0, ui.KeyForward, a.goForward)
+	ui.Shortcut(0, ui.KeyBack, func() {
+		if !a.settingsOpen {
+			a.back()
+		}
+	})
+	ui.Shortcut(0, ui.KeyForward, func() {
+		if !a.settingsOpen {
+			a.goForward()
+		}
+	})
 	ui.DynamicOn(func() uint64 {
 		a.watchModel()
 		return a.ensureModelRev().Peek()
@@ -255,11 +268,16 @@ func (a *app) shortcuts() {
 			actID := action.id
 			if b := a.settings.shortcut(actID); b.Key != "" {
 				if key, ok := shortcutKeys[b.Key]; ok {
-					ui.Shortcut(b.Mods, key, func() { a.shortcutRun(actID) })
+					ui.Shortcut(b.Mods, key, func() {
+						if a.settingsOpen && actID != "settings" {
+							return
+						}
+						a.shortcutRun(actID)
+					})
 				}
 			}
 		}
-		if a.nowPlaying {
+		if a.nowPlaying && !a.settingsOpen {
 			ui.Shortcut(0, ui.KeyEscape, func() {
 				a.nowPlaying = false
 				a.modelChanged()
@@ -461,9 +479,9 @@ func (a *app) sidebar() {
 	c := ui.Current()
 	// 侧栏空白区域可拖动窗口，延续标题栏行为。
 	ui.Column().Style(
-		s.Width(s.Fill), s.Height(s.Fill), s.Gap(4),
+		s.Width(s.Fill), s.Height(s.Fill), s.Gap(6),
 		s.Dynamic(func() s.Attr {
-			return s.Padding(mainSidebarTop(c.TitleBar().Get()), 14, 14, 14)
+			return s.Padding(mainSidebarTop(c.TitleBar().Get()), 12, 10, 12)
 		}),
 	).DragWindow().Children(func() {
 		type sourceKey struct {
@@ -597,26 +615,34 @@ func (a *app) sidebar() {
 func (a *app) navItem(icon *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying && (r.page != pageBrowse || a.route.id == r.id)
-	bg := s.Transparent
-	hoverBg := p.hover
-	if selected {
-		bg = p.selected
-		hoverBg = p.selected
-	}
 	b := ui.ButtonBase().Key(label).Label(label).AccessSelected(selected).Style(
-		s.Height(uiControlHeight), s.Padding(0, 10), s.Gap(10), s.Radius(uiControlRadius),
+		s.MinHeight(30), s.Padding(0, 8), s.Gap(7), s.Radius(uiControlRadius),
 		s.Align(s.Center), s.Justify(s.Start),
-		s.Background(bg),
-		ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Colors: true}),
-		s.Hover(s.Background(hoverBg)),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		s.Dynamic(func() s.Attr {
+			if selected {
+				return s.Of(
+					s.Background(p.shellActive()),
+					s.BorderWidth(1), s.BorderColor(p.hairline),
+					s.Hover(s.Background(p.shellActive()), s.BorderColor(p.controlBorder)),
+					s.Pressed(s.Background(p.press), s.Scale(0.97)),
+					s.FocusVisible(s.BorderColor(p.focus)),
+				)
+			}
+			return s.Of(
+				s.Hover(s.Background(p.shellHover())),
+				s.Pressed(s.Background(p.press), s.Scale(0.97)),
+				s.FocusVisible(s.BorderColor(p.focus)),
+			)
+		}),
 	)
-	color := p.text
+	color := p.muted
 	if selected {
 		color = p.accent
 	}
 	b.Children(func() {
-		ui.Icon(icon).Style(s.Width(17), s.Height(17), s.NoShrink(true), s.TextColor(color))
-		ui.Text(label).TooltipTruncated().Style(s.FontSize(13.5), s.FontWeight(500), s.TextColor(p.text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+		ui.Icon(icon).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(color))
+		ui.Text(label).TooltipTruncated().Style(s.FontSize(12.5), s.FontWeight(500), s.TextColor(p.text), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 	})
 	b.OnClick(func() {
 		a.open(r)
@@ -633,18 +659,23 @@ func (a *app) clearSearch() {
 	}
 }
 
-const playerBarHeight = 84
+const playerBarHeight = 72
 
-// insets 返回上下浮栏占用高度，页面留出内边距后仍可滚动到栏下方。
-// 页面布局建树时只读一次标题栏高度，动态样式应使用 insetsOf。
+// insets 返回纸面内页头留白与底部播放栏占位；工具栏已在纸面外，不再为标题栏预留内容高度。
+func pagePaddingPeek(c *ui.Context) float32 {
+	if c.Size().Peek().Width < 1000 {
+		return 16
+	}
+	return pagePad
+}
+
 func (a *app) insets() (top, bottom float32) {
-	top = mainHeaderHeight(ui.Current().TitleBar().Peek())
-	return top, playerBarReserve
+	c := ui.Current()
+	return max(0, pagePaddingPeek(c)-pageGap), playerBarReserve
 }
 
 func (a *app) insetsOf(c *ui.Context) (top, bottom float32) {
-	top = mainHeaderHeight(c.TitleBar().Get())
-	return top, playerBarReserveOf(c)
+	return max(0, pagePaddingPeek(c)-pageGap), playerBarReserveOf(c)
 }
 
 const topEdgePad = 6
@@ -775,86 +806,70 @@ func (a *app) mainPageTitle() (source, title string) {
 	return source, title
 }
 
-// pageTop 提供可拖动窗口的顶部磨砂边缘，并在同一栏承载页面上下文。
+// pageTop 是纸面之上的统一工具栏：空白区域拖动窗口，左侧保留历史与页面上下文。
 func (a *app) pageTop() {
 	c := ui.Current()
-	// 边缘遮罩隐藏时仍保留空白拖动带，不让下面的虚拟列表接走窗口拖动。
-	ui.Box().Key("titlebar-drag").Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0),
+	ui.Box().Key("page-top").Style(
+		s.Width(s.Fill), s.NoShrink(true),
 		s.Height(func() s.Length { return s.Px(mainHeaderHeight(c.TitleBar().Get())) }),
-	).DragWindow()
-	edgeOp := ui.AnimateTo(func() float32 {
-		a.watchModel()
-		if a.isUnderTop() {
-			return 1
-		}
-		return 0
-	}, ui.Animation{Duration: 180 * time.Millisecond})
+	).Children(func() {
+		ui.Box().Key("titlebar-drag").Style(
+			s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
+		).DragWindow()
 
-	edge := ui.Box().Key("top-edge").Style(
-		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0),
-		s.Height(func() s.Length {
-			top, _ := a.insetsOf(c)
-			return s.Px(top)
-		}),
-		s.Opacity(edgeOp.Get),
-	).DragWindow()
-	ui.Effect(func() {
-		a.watchModel()
-		c.Theme()
-		c.Vibrancy().Get()
-		edge.Material(glass.ScrollEdge{Hard: true, Background: a.settings.edgeBackgroundOf(c, a.pal.bg)})
-	})
-
-	type topKey struct {
-		back, forward bool
-		source, title string
-		bar           ui.TitleBar
-		dark          bool
-		contrast      bool
-	}
-	ui.DynamicOn(func() topKey {
-		a.watchModel()
-		source, title := a.mainPageTitle()
-		return topKey{
-			back: len(a.history) > 0, forward: len(a.forward) > 0,
-			source: source, title: title, bar: c.TitleBar().Get(),
-			dark: c.Theme().Dark, contrast: c.Preferences().HighContrast,
+		type topKey struct {
+			back, forward bool
+			source, title string
+			bar           ui.TitleBar
+			dark          bool
+			contrast      bool
 		}
-	}, func(k topKey) {
-		left := max(float32(16), k.bar.Left+8-mainContentLeft())
-		right := max(float32(16), k.bar.Right+8)
-		ui.Row().Key("main-titlebar-context").Style(
-			s.Position(s.Absolute), s.Top(0), s.Left(s.Px(left)),
-			s.Width(func() s.Length { return s.Px(min(float32(620), max(0, mainContentWidth(c)-left-right))) }),
-			s.Height(s.Px(mainHeaderHeight(k.bar))), s.Align(s.Center), s.Gap(6),
-		).Children(func() {
-			titlebarButton := func(icon *ui.SVG, label string, disabled bool, onClick func()) ui.Element {
-				button := ui.ButtonBase().Label(label).Style(
-					s.Width(32), s.Height(32), s.NoShrink(true), s.Radius(uiControlRadius),
-					s.Align(s.Center), s.Justify(s.Center), s.TextColor(a.pal.muted),
-					s.Background(s.Transparent), s.Hover(s.Background(a.pal.hover)), s.Pressed(s.Background(a.pal.press)),
-				).Disabled(disabled).OnClick(onClick)
-				button.Children(func() { ui.Icon(icon).Style(s.Width(18), s.Height(18)) })
-				if disabled {
-					button.Style(s.Opacity(0.35))
-				}
-				return button
+		ui.DynamicOn(func() topKey {
+			a.watchModel()
+			source, title := a.mainPageTitle()
+			return topKey{
+				back: len(a.history) > 0, forward: len(a.forward) > 0,
+				source: source, title: title, bar: c.TitleBar().Get(),
+				dark: c.Theme().Dark, contrast: c.Preferences().HighContrast,
 			}
-			titlebarButton(iconBack, T("Back"), !k.back, a.back).Key("back")
-			titlebarButton(iconForward, T("Forward"), !k.forward, a.goForward).Key("forward")
-			ui.Box().Style(s.Width(8), s.NoShrink(true))
-			ui.Text(k.source).TooltipTruncated().Style(
-				s.FontSize(libraryTextSize(12)), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true),
-				s.TextColor(a.pal.muted),
-			)
-			ui.Text("/").Style(
-				s.FontSize(libraryTextSize(12)), s.SingleLine(true), s.NoShrink(true), s.TextColor(a.pal.hairline),
-			)
-			ui.Text(k.title).TooltipTruncated().Label(k.title).Style(
-				s.Grow(1), s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(14)), s.FontWeight(600),
-				s.SingleLine(true), s.TextColor(a.pal.text),
-			)
+		}, func(k topKey) {
+			left := max(float32(16), k.bar.Left+8-mainContentLeft())
+			right := max(float32(16), k.bar.Right+8)
+			ui.Row().Key("main-titlebar-context").Style(
+				s.Position(s.Absolute), s.Top(0), s.Bottom(0),
+				s.Left(s.Px(left)), s.Right(s.Px(right)),
+				s.Align(s.Center), s.Gap(6),
+			).Children(func() {
+				titlebarButton := func(icon *ui.SVG, label string, disabled bool, onClick func()) ui.Element {
+					button := ui.ButtonBase().Label(label).Style(
+						s.Width(28), s.Height(28), s.NoShrink(true), s.Radius(uiControlRadius),
+						s.Align(s.Center), s.Justify(s.Center), s.TextColor(a.pal.muted),
+						s.Background(s.Transparent),
+						ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+						s.Hover(s.Background(a.pal.hover)),
+						s.Pressed(s.Background(a.pal.press), s.Scale(0.97)),
+					).Disabled(disabled).OnClick(onClick)
+					button.Children(func() { ui.Icon(icon).Style(s.Width(15), s.Height(15)) })
+					if disabled {
+						button.Style(s.Opacity(0.35))
+					}
+					return button
+				}
+				titlebarButton(iconBack, T("Back"), !k.back, a.back).Key("back")
+				titlebarButton(iconForward, T("Forward"), !k.forward, a.goForward).Key("forward")
+				ui.Box().Style(s.Width(8), s.NoShrink(true))
+				ui.Text(k.source).TooltipTruncated().PassThrough(true).Style(
+					s.FontSize(libraryTextSize(12)), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true),
+					s.TextColor(a.pal.muted),
+				)
+				ui.Text("/").PassThrough(true).Style(
+					s.FontSize(libraryTextSize(12)), s.SingleLine(true), s.NoShrink(true), s.TextColor(a.pal.hairline),
+				)
+				ui.Text(k.title).TooltipTruncated().PassThrough(true).Label(k.title).Style(
+					s.Grow(1), s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(13.5)), s.FontWeight(600),
+					s.SingleLine(true), s.TextColor(a.pal.text),
+				)
+			})
 		})
 	})
 }
@@ -1172,7 +1187,7 @@ func (a *app) sourceSwitcher() {
 	}
 	c := ui.Current()
 	p := a.pal
-	const height = 36
+	const height = 30
 	chosen := ui.NewSignal(a.library.id)
 	ui.Watch(func() string {
 		a.watchModel()
@@ -1189,16 +1204,17 @@ func (a *app) sourceSwitcher() {
 	})
 	sel := ui.SelectBase(chosen)
 	triggerAttrs := []s.Attr{
-		s.Width(s.Fill), s.Height(height), s.Padding(0, 10), s.Gap(8), s.Radius(8),
+		s.Width(s.Fill), s.Height(height), s.Padding(0, 8), s.Gap(7), s.Radius(uiControlRadius),
 		s.Align(s.Center), s.Justify(s.Start), s.NoShrink(true),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 		s.Dynamic(func() s.Attr {
 			if sel.Open() {
-				return s.Background(p.hover)
+				return s.Of(s.Background(p.shellActive()), s.BorderWidth(1), s.BorderColor(p.hairline))
 			}
 			return s.Background(s.Transparent)
 		}),
-		s.Hover(s.Background(p.hover)),
-		s.Pressed(s.Background(p.press)),
+		s.Hover(s.Background(p.shellHover())),
+		s.Pressed(s.Background(p.shellActive()), s.Scale(0.97)),
 	}
 	sel.Trigger.Key("source").Label(T("Music Source")).Description(func() string {
 		a.watchModel()
@@ -1208,7 +1224,7 @@ func (a *app) sourceSwitcher() {
 			a.watchModel()
 			return a.name()
 		}).TooltipTruncated().Style(
-			s.FontSize(13.5), s.FontWeight(600), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0),
+			s.FontSize(12.5), s.FontWeight(600), s.SingleLine(true), s.Grow(1), s.Shrink(1), s.MinWidth(0),
 			s.TextColor(p.text),
 		)
 		ui.Icon(iconUpDown).Style(s.Width(12), s.Height(12), s.NoShrink(true), s.TextColor(p.muted))
@@ -1216,6 +1232,7 @@ func (a *app) sourceSwitcher() {
 	sel.Popup(func(panel ui.Element) {
 		attrs := append(popoverPanelAttrs(a, c), s.Margin(6, 0, 0, 0), s.MinWidth(sidebarWidth-28), s.MaxWidth(sidebarWidth+60))
 		panel.Label(T("Music Source")).Style(attrs...).KeepScrollbars(true).ScrollbarAxes(false, true)
+		panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return popoverPalette(a, c) }))
 		for _, lib := range a.libs {
 			name := lib.name()
 			isCur := lib == a.library
@@ -1226,12 +1243,12 @@ func (a *app) sourceSwitcher() {
 					checkOp = 0
 				}
 				ui.Icon(iconCheck).Style(
-					s.Width(popoverFont(c, 14)), s.Height(popoverFont(c, 14)),
+					s.Width(popoverFont(c, 13)), s.Height(popoverFont(c, 13)),
 					s.TextColor(popoverInk(a, c, func(p palette) s.Color { return p.text })),
 					s.NoShrink(true), s.Opacity(checkOp),
 				)
 				ui.Text(name).Style(
-					s.FontSize(popoverFont(c, 14)), s.TextColor(popoverInk(a, c, func(p palette) s.Color { return p.text })),
+					s.FontSize(popoverFont(c, 13)), s.TextColor(popoverInk(a, c, func(p palette) s.Color { return p.text })),
 					s.SingleLine(true), s.Shrink(1), s.MinWidth(0),
 				)
 			})

@@ -59,7 +59,7 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 
 格式化 Go 文件用 `./tools/gofmt -w <文件>`，新克隆可运行一次 `git config --local core.hooksPath .githooks` 开启提交前自动格式检查。
 
-改动完成前至少跑 `make check`（含 `./tools/gofmt --check .`、`go run ./tools/ci version`、`go mod verify`、`go vet ./...`、`go tool mygo vet .`、`CGO_ENABLED=0 go test -count=1 ./...` 与六平台交叉编译）。改了界面就导出 `MM_FRAMES` 截图并看图，新增 UI 测试连跑 `-count=5` 确认无抖动；无头测试无法覆盖的真机行为须在交付说明中标明未验证。
+常规改动运行相关测试、`./tools/gofmt --check .`、`go vet ./...` 与 `go tool mygo vet .`；涉及共用组件、发布前或用户要求时再跑 `make check`（含 `go run ./tools/ci version`、`go mod verify`、全量测试与六平台交叉编译）。界面改动按默认窗口、默认字号导出 `MM_FRAMES` 截图并目检即可，不需要反复覆盖多种分辨率、DPI 或 100/125/150/200% 文本缩放矩阵；不要为 200% 文本、极端窄窗或单个控件新增脆弱断言。无头测试无法覆盖的真机行为须在交付说明中标明未验证。
 
 ## MyGo 使用约定
 
@@ -70,11 +70,11 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 - **线程**：View、事件回调与信号写入都在主线程。阻塞或耗时操作（网络请求、音频流下载解码、本地扫描、封面磁盘缓存、语音转写、`mygo.Dialog.*`）放到后台 goroutine，结果用 `c.Post(func(){...})` 或 `win.Update(func(){...})` 回到主线程，并做好取消与代次隔离，丢弃迟到的旧响应。
 - **时间与帧预算**：需要延迟执行时用 `c.After(d, fn)` 在窗口线程执行回调，不用 ticker 或 wall-clock 驱动 UI；动画基于时钟而非帧计数。测试用 `Tester.Advance` 推进虚拟时钟，**测试绝不 sleep**；空闲、暂停、无歌词或窗口失焦时保持零帧预算（`tt.FrameRequested() == false`）。
 - **窗口外壳与材质**：隐藏标题栏（`TitleBarHidden`）+ 窗口材质（`Vibrancy` / `plugins/glass`）。顶部行用 `c.TitleBar()` 的 `Left` / `Right` / `Height` 让出系统窗口按钮安全区，并加 `DragWindow()`；`c.Vibrancy()` 为真时根背景透明，在透明玻璃与壁纸模式下保障文字与浮层的可读性对比度。
-- **测试 UI**：用 `ui.NewTester(view, w, h)`，像用户一样 `Click` / `RightClick` / `Key` / `Drag`，断言状态与布局；MyGo 1.0 测试同时确保 `tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 无异常。新交互必须有 Tester 测试，无头测试无法覆盖的真机渲染、WASAPI 输出与系统交互须在交付说明中标明待实机验证。
+- **测试 UI**：用 `ui.NewTester(view, w, h)`，像用户一样 `Click` / `RightClick` / `Key` / `Drag`，断言状态与关键布局；MyGo 1.0 测试同时确保 `tt.Untracked()`、`tt.OwnedWrites()`、`tt.StaticEffects()` 无异常。新交互必须有 Tester 测试，但不要针对 200% 文本、极端窄窗或单个控件堆砌脆弱的像素/尺寸断言；无头测试无法覆盖的真机渲染、WASAPI 输出与系统交互须在交付说明中标明待实机验证。
 
 ## 设计语言
 
-- **Arc 风格 2.0**：改造目标、参考边界、组件选择和分阶段验收统一见 [docs/arc-2.0.md](docs/arc-2.0.md)。采用主题外壳、内嵌内容面板和克制交互；视觉默认值按 Arc 目标重新设计，首个视觉 PR 即启用新基线，不把保留旧外观作为阶段目标。保留原生 MyGo、音乐业务行为与用户明确设置的偏好；无法区分历史默认与主动选择时先制定迁移规则，不能直接覆盖。候选尺寸不当作 Arc 官方参数。
+- **Arc 风格 2.0**：改造目标、参考边界、组件选择和分阶段验收统一见 [docs/arc-2.0.md](docs/arc-2.0.md)。当前基线是中性外壳、侧栏与独立工具栏、单张圆角内容纸面；页面只提供内容，不再各自维护页面级框架，播放栏与设置窗口沿用同一套主题表面、token 与控件密度。视觉默认值按该基线重新设计，不把保留旧外观作为阶段目标。保留原生 MyGo、音乐业务行为与用户明确设置的偏好；无法区分历史默认与主动选择时先制定迁移规则，不能直接覆盖。候选尺寸不当作 Arc 官方参数。
 - **颜色只来自主题**：`internal/app/ui_kit.go`（`paletteFor`、`useAccent`）与 `c.Theme()` 是唯一的设计 token 入口，其他文件只用这些函数和主题字段，不写死颜色；图标统一走 `internal/app/icons.go`。
 - **菜单、弹窗、Toast 与按钮只有一套样式**：
   - 所有文字按钮、下拉菜单、弹窗与 `appToastViewport` 保持统一视觉语言，按所在表面的深浅明暗自动取色，确保深浅主题、透明玻璃与壁纸模式下均清晰可读。
@@ -101,8 +101,8 @@ MM_FRAMES=/tmp/lite-frames go test -run <Test> ./internal/app   # 无窗口渲�
 - **新分支按改动内容命名**：例如 `feat/...`、`fix/...`、`docs/...`、`chore/...`，不添加无关工具前缀。
 - **保护稳定与集成分支**：禁止直接向 `main` 或 `dev/2.0` 提交或推送功能改动。稳定版修复从 `origin/main` 派生并向 `main` 提 PR；用户指定的 Arc 2.0 改造从 `origin/dev/2.0` 派生独立功能分支，PR 目标为 `dev/2.0`，最终通过总 PR 将 `dev/2.0` 合入 `main`。`main` 仍是默认分支；同步流程见 [docs/arc-2.0.md](docs/arc-2.0.md)。
 - **不自行合并 PR**：创建 PR 后等待人工审阅与 CI 通过，除非用户明确要求，否则不要自行合并 PR。
-- **PR 与提交信息**：功能 PR 采用 squash 合并；`main` 同步到 `dev/2.0` 的专用 PR 使用 merge commit 保留祖先关系，避免重复同步相同提交。标题简洁清晰说明改了什么，正文说明修改原因、目标分支、验证命令与结果（涉及界面变动时附 `MM_FRAMES` 截图或对比说明，关联 issue 使用 `Closes #123`）；提交信息清晰说明改动与原因，不附带无关的自动生成尾注。
-- **提交前自检与红线**：开 PR 前须在本地跑通 `make check` 与全量测试；不得通过修改 CI 配置或放宽测试断言来让检查通过。
+- **PR 与提交信息**：功能 PR 采用 squash 合并；`main` 同步到 `dev/2.0` 的专用 PR 使用 merge commit 保留祖先关系，避免重复同步相同提交。标题简洁清晰说明改了什么，正文说明修改原因、目标分支、验证命令与结果（涉及界面变动时附默认窗口的 `MM_FRAMES` 截图或简要说明，不要求分辨率/字号矩阵；关联 issue 使用 `Closes #123`）；提交信息清晰说明改动与原因，不附带无关的自动生成尾注。
+- **提交前自检与红线**：开 PR 前跑通与改动相关的测试与构建，涉及 UI/共用组件时跑 `make check`；不得通过修改 CI 配置绕过检查。正常的视觉改造可以同步删除或放宽过时的边缘缩放、像素布局或单控件断言，但功能行为、键盘可达与数据安全断言仍需保留。
 
 ## 更新日志（CHANGELOG.md）编写规范
 

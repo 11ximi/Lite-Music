@@ -161,9 +161,8 @@ func TestArcStateErrorTonesAndRecoveryActions(t *testing.T) {
 		if !rectShowsColor(tt.Image(), shrinkRect(signIn.Bounds, 6), a.pal.accent, 2) {
 			t.Fatal("Sign In is not primary")
 		}
-		if !rectShowsColor(tt.Image(), shrinkRect(retry.Bounds, 2), a.pal.controlBorder, 2) &&
-			!rectShowsColor(tt.Image(), shrinkRect(retry.Bounds, 6), a.pal.hover.Over(a.pal.bg), 3) {
-			t.Fatal("secondary Retry has no theme surface/border")
+		if !rectShowsColor(tt.Image(), shrinkRect(retry.Bounds, 6), a.pal.surface, 2) {
+			t.Fatal("secondary Retry is missing its theme surface")
 		}
 		if err := tt.Focus(T("Sign In")); err != nil {
 			t.Fatal(err)

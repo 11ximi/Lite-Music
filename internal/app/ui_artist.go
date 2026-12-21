@@ -189,7 +189,7 @@ func (a *app) artistHeader(d *artistData) {
 	a.detailHeader(true, func(radius float32) {
 		a.coverFill(ar.ImageURL, 600, radius)
 	}, func() {
-		ui.Text(T("Artist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.TextColor(p.accent))
+		ui.Text(T("Artist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted))
 		detailTitle(ar.Name)
 		var meta []string
 		if len(songs) > 0 {
@@ -200,7 +200,7 @@ func (a *app) artistHeader(d *artistData) {
 		} else if n > 1 {
 			meta = append(meta, Tf("%d albums", n))
 		}
-		ui.Text(strings.Join(meta, " · ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+		ui.Text(strings.Join(meta, " · ")).TooltipTruncated().Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(2))
 	}, func() {
 		if len(songs) > 0 {
 			a.playButtons(songs)
@@ -219,8 +219,8 @@ func (a *app) artistHeader(d *artistData) {
 	if d.tab == artistAlbums || len(songs) == 0 {
 		title = T("Albums")
 	}
-	ui.Row().Style(style.Align(style.Center), style.Margin(0, 0, 14, 0), style.Gap(12), style.Wrap(true)).Children(func() {
-		ui.Text(title).Style(style.FontSize(uiSectionSize), style.FontWeight(600))
+	ui.Row().Style(style.Align(style.Center), style.Margin(0, 0, 10, 0), style.Gap(12), style.Wrap(true)).Children(func() {
+		ui.Text(title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600))
 		ui.Spacer()
 		if len(songs) > 0 && len(d.page.Albums) > 0 {
 			segmented(d.tab, func(next int) {
@@ -234,5 +234,5 @@ func (a *app) artistHeader(d *artistData) {
 
 func (a *app) artistHeaderSkeleton(s shimmer) {
 	a.detailHeaderSkeleton(s, true)
-	ui.Text(T("Songs")).Style(style.FontSize(uiSectionSize), style.FontWeight(600), style.Margin(0, 0, 14, 0))
+	ui.Text(T("Songs")).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Margin(0, 0, 10, 0))
 }

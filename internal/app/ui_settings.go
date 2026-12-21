@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -17,63 +17,47 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/local"
 )
 
-// openSettings 首次创建、之后显示设置窗口。
+// openSettings 在主窗口内打开居中设置弹窗；重复调用只刷新缓存与当前页状态。
 func (a *app) openSettings() {
-	if a.win == nil {
-		return // 测试中没有应用可显示窗口
+	a.measureCache()
+	if a.win != nil {
+		a.win.Show()
+		a.win.Focus()
 	}
-	if a.settingsWin != nil {
-		a.settingsWin.Show()
-		a.settingsWin.Focus()
-		a.measureCache()
-		if a.settingsPage == "shortcuts" && len(a.globalShortcutFailed) > 0 && !a.shortcutRecording() {
-			a.applyGlobalShortcuts()
-			a.settingsShortcutSeen = false
-		}
+	if a.settingsOpen {
+		a.dialogsChanged()
+		a.redraw()
 		return
 	}
-	a.measureCache()
-	a.settingsWin = mygo.NewWindow(mygo.WindowOptions{
-		Title:     T("Settings"),
-		Width:     780,
-		Height:    640,
-		MinWidth:  640,
-		MinHeight: 420,
-		// 侧栏与主窗口一样延伸到窗口按钮下方。
-		TitleBarStyle:        mygo.TitleBarHidden,
-		TitleBarHeight:       buttonsHeight,
-		TrafficLightPosition: &mygo.Point{X: 20, Y: 20},
-		// 更换窗口键，避免复用旧窄窗口的尺寸。
-		StateKey:        "settings-pages",
-		DisableMaximize: true,
-		DisableMinimize: true,
-		// 设置窗口不使用应用菜单，Linux 和 Windows 下按 Alt 才显示。
-		AutoHideMenuBar: true,
-		// 与主窗口一样支持材质切换。
-		Vibrancy:        mygo.VibrancyGlass,
-		Transparent:     true,
-		BackgroundColor: materialBackground,
-		Content:         ui.View(a.settingsView),
-	})
-	if runtime.GOOS != "darwin" {
-		// 设置窗口不使用应用菜单，显式清空以避免 Windows/Linux 继承主菜单加速键。
-		a.settingsWin.SetMenu(mygo.NewMenu(nil))
+	a.settingsOpen = true
+	if a.settingsPage == "shortcuts" && len(a.globalShortcutFailed) > 0 && !a.shortcutRecording() {
+		a.applyGlobalShortcuts()
+		a.settingsShortcutSeen = false
 	}
-	a.applyWindowMaterial()
-	a.settingsWin.OnBlur(func() {
-		a.cancelShortcutRecordingOnBlur()
-	})
-	a.settingsWin.OnClosed(func() {
-		a.settingsWin = nil
-		if a.signIn.inSettings {
-			a.signIn.open = false
+	a.dialogsChanged()
+	a.redraw()
+}
+
+// closeSettings 关闭设置弹窗并清理只在设置视口内有效的临时状态。
+func (a *app) closeSettings() {
+	if !a.settingsOpen {
+		return
+	}
+	a.settingsOpen = false
+	if a.settingsQuery != "" {
+		a.settingsQuery = ""
+		if a.settingsQuerySig != nil && a.settingsQuerySig.Peek() != "" {
+			a.settingsQuerySig.Set("")
 		}
-		a.endShortcutRecording(true)
-		a.settingsToast, a.settingsToastErr = "", false
-		a.modelChanged()
-		a.syncDock()
-	})
-	a.syncDock()
+	}
+	if a.signIn.inSettings {
+		a.signIn.open = false
+	}
+	a.endShortcutRecording(true)
+	a.settingsToast, a.settingsToastErr = "", false
+	a.dialogsChanged()
+	a.modelChanged()
+	a.redraw()
 }
 
 // openSourceSettings 打开设置中的内置音源页。
@@ -86,7 +70,12 @@ func (a *app) openSourceSettings() {
 
 // changed 应用并保存设置。
 func (a *app) changed() {
-	a.settings.save()
+	if err := a.settings.save(); err != nil {
+		a.settingsSaveErr = err.Error()
+		a.showSettingsToast(Tf("Couldn't save settings: %s", err), true)
+	} else {
+		a.settingsSaveErr = ""
+	}
 	a.settings.applyAppearance()
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
@@ -102,6 +91,22 @@ func (a *app) changed() {
 	a.redraw()
 }
 
+// settingsFooterStatus summarizes persisted settings and unresolved shortcut
+// conflicts so the footer never claims success while a global shortcut failed.
+func (a *app) settingsFooterStatus() string {
+	a.watchModel()
+	if a.settingsSaveErr != "" {
+		return T("Couldn't save settings")
+	}
+	if n := len(a.globalShortcutFailed); n > 0 {
+		if n == 1 {
+			return T("1 shortcut not applied")
+		}
+		return Tf("%d shortcuts not applied", n)
+	}
+	return T("All changes saved")
+}
+
 // systemLanguages 可由测试替换。
 var systemLanguages = func() []string { return mygo.App.PreferredLanguages() }
 
@@ -113,9 +118,6 @@ func (a *app) setLanguage(code string) {
 	if a.win != nil {
 		a.setMenu()
 		a.refreshTray()
-	}
-	if a.settingsWin != nil {
-		a.settingsWin.SetTitle(T("Settings"))
 	}
 	if lib := a.libOf(local.ID); lib != nil {
 		a.libraryChanged(lib)
@@ -133,6 +135,76 @@ func (a *app) setLanguage(code string) {
 	}
 }
 
+// settingsSelectBase keeps MyGo's native select trigger, keyboard and
+// accessibility behavior while giving the option popup the shared glass
+// panel: a frosted backdrop under the theme raised tint, or the opaque
+// raised surface when glass is off.
+func (a *app) settingsSelectBase(c *ui.Context, key, label string, names []string, chosen *ui.Signal[string], width style.Attr, onPick func(int)) {
+	sel := ui.SelectBase(chosen)
+	sel.Trigger.Key(key).Label(label).BaseStyle(style.Of(
+		style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.SpaceBetween),
+		style.Gap(6), style.NoShrink(true), style.MinWidth(140),
+		style.Padding(6, 14), style.Radius(uiControlRadius),
+		style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+	)).Style(width, style.FontSize(libraryTextSize(13)),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}))
+	sel.Trigger.Children(func() {
+		ui.Text(func() string { return chosen.Get() }).Style(style.SingleLine(true))
+		ui.Icon(iconDown).Style(style.Width(13), style.Height(13), style.NoShrink(true),
+			style.TextColor(func() style.Color { return a.uiPalette(c).muted }))
+	})
+	if onPick != nil {
+		sel.Trigger.OnChange(func() {
+			v := chosen.Peek()
+			for i, name := range names {
+				if name == v {
+					onPick(i)
+					return
+				}
+			}
+		})
+	}
+	sel.Popup(func(panel ui.Element) {
+		p := ui.Untrack(func() palette { return a.uiPalette(c) })
+		panel.Label(label).Style(
+			style.Padding(5), style.Gap(1), style.MinWidth(150),
+			style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(p.controlBorder),
+			style.Background(p.raised), style.Shadow(popoverShadow(p)),
+		)
+		panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return a.uiPalette(c) }))
+		for _, name := range names {
+			name := name
+			item := sel.Item(name).Label(name).FocusRing(false).Style(
+				style.MinHeight(30), style.Padding(0, 8), style.Gap(8), style.Radius(8), style.Align(style.Center),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				style.Dynamic(func() style.Attr {
+					q := a.uiPalette(c)
+					return style.Of(
+						style.Hover(style.Background(q.hover)),
+						style.Pressed(style.Background(q.press)),
+						style.Focused(style.Background(q.selected)),
+						style.FocusVisible(style.Background(q.selected)),
+						style.Checked(style.Background(q.selected)),
+						style.TextColor(q.text),
+					)
+				}),
+			)
+			item.Children(func() {
+				ui.Text(func() string {
+					if chosen.Peek() == name {
+						return "✓"
+					}
+					return ""
+				}).Style(style.Width(12), style.NoShrink(true), style.FontSize(libraryTextSize(12)),
+					style.TextColor(func() style.Color { return a.uiPalette(c).muted }))
+				ui.Text(name).Style(style.FontSize(libraryTextSize(13)), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
+			})
+		}
+	})
+}
+
 // choiceNames binds a select to translated option names, sized to the longest
 // option so a longer choice is not cut off and changing it does not move rows.
 func (a *app) choiceNames(key, label string, names []string, atFn func() int, onChange func(int)) {
@@ -146,17 +218,8 @@ func (a *app) choiceNames(key, label string, names []string, atFn func() int, on
 			chosen.Set(names[idx])
 		}
 	})
-	ui.Select(chosen, names).Key(key).Label(label).
-		Style(settingsControlWidthAttr(c, settingsRowRegular, settingsChoiceWidthFn(names)), style.FontSize(libraryTextSize(13))).
-		OnChange(func() {
-			v := chosen.Peek()
-			for i, n := range names {
-				if n == v {
-					onChange(i)
-					return
-				}
-			}
-		})
+	a.settingsSelectBase(c, key, label, names, chosen,
+		a.settingsControlWidthAttr(c, settingsRowRegular, settingsChoiceWidthFn(names)), onChange)
 }
 
 // choice translates option labels and binds the select.
@@ -176,8 +239,9 @@ func (a *app) choiceRow(row settingsRow, title, desc, key, label string, labels 
 	row(title, desc, func() { a.choiceNames(key, label, names, atFn, onChange) }, settingsRowPreferred(settingsChoiceWidthFn(names)))
 }
 
-// settingsSwitch 绑定一个独立开关，不重复渲染行左侧已有的文字标签。
-func (a *app) settingsSwitch(key, label string, get func() bool, disabled func() bool, onChange func(bool)) {
+// settingsSwitch 绑定一个独立开关，使用 lite-wsl 的弹簧滑块和轨道颜色过渡，
+// 不重复渲染行左侧已有的文字标签。
+func (a *app) settingsSwitch(pal *ui.Signal[palette], key, label string, get func() bool, disabled func() bool, onChange func(bool)) {
 	on := ui.NewSignal(get())
 	ui.Watch(func() bool {
 		a.watchModel()
@@ -187,27 +251,175 @@ func (a *app) settingsSwitch(key, label string, get func() bool, disabled func()
 			on.Set(v)
 		}
 	})
-	sw := ui.Switch(on, "").Key(key).Label(label).OnChange(func() {
-		onChange(on.Peek())
-	})
+	b := ui.ButtonBase().Key(key).Role(ui.RoleSwitch).Label(label).Checked(on).Style(
+		style.Width(36), style.Height(22), style.Radius(999), style.NoShrink(true),
+		style.Align(style.Center), style.Justify(style.Start), style.Padding(0),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		style.Dynamic(func() style.Attr {
+			p := pal.Get()
+			track := p.controlBorder
+			border := p.hairline
+			if on.Peek() {
+				track = p.accent
+				border = p.accent
+			} else if p.dark {
+				track = p.surface.Mix(p.text, 0.16)
+				border = p.controlBorder
+			}
+			return style.Of(
+				style.Background(track), style.BorderWidth(1), style.BorderColor(border),
+				style.Hover(style.BorderColor(p.focus)), style.FocusVisible(style.BorderColor(p.focus)),
+			)
+		}),
+	)
 	if disabled != nil {
-		sw.Disabled(func() bool {
+		b.Disabled(func() bool {
+			a.watchModel()
+			return disabled()
+		}).AccessDisabled(func() bool {
 			a.watchModel()
 			return disabled()
 		})
 	}
+	b.Children(func() {
+		ui.Box().Style(
+			style.Width(18), style.Height(18), style.Radius(999),
+			style.Background(style.RGB(255, 255, 255)),
+			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: style.RGBA(0, 0, 0, 0.25)}),
+			style.X(func() float32 {
+				if on.Peek() {
+					return 16
+				}
+				return 2
+			}),
+			ui.Animate(&ui.Transition{Animation: springSwitch, Pose: true, Colors: true}),
+		)
+	})
+	b.OnClick(func() {
+		if disabled != nil && disabled() {
+			return
+		}
+		next := !on.Peek()
+		on.Set(next)
+		onChange(next)
+	})
 }
 
-// settingsRow 描述可搜索的设置名称、说明和控件。
 // settingsBlock 为其他设置内容提供搜索文本。
 type settingsBlock func(text string, draw func())
 
-// settingsSection 通过 row 和 block 描述页面，搜索时可遍历而不绘制。
+// settingsSection 通过分组、设置行和自定义块描述页面，搜索时可遍历而不绘制。
 type settingsSection struct {
 	id, title string
 	icon      *ui.SVG
-	build     func(row settingsRow, block settingsBlock)
+	build     func(p *settingsPageBuilder)
 	plain     bool // 内容本身是卡片列表，不再套一层分组
+}
+
+type settingsItemKind uint8
+
+const (
+	settingsItemRow settingsItemKind = iota
+	settingsItemBlock
+)
+
+type settingsItem struct {
+	kind    settingsItemKind
+	label   string
+	desc    string
+	search  string
+	control func()
+	options []settingsRowOption
+	draw    func()
+}
+
+type settingsPartKind uint8
+
+const (
+	settingsPartGroup settingsPartKind = iota
+	settingsPartNote
+)
+
+type settingsPart struct {
+	kind     settingsPartKind
+	title    string
+	implicit bool
+	items    []settingsItem
+}
+
+type settingsSectionContent struct {
+	parts []settingsPart
+}
+
+type settingsGroup struct {
+	part *settingsPart
+}
+
+func (g settingsGroup) row(label, desc string, control func(), options ...settingsRowOption) {
+	g.part.items = append(g.part.items, settingsItem{
+		kind: settingsItemRow, label: label, desc: desc, control: control, options: options,
+	})
+}
+
+func (g settingsGroup) block(text string, draw func()) {
+	g.part.items = append(g.part.items, settingsItem{kind: settingsItemBlock, search: text, draw: draw})
+}
+
+type settingsPageBuilder struct {
+	content  *settingsSectionContent
+	implicit int
+}
+
+func newSettingsPageBuilder(content *settingsSectionContent) *settingsPageBuilder {
+	return &settingsPageBuilder{content: content, implicit: -1}
+}
+
+func (p *settingsPageBuilder) activeGroup() *settingsPart {
+	if p.implicit >= 0 && p.implicit < len(p.content.parts) {
+		return &p.content.parts[p.implicit]
+	}
+	p.content.parts = append(p.content.parts, settingsPart{kind: settingsPartGroup, implicit: true})
+	p.implicit = len(p.content.parts) - 1
+	return &p.content.parts[p.implicit]
+}
+
+// group 追加一张带小标题的卡片；所有行和块在组内共享分隔线。
+func (p *settingsPageBuilder) group(title string, build func(g settingsGroup)) {
+	part := settingsPart{kind: settingsPartGroup, title: title}
+	build(settingsGroup{part: &part})
+	p.content.parts = append(p.content.parts, part)
+	p.implicit = -1
+}
+
+func (p *settingsPageBuilder) row(label, desc string, control func(), options ...settingsRowOption) {
+	settingsGroup{part: p.activeGroup()}.row(label, desc, control, options...)
+}
+
+func (p *settingsPageBuilder) block(text string, draw func()) {
+	settingsGroup{part: p.activeGroup()}.block(text, draw)
+}
+
+// note 在卡片外放说明文字，不占用设置卡片的分隔线。
+func (p *settingsPageBuilder) note(text string, draw func()) {
+	p.content.parts = append(p.content.parts, settingsPart{
+		kind: settingsPartNote, items: []settingsItem{{kind: settingsItemBlock, search: text, draw: draw}},
+	})
+	p.implicit = -1
+}
+
+func collectSettingsContent(sec settingsSection) *settingsSectionContent {
+	content := &settingsSectionContent{}
+	if sec.build != nil {
+		sec.build(newSettingsPageBuilder(content))
+	}
+	return content
+}
+
+func settingsItemMatches(query string, item settingsItem) bool {
+	if item.kind == settingsItemRow {
+		return settingsMatch(query, item.label, item.desc)
+	}
+	return settingsMatch(query, item.search)
 }
 
 // settingsMatch 使用已转小写的查询匹配任一文本。
@@ -221,6 +433,102 @@ func settingsMatch(query string, texts ...string) bool {
 }
 
 func (a *app) settingsView() {
+	a.settingsBody()
+}
+
+// settingsModal 把设置面板作为主窗口内的居中模态打开；遮罩、圆角与阴影
+// 参考 lite-wsl 的双栏设置弹窗，关闭时回到原来的播放页面。
+
+func (a *app) settingsPanelHeight(c *ui.Context) float32 {
+	h := c.Size().Get().Height
+	if a.settingsOpen {
+		return max(0, min(float32(600), max(float32(420), h-60), h*0.88))
+	}
+	return max(0, h)
+}
+
+// settingsToastAnchors 让设置 Toast 始终落在模态右侧内容区内；
+// 独立渲染设置视图时画布本身就是面板，因此直接按画布边缘定位。
+func (a *app) settingsToastAnchors(c *ui.Context) (left, right, bottom float32) {
+	size := c.Size().Get()
+	if !a.settingsOpen {
+		return a.settingsSidebarWidth(c) + 16, 16, 34 + 16
+	}
+	w, h := a.settingsPanelWidth(c), a.settingsPanelHeight(c)
+	x := max(0, (size.Width-w)/2)
+	y := max(0, (size.Height-h)/2)
+	return x + a.settingsSidebarWidth(c) + 16, (size.Width - x - w) + 16, (size.Height - y - h) + 34 + 16
+}
+
+func (a *app) settingsModal() {
+	c := ui.Current()
+	open := ui.NewSignal(a.settingsOpen)
+	ui.Watch(func() bool {
+		a.watchDialogs()
+		return a.settingsOpen
+	}, func(next, _ bool) {
+		if open.Peek() != next {
+			open.Set(next)
+		}
+	})
+	ui.Watch(open.Get, func(next, prev bool) {
+		if next == prev {
+			return
+		}
+		if next {
+			if !a.settingsOpen {
+				a.openSettings()
+			}
+			return
+		}
+		if a.settingsOpen {
+			a.closeSettings()
+		}
+	})
+	ui.DialogBase(open, func(backdrop, panel ui.Element) {
+		attrs := append([]style.Attr{}, backdropAttrs()...)
+		attrs = append(attrs, style.Dynamic(func() style.Attr {
+			a.watchModel()
+			return style.Background(dialogScrim(a.pal))
+		}))
+		backdrop.Style(attrs...)
+		panel.Key("settings-modal").Label(T("Settings"))
+		panelAttrs := append([]style.Attr{}, modalAttrs()...)
+		panelAttrs = append(panelAttrs,
+			style.Width(func() style.Length {
+				return style.Px(min(settingsModalWidth, c.Size().Get().Width*0.92))
+			}),
+			style.Height(func() style.Length {
+				return style.Px(a.settingsPanelHeight(c))
+			}),
+			style.Radius(settingsModalRadius), style.Overflow(style.Clip),
+			style.Dynamic(func() style.Attr {
+				a.watchModel()
+				p := a.pal
+				return style.Of(
+					style.Background(p.raised),
+					style.BorderWidth(1), style.BorderColor(p.hairline),
+					style.Shadow(style.BoxShadow{X: 0, Y: 20, Blur: 52, Spread: -8, Color: p.cardShade}),
+				)
+			}),
+		)
+		panel.Style(panelAttrs...)
+		panel.MaterialFunc(func() ui.Material {
+			if !a.settingsModalGlass(c) {
+				return nil
+			}
+			return glass.Blur{Radius: 20}
+		})
+		panel.Children(func() {
+			a.settingsBody()
+		})
+	})
+}
+
+// settingsBody 绘制 lite-wsl 风格的双栏设置面板：左侧为设置标题、搜索、
+// 导航与版本脚注，右侧为固定页头、滚动内容和吸底状态条。真实窗口通过
+// 居中模态调用它，测试可直接把同一套面板铺满画布进行交互验证。
+func (a *app) settingsBody() {
 	c := ui.Current()
 	type themePair struct {
 		t *ui.Theme
@@ -234,11 +542,6 @@ func (a *app) settingsView() {
 	palSig := ui.NewSignal(initPair.p)
 	toastH := ui.NewSignal[float32](0)
 	qSig := a.settingsQuerySignal()
-	if ui.Untrack(func() bool { return a.settings.translucentOf(c) }) {
-		c.Root().Style(style.Background(style.Transparent))
-	} else {
-		c.Root().Style(style.Background(initPair.p.sidebar))
-	}
 
 	if a.win == nil {
 		// 测试可能直接改写 a.settingsQuery 而不经输入框；仅在无窗口的 headless 视图下定期同步。
@@ -280,11 +583,6 @@ func (a *app) settingsView() {
 		nextTheme, p := a.computeThemeOf(c, c.Theme(), false)
 		palSig.Set(p)
 		chrome.Set(nextTheme)
-		if ui.Untrack(func() bool { return a.settings.translucentOf(c) }) {
-			c.Root().Style(style.Background(style.Transparent))
-		} else {
-			c.Root().Style(style.Background(p.sidebar))
-		}
 		if qSig.Peek() != a.settingsQuery {
 			qSig.Set(a.settingsQuery)
 		}
@@ -355,9 +653,10 @@ func (a *app) settingsView() {
 				})
 			} else {
 				ui.Shortcut(ui.Cmd, ui.KeyW, func() {
-					if a.settingsWin != nil {
-						a.settingsWin.Close()
-					}
+					a.closeSettings()
+				})
+				ui.Shortcut(ui.Cmd, ui.KeyComma, func() {
+					a.closeSettings()
 				})
 				ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 					if a.settingsSearchBox.Valid() {
@@ -367,229 +666,315 @@ func (a *app) settingsView() {
 			}
 		})
 
-		ui.Box().Key("settings-shell").Style(
-			style.Width(style.Fill), style.Height(style.Fill),
-			style.Background(func() style.Color {
-				p := palSig.Get()
-				prefs := c.Preferences()
-				if prefs.ReduceTransparency || prefs.HighContrast {
-					return p.solidShell()
-				}
-				return p.sidebar
-			}),
+		ui.Row().Key("settings-shell").Style(
+			style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Stretch),
+			style.Background(style.Transparent),
 		).Children(func() {
-			ui.Row().Style(
-				style.Position(style.Absolute),
-				style.Top(shellInset), style.Left(shellInset), style.Right(shellInset), style.Bottom(shellInset),
-				style.Align(style.Stretch), style.Gap(shellGap),
+			ui.Column().Key("settings-sidebar").Style(
+				style.Width(func() style.Length { return style.Px(a.settingsSidebarWidth(c)) }),
+				style.NoShrink(true), style.Height(style.Fill), style.Padding(12, 10, 0, 10), style.Gap(8),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				style.Background(func() style.Color {
+					p := palSig.Get()
+					if !a.settingsOpen || !a.settingsModalGlass(c) {
+						return p.solidShell()
+					}
+					return p.sidebar.Alpha(0.92)
+				}),
 			).Children(func() {
-				ui.Column().Key("settings-sidebar").Style(
-					style.Width(func() style.Length { return style.Px(settingsSidebarWidthOf(c)) }), style.NoShrink(true), style.Gap(6),
-					style.Dynamic(func() style.Attr {
-						return style.Padding(mainSidebarTop(c.TitleBar().Get()), 6, 12, 6)
-					}),
-				).DragWindow().Children(func() {
-					a.settingsSearch(palSig)
-					navScroll := ensureScroll(&a.settingsNavScroll)
-					ui.ScrollView().Key("settings-nav").Role(ui.RoleNavigation).Label(T("Settings")).TrackScroll(navScroll).Style(
-						style.Grow(1), style.Width(style.Fill), style.Padding(2, 4), style.Gap(4),
-					).Children(func() {
-						type navKey struct {
-							page        string
-							searching   bool
-							lang        string
-							hasNotch    bool
-							hasDesktop  bool
-							hasPodcasts bool
-							hasMaterial bool
+				ui.Text(T("Settings")).Style(
+					style.FontSize(libraryTextSize(14)), style.FontWeight(600),
+					style.Padding(2, 6), style.SingleLine(true),
+				)
+				a.settingsSearch(palSig)
+				navScroll := ensureScroll(&a.settingsNavScroll)
+				ui.ScrollView().Key("settings-nav").Role(ui.RoleNavigation).Label(T("Settings")).TrackScroll(navScroll).Style(
+					style.Grow(1), style.Width(style.Fill), style.Padding(2, 4), style.Gap(4),
+				).Children(func() {
+					type navKey struct {
+						page        string
+						searching   bool
+						lang        string
+						hasNotch    bool
+						hasDesktop  bool
+						hasPodcasts bool
+						hasMaterial bool
+					}
+					ui.DynamicOn(func() navKey {
+						a.watchModel()
+						return navKey{
+							page:        a.settingsPage,
+							searching:   strings.TrimSpace(a.settingsQuery) != "",
+							lang:        a.settings.Language,
+							hasNotch:    a.notch != nil,
+							hasDesktop:  desktopLyricsAvailable(),
+							hasPodcasts: a.captionsShown() && a.anyCan("shows"),
+							hasMaterial: windowMaterialAvailable,
 						}
-						ui.DynamicOn(func() navKey {
-							a.watchModel()
-							return navKey{
-								page:        a.settingsPage,
-								searching:   strings.TrimSpace(a.settingsQuery) != "",
-								lang:        a.settings.Language,
-								hasNotch:    a.notch != nil,
-								hasDesktop:  desktopLyricsAvailable(),
-								hasPodcasts: a.captionsShown() && a.anyCan("shows"),
-								hasMaterial: windowMaterialAvailable,
+					}, func(nk navKey) {
+						sections := a.settingsSections(palSig)
+						cur := currentSection(sections)
+						for gi, grp := range settingsNavGroups(sections) {
+							if gi > 0 {
+								ui.Box().Key("nav-sep-"+grp.key).Style(
+									style.Height(1), style.Margin(4, 8),
+									style.Background(func() style.Color { return palSig.Get().hairline }),
+								)
 							}
-						}, func(nk navKey) {
-							sections := a.settingsSections(palSig)
-							cur := currentSection(sections)
-							for _, sec := range sections {
+							ui.Text(T(grp.label)).Style(
+								style.FontSize(libraryTextSize(10.5)), style.FontWeight(600),
+								style.TextColor(func() style.Color { return palSig.Get().muted }),
+								style.Padding(4, 8, 2, 8), style.SingleLine(true),
+							)
+							for _, sec := range grp.sections {
 								a.settingsNavItem(palSig, sec, !nk.searching && sec.id == cur.id)
 							}
-						})
+						}
 					})
 				})
-				ui.Column().Key("settings-panel").Style(
-					style.Grow(1), style.MinWidth(0), style.Height(style.Fill),
-					style.Radius(uiPanelRadius), style.Overflow(style.Clip),
-					style.BorderWidth(shellBorder),
-					style.BorderColor(func() style.Color { return palSig.Get().hairline }),
-					style.Background(func() style.Color { return palSig.Get().paper() }),
-				).Children(func() {
-					ui.Row().Key("settings-header").Style(
-						style.Width(style.Fill),
-						style.MinHeight(func() style.Length { return style.Px(settingsHeaderHeight(c)) }),
-						style.Align(style.Center),
-						style.Dynamic(func() style.Attr {
-							side := settingsPagePad(c)
-							right := max(side, c.TitleBar().Get().Right+12)
-							return style.Padding(0, right, 0, side)
-						}),
-					).DragWindow().Children(func() {
-						ui.Text(func() string {
-							a.watchModel()
-							if strings.TrimSpace(a.settingsQuery) != "" {
-								return T("Search Results")
-							}
-							sections := a.settingsSections(palSig)
-							return currentSection(sections).title
-						}).Role(ui.RoleHeading).Level(1).Style(
-							style.FontSize(libraryTextSize(16)), style.FontWeight(700),
-							style.LineHeight(1.25), style.MaxLines(2), style.Grow(1), style.MinWidth(0),
+				ui.Column().Style(style.Width(style.Fill), style.Shrink(0), style.Gap(0)).Children(func() {
+					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(func() style.Color { return palSig.Get().hairline }))
+					ui.Row().Style(style.Width(style.Fill), style.Height(34), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
+						ui.Text(settingsVersionTag()).Style(
+							style.FontSize(libraryTextSize(10)), style.TextColor(func() style.Color { return palSig.Get().muted }),
+							style.SingleLine(true),
 						)
 					})
-					ui.Show(shortcutTabsFn, func() {
-						ui.DynamicOn(func() tabKey {
-							a.watchModel()
-							return tabKey{
-								tab:       a.settingsShortcutTab,
-								hasGlobal: len(a.settings.GlobalShortcuts) > 0,
-								hasFailed: len(a.globalShortcutFailed) > 0,
-								hasErr:    a.globalShortcutError != "",
-								lang:      a.settings.Language,
-								dark:      palSig.Get().dark,
-							}
-						}, func(k tabKey) {
-							ui.Column().Key("shortcut-toolbar").Style(
-								style.Width(style.Fill), style.Gap(6), style.Padding(0, 0, 8, 0),
+				})
+			})
+			ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(func() style.Color { return palSig.Get().hairline }))
+			ui.Column().Key("settings-panel").Style(
+				style.Grow(1), style.MinWidth(0), style.Height(style.Fill),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				style.Background(func() style.Color {
+					p := palSig.Get()
+					if !a.settingsOpen || !a.settingsModalGlass(c) {
+						return p.paper()
+					}
+					return p.paper().Alpha(0.92)
+				}),
+			).Children(func() {
+				ui.Row().Key("settings-header").Style(
+					style.Width(style.Fill), style.Shrink(0), style.Padding(14, 22), style.Gap(8), style.Align(style.Center),
+				).Children(func() {
+					ui.Text(func() string {
+						a.watchModel()
+						if strings.TrimSpace(a.settingsQuery) != "" {
+							return T("Search Results")
+						}
+						sections := a.settingsSections(palSig)
+						return currentSection(sections).title
+					}).Role(ui.RoleHeading).Level(1).Style(
+						style.FontSize(libraryTextSize(15)), style.FontWeight(600),
+						style.LineHeight(1.25), style.SingleLine(true), style.Grow(1), style.MinWidth(0),
+					)
+					closeBtn := ui.ButtonBase().Key("settings-close").Label(T("Close")).Style(
+						style.Width(30), style.Height(30), style.Radius(uiControlRadius),
+						style.Align(style.Center), style.Justify(style.Center),
+						ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+						style.Dynamic(func() style.Attr {
+							p := palSig.Get()
+							return style.Of(
+								style.TextColor(p.muted),
+								style.Hover(style.Background(p.hover), style.TextColor(p.text)),
+								style.Pressed(style.Background(p.press), style.Scale(0.94)),
+								style.FocusVisible(style.Background(p.hover)),
+							)
+						}),
+					)
+					closeBtn.Children(func() {
+						ui.Icon(iconX).Style(style.Width(15), style.Height(15))
+					})
+					closeBtn.OnClick(func() {
+						a.closeSettings()
+					})
+				})
+				ui.Show(shortcutTabsFn, func() {
+					ui.DynamicOn(func() tabKey {
+						a.watchModel()
+						return tabKey{
+							tab:       a.settingsShortcutTab,
+							hasGlobal: len(a.settings.GlobalShortcuts) > 0,
+							hasFailed: len(a.globalShortcutFailed) > 0,
+							hasErr:    a.globalShortcutError != "",
+							lang:      a.settings.Language,
+							dark:      palSig.Get().dark,
+						}
+					}, func(k tabKey) {
+						ui.Column().Key("shortcut-toolbar").Style(
+							style.Width(style.Fill), style.Shrink(0), style.Gap(6), style.Padding(0, 0, 8, 0),
+						).Children(func() {
+							ui.Box().Style(
+								style.Width(style.Fill),
+								style.Dynamic(func() style.Attr {
+									side := a.settingsPagePad(c)
+									return style.Padding(0, side, 0, side)
+								}),
 							).Children(func() {
-								ui.Box().Style(
-									style.Width(style.Fill),
-									style.Dynamic(func() style.Attr {
-										side := settingsPagePad(c)
-										return style.Padding(0, side, 0, side)
-									}),
-								).Children(func() {
-									a.shortcutTabBar(palSig.Peek(), k.tab)
-								})
-								ui.Box().Style(
-									style.Width(style.Fill),
-									style.Dynamic(func() style.Attr {
-										side := settingsPagePad(c)
-										return style.Padding(0, side, 0, side)
-									}),
-								).Children(func() {
-									a.shortcutFeedbackSlot(palSig, k.tab == 1)
-								})
+								a.shortcutTabBar(palSig, k.tab)
+							})
+							ui.Box().Style(
+								style.Width(style.Fill),
+								style.Dynamic(func() style.Attr {
+									side := a.settingsPagePad(c)
+									return style.Padding(0, side, 0, side)
+								}),
+							).Children(func() {
+								a.shortcutFeedbackSlot(palSig, k.tab == 1)
 							})
 						})
 					})
-					ui.Box().Style(style.Width(style.Fill), style.Height(shellBorder), style.Background(func() style.Color { return palSig.Get().hairline }))
-					scroll := ensureScroll(&a.settingsScroll)
-					scrollKeyFn := func() string {
-						a.watchModel()
-						q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
-						k := a.settingsPage + "\x00" + q
-						if a.settingsPage == "shortcuts" && q == "" {
-							k += fmt.Sprint(a.settingsShortcutTab)
-						}
-						return k
+				})
+				scroll := ensureScroll(&a.settingsScroll)
+				scrollKeyFn := func() string {
+					a.watchModel()
+					q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
+					k := a.settingsPage + "\x00" + q
+					if a.settingsPage == "shortcuts" && q == "" {
+						k += fmt.Sprint(a.settingsShortcutTab)
 					}
-					ui.Watch(scrollKeyFn, func(next, prev string) {
-						if prev != "" && next != prev {
-							scroll.ScrollTo(0, 0)
+					return k
+				}
+				ui.Watch(scrollKeyFn, func(next, prev string) {
+					if prev != "" && next != prev {
+						scroll.ScrollTo(0, 0)
+					}
+				})
+				ui.ScrollView().Key("settings-scroll").TrackScroll(scroll).Style(
+					style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(16),
+					style.Dynamic(func() style.Attr {
+						side := a.settingsPagePad(c)
+						// 滚到底时最后一张卡片要留在提示上方；长错误会折成多行，
+						// 因此至少为当前提示的可见高度让出空间。
+						bottom := float32(24)
+						if h := toastH.Get(); h > 0 {
+							// Leave the final card's bottom padding and
+							// rounded border clear of the toast too.
+							bottom = max(bottom, h+16)
 						}
-					})
-					ui.ScrollView().Key("settings-scroll").TrackScroll(scroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
-						style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(8),
-						style.Dynamic(func() style.Attr {
-							side := settingsPagePad(c)
-							// 滚到底时最后一张卡片要留在提示上方；长错误会折成多行，
-							// 因此至少为当前提示的可见高度让出空间。
-							bottom := settingsBottomPad(c)
-							if h := toastH.Get(); h > 0 {
-								// Leave the final card's bottom padding and
-								// rounded border clear of the toast too.
-								bottom = max(bottom, h+16)
+						return style.Padding(4, side, bottom, side)
+					}),
+				).Children(func() {
+					type pageKey struct {
+						page, lang string
+					}
+					ui.DynamicOn(func() pageKey {
+						a.watchModel()
+						return pageKey{page: a.settingsPage, lang: a.settings.Language}
+					}, func(pk pageKey) {
+						ui.Column().Key("settings-page").Style(
+							style.Width(style.Fill), style.Gap(16),
+							ui.Animate(&ui.Transition{
+								Animation:    ui.Animation{Duration: 220 * time.Millisecond, Ease: easeOut},
+								ExitDuration: 120 * time.Millisecond, ExitEase: easeStandard,
+								Pose: true, Opacity: true,
+							}),
+							style.Enter(style.Y(6), style.Opacity(0)),
+							style.Exit(style.Opacity(0)),
+						).Children(func() {
+							type bodyKey struct {
+								query         string
+								accent        string
+								theme         string
+								font          string
+								tab           int
+								customColor   bool
+								hasNotch      bool
+								hasDesktop    bool
+								hasPodcasts   bool
+								hasComments   bool
+								hasMaterial   bool
+								dark          bool
+								shortcutState string
+								cacheUsed     int64
+								rev           uint64
 							}
-							return style.Padding(16, side, bottom, side)
-						}),
-					).Children(func() {
-						type bodyKey struct {
-							page, query, lang string
-							tab               int
-							customColor       bool
-							hasNotch          bool
-							hasDesktop        bool
-							hasPodcasts       bool
-							hasComments       bool
-							hasMaterial       bool
-							dark              bool
-							shortcutState     string
-							cacheUsed         int64
-							rev               uint64
-						}
-						ui.DynamicOn(func() bodyKey {
-							rev := a.watchModel()
-							p := palSig.Get()
-							q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
-							k := bodyKey{
-								page:        a.settingsPage,
-								query:       q,
-								lang:        a.settings.Language,
-								tab:         a.settingsShortcutTab,
-								customColor: a.settings.DesktopLyricsColor == "custom",
-								hasNotch:    a.notch != nil,
-								hasDesktop:  desktopLyricsAvailable(),
-								hasPodcasts: a.captionsShown() && a.anyCan("shows"),
-								hasComments: a.anyCan("comments"),
-								hasMaterial: windowMaterialAvailable,
-								dark:        p.dark,
-							}
-							if q != "" || a.settingsPage == "shortcuts" {
-								k.shortcutState = a.shortcutsStateKey()
-							}
-							if q != "" || a.settingsPage == "cache" {
-								k.cacheUsed = a.cacheUsed
-							}
-							if a.settingsPage == "sources" || a.settingsPage == "podcasts" {
-								k.rev = rev
-							} else if q != "" {
-								for _, sec := range a.settingsSections(palSig) {
-									if (sec.id == "sources" || sec.id == "podcasts") && a.settingsFinds(sec, q) {
-										k.rev = rev
-										break
+							ui.DynamicOn(func() bodyKey {
+								rev := a.watchModel()
+								p := palSig.Get()
+								q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
+								k := bodyKey{
+									query:       q,
+									accent:      a.settings.AccentColor,
+									theme:       a.settings.ThemePreset,
+									font:        a.settings.InterfaceFont,
+									tab:         a.settingsShortcutTab,
+									customColor: a.settings.DesktopLyricsColor == "custom",
+									hasNotch:    a.notch != nil,
+									hasDesktop:  desktopLyricsAvailable(),
+									hasPodcasts: a.captionsShown() && a.anyCan("shows"),
+									hasComments: a.anyCan("comments"),
+									hasMaterial: windowMaterialAvailable,
+									dark:        p.dark,
+								}
+								if q != "" || a.settingsPage == "shortcuts" {
+									k.shortcutState = a.shortcutsStateKey()
+								}
+								if q != "" || a.settingsPage == "cache" {
+									k.cacheUsed = a.cacheUsed
+								}
+								if a.settingsPage == "sources" || a.settingsPage == "podcasts" {
+									k.rev = rev
+								} else if q != "" {
+									for _, sec := range a.settingsSections(palSig) {
+										if (sec.id == "sources" || sec.id == "podcasts") && a.settingsFinds(sec, q) {
+											k.rev = rev
+											break
+										}
 									}
 								}
-							}
-							return k
-						}, func(k bodyKey) {
-							sections := a.settingsSections(palSig)
-							cur := currentSection(sections)
-							if k.query == "" {
-								a.settingsGroup(palSig, cur, "", "")
-								return
-							}
-							found := false
-							for _, sec := range sections {
-								if a.settingsFinds(sec, k.query) {
-									found = true
-									a.settingsGroup(palSig, sec, sec.title, k.query)
+								return k
+							}, func(k bodyKey) {
+								sections := a.settingsSections(palSig)
+								cur := currentSection(sections)
+								if k.query == "" {
+									a.settingsContent(palSig, cur, "", "")
+									return
 								}
-							}
-							if !found {
-								ui.Text(T("No settings found")).Style(
-									style.FontSize(libraryTextSize(13.5)),
-									style.TextColor(func() style.Color { return palSig.Get().muted }),
-									style.Margin(8, 4, 0, 4),
-								)
-							}
+								found := false
+								for _, sec := range sections {
+									if a.settingsFinds(sec, k.query) {
+										found = true
+										a.settingsContent(palSig, sec, sec.title, k.query)
+									}
+								}
+								if !found {
+									ui.Text(T("No settings found")).Style(
+										style.FontSize(libraryTextSize(13.5)),
+										style.TextColor(func() style.Color { return palSig.Get().muted }),
+										style.Margin(8, 4, 0, 4),
+									)
+								}
+							})
 						})
 					})
+				})
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Shrink(0), style.Background(func() style.Color { return palSig.Get().hairline }))
+				ui.Row().Key("settings-status-bar").Style(
+					style.Width(style.Fill), style.Height(34), style.Shrink(0), style.Padding(0, 18),
+					style.Gap(8), style.Align(style.Center),
+					style.Background(func() style.Color {
+						p := palSig.Get()
+						if !a.settingsOpen || !a.settingsModalGlass(c) {
+							return p.solidShell()
+						}
+						return p.sidebar.Alpha(0.92)
+					}),
+				).Children(func() {
+					ui.Text(a.settingsFooterStatus).Role(ui.RoleStatus).Description(func() string {
+						a.watchModel()
+						return a.settingsSaveErr
+					}).Style(
+						style.FontSize(libraryTextSize(12)),
+						style.TextColor(func() style.Color {
+							a.watchModel()
+							if a.settingsSaveErr != "" {
+								return palSig.Get().accent
+							}
+							return palSig.Get().muted
+						}),
+						style.SingleLine(true),
+					)
 				})
 			})
 		})
@@ -609,10 +994,10 @@ func (a *app) settingsView() {
 
 		appToastViewport(
 			func() palette { return palSig.Peek() },
-			func() float32 { return shellInset + settingsSidebarWidthOf(c) + shellGap },
-			func() float32 { return shellInset },
-			func() float32 { return shellInset + 16 },
-			380,
+			func() float32 { left, _, _ := a.settingsToastAnchors(c); return left },
+			func() float32 { _, right, _ := a.settingsToastAnchors(c); return right },
+			func() float32 { _, _, bottom := a.settingsToastAnchors(c); return bottom },
+			420,
 			func(h float32) {
 				if math.Abs(float64(toastH.Peek()-h)) > 0.5 {
 					toastH.Set(h)
@@ -622,12 +1007,19 @@ func (a *app) settingsView() {
 	})
 }
 
-const settingsSidebarWidth = 220
+const (
+	settingsModalWidth          float32 = 780
+	settingsModalRadius         float32 = 18
+	settingsSidebarWidth        float32 = 192
+	settingsSidebarCompactWidth float32 = 160
+)
 
-// settingsBottomPad 按当前文本缩放给视口内的 Toast 留出位置，滚到底时
-// 最后一张卡片不会被它盖住。
-func settingsBottomPad(c *ui.Context) float32 {
-	return max(60, float32(math.Ceil(float64(24+18+12.5*textScaleNow(c)*1.4))))
+func settingsVersionTag() string {
+	base := "settings.json"
+	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
+		return "v" + strings.TrimPrefix(v, "v") + " · " + base
+	}
+	return "Lite · " + base
 }
 
 // settingsSearch 跨全部设置页面搜索。
@@ -635,8 +1027,9 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 	qSig := a.settingsQuerySignal()
 	var field ui.Element
 	field = ui.Row().Key("settings-search-field").Ref(&field).Style(
-		style.Width(style.Fill), style.MinHeight(30), style.Radius(uiControlRadius),
-		style.Align(style.Center), style.Gap(6), style.Padding(5, 9),
+		style.Width(style.Fill), style.Height(28), style.Radius(uiControlRadius),
+		style.Align(style.Center), style.Gap(6), style.Padding(0, 5, 0, 8),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
 			if field.Valid() && field.FocusWithin() {
@@ -644,14 +1037,12 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 					style.Background(p.raised),
 					style.BorderWidth(1),
 					style.BorderColor(p.focus),
-					style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 2, Color: p.focus.Alpha(0.35)}),
 				)
 			}
 			return style.Of(
 				style.Background(p.surface),
 				style.BorderWidth(1),
-				style.BorderColor(p.controlBorder),
-				style.Shadow(style.BoxShadow{}),
+				style.BorderColor(p.hairline),
 			)
 		}),
 	).OnClick(func() {
@@ -661,7 +1052,7 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 	})
 	field.Children(func() {
 		ui.Icon(iconSearch).Style(
-			style.Width(14), style.Height(14), style.NoShrink(true),
+			style.Width(13), style.Height(13), style.NoShrink(true),
 			style.TextColor(func() style.Color { return pal.Get().muted }),
 		).IgnoreInput(true)
 		ui.TextInputBase(qSig).
@@ -683,25 +1074,63 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 				a.watchModel()
 				return T("Search Settings")
 			})
+		ui.Show(func() bool {
+			a.watchModel()
+			return strings.TrimSpace(a.settingsQuery) != ""
+		}, func() {
+			clear := ui.ButtonBase().Key("settings-search-clear").Label(T("Clear Search")).Style(
+				style.Width(18), style.Height(18), style.Radius(4), style.NoShrink(true),
+				style.Align(style.Center), style.Justify(style.Center),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+				style.Dynamic(func() style.Attr {
+					p := pal.Get()
+					return style.Of(
+						style.TextColor(p.muted),
+						style.Hover(style.Background(p.hover), style.TextColor(p.text)),
+						style.Pressed(style.Background(p.press), style.Scale(0.9)),
+					)
+				}),
+			)
+			clear.Children(func() {
+				ui.Icon(iconX).Style(style.Width(10), style.Height(10))
+			})
+			clear.OnClick(func() {
+				a.setSettingsQuery("")
+				if a.settingsSearchBox.Valid() {
+					a.settingsSearchBox.Focus()
+				}
+			})
+		})
 	})
 }
 
 // settingsNavItem 打开设置页并退出搜索。
 func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, selected bool) {
 	b := ui.ButtonBase().Key(sec.id).AccessSelected(selected).Style(
-		style.MinHeight(32), style.Padding(6, 9), style.Gap(9), style.Radius(uiControlRadius),
-		style.Align(style.Start), style.Justify(style.Start),
+		style.MinHeight(30), style.Padding(0, 8), style.Gap(7), style.Radius(uiControlRadius),
+		style.Align(style.Center), style.Justify(style.Start),
+		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
 			if selected {
-				return style.Background(p.selected)
+				return style.Of(
+					style.Background(p.shellActive()),
+					style.BorderWidth(1), style.BorderColor(p.hairline),
+					style.Hover(style.Background(p.shellActive()), style.BorderColor(p.controlBorder)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+					style.FocusVisible(style.BorderColor(p.focus)),
+				)
 			}
-			return style.Hover(style.Background(p.hover))
+			return style.Of(
+				style.Hover(style.Background(p.shellHover())),
+				style.Pressed(style.Background(p.press), style.Scale(0.97)),
+				style.FocusVisible(style.BorderColor(p.focus)),
+			)
 		}),
 	).Label(sec.title)
 	b.Children(func() {
 		ui.Icon(sec.icon).Style(
-			style.Width(15), style.Height(15), style.NoShrink(true), style.Margin(2, 0, 0, 0),
+			style.Width(14), style.Height(14), style.NoShrink(true),
 			style.TextColor(func() style.Color {
 				p := pal.Get()
 				if selected {
@@ -711,8 +1140,8 @@ func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, sele
 			}),
 		)
 		ui.Text(sec.title).TooltipTruncated().Style(
-			style.FontSize(libraryTextSize(13)), style.FontWeight(500), style.LineHeight(1.3),
-			style.MaxLines(1), style.Shrink(1), style.MinWidth(0),
+			style.FontSize(libraryTextSize(12.5)), style.FontWeight(500), style.LineHeight(1.3),
+			style.SingleLine(true), style.Shrink(1), style.MinWidth(0),
 		)
 	})
 	secID := sec.id
@@ -729,53 +1158,150 @@ func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, sele
 	})
 }
 
-// settingsFinds 在页面名称匹配时选择整页，否则匹配页内项目。
+// settingsNavGroup 按功能把导航项分成偏好、内容与高级三段；平台条件项仍按能力过滤。
+type settingsNavGroup struct {
+	key, label string
+	sections   []settingsSection
+}
+
+func settingsNavGroups(sections []settingsSection) []settingsNavGroup {
+	defs := []struct {
+		key, label string
+		ids        []string
+	}{
+		{"preferences", "Preferences", []string{"general", "appearance", "playback", "desktop-lyrics", "notch"}},
+		{"content", "Content & Sources", []string{"sources", "podcasts", "cache"}},
+		{"advanced", "Advanced", []string{"shortcuts", "experiments"}},
+	}
+	byID := make(map[string]settingsSection, len(sections))
+	for _, sec := range sections {
+		byID[sec.id] = sec
+	}
+	var groups []settingsNavGroup
+	for _, def := range defs {
+		var grp settingsNavGroup
+		grp.key, grp.label = def.key, def.label
+		for _, id := range def.ids {
+			if sec, ok := byID[id]; ok {
+				grp.sections = append(grp.sections, sec)
+				delete(byID, id)
+			}
+		}
+		if len(grp.sections) > 0 {
+			groups = append(groups, grp)
+		}
+	}
+	if len(byID) > 0 {
+		grp := settingsNavGroup{key: "more", label: "More"}
+		for _, sec := range sections {
+			if _, ok := byID[sec.id]; ok {
+				grp.sections = append(grp.sections, sec)
+			}
+		}
+		if len(grp.sections) > 0 {
+			groups = append(groups, grp)
+		}
+	}
+	return groups
+}
+
+// settingsFinds 在页面名称匹配时选择整页，否则匹配分组标题、设置行和自定义内容。
 func (a *app) settingsFinds(sec settingsSection, query string) bool {
 	if settingsMatch(query, sec.title) {
 		return true
 	}
-	found := false
-	sec.build(func(label, desc string, _ func(), _ ...settingsRowOption) {
-		found = found || settingsMatch(query, label, desc)
-	}, func(text string, _ func()) {
-		found = found || settingsMatch(query, text)
-	})
-	return found
+	content := collectSettingsContent(sec)
+	for _, part := range content.parts {
+		if part.kind == settingsPartGroup && part.title != "" && settingsMatch(query, part.title) {
+			return true
+		}
+		for _, item := range part.items {
+			if settingsItemMatches(query, item) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
-// settingsGroup 按查询过滤分区行，并按需显示标题。
-func (a *app) settingsGroup(pal *ui.Signal[palette], sec settingsSection, title, query string) {
-	if title != "" {
-		ui.Text(title).Style(
-			style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.LineHeight(1.3),
-			style.TextColor(func() style.Color { return pal.Get().muted }),
-			style.Margin(14, 4, 4, 4),
-		)
-	}
-	all := query == "" || settingsMatch(query, sec.title)
-	draw := func() {
-		sec.build(func(label, desc string, control func(), options ...settingsRowOption) {
-			if all || settingsMatch(query, label, desc) {
-				settingsRowView(pal, label, desc, control, options...)
-			}
-		}, func(text string, draw func()) {
-			if all || settingsMatch(query, text) {
-				draw()
-			}
-		})
-	}
-	// 音源页每项已有自己的卡片，再包一层边框和分隔线会显得很重。
-	if sec.plain {
-		ui.Column().Key(sec.id).Style(style.Gap(10)).Children(draw)
+func (a *app) drawSettingsItem(pal *ui.Signal[palette], item settingsItem) {
+	if item.kind == settingsItemRow {
+		a.settingsRowView(pal, item.label, item.desc, item.control, item.options...)
 		return
 	}
-	p := pal.Peek()
-	ui.Column().Key(sec.id).Style(
-		style.Radius(uiPanelRadius),
-		style.Background(func() style.Color { return pal.Get().raised }),
-		style.BorderWidth(1),
-		style.BorderColor(func() style.Color { return pal.Get().hairline }),
-	).Dividers(style.Rule{Width: 1, Color: p.hairline}).Children(draw)
+	item.draw()
+}
+
+// settingsContent 逐组绘制页面并按搜索词过滤行；组标题匹配时整组保留。
+func (a *app) settingsContent(pal *ui.Signal[palette], sec settingsSection, heading, query string) {
+	content := collectSettingsContent(sec)
+	q := strings.TrimSpace(query)
+	if heading != "" {
+		ui.Text(heading).Style(
+			style.FontSize(libraryTextSize(13)), style.FontWeight(600), style.LineHeight(1.3),
+			style.TextColor(func() style.Color { return pal.Get().text }),
+			style.Margin(10, 4, 2, 4),
+		)
+	}
+	if sec.plain {
+		ui.Column().Key(sec.id).Style(style.Gap(10)).Children(func() {
+			for _, part := range content.parts {
+				all := q == "" || settingsMatch(q, sec.title) || part.title != "" && settingsMatch(q, part.title)
+				for _, item := range part.items {
+					if all || settingsItemMatches(q, item) {
+						a.drawSettingsItem(pal, item)
+					}
+				}
+			}
+		})
+		return
+	}
+	for gi, part := range content.parts {
+		all := q == "" || settingsMatch(q, sec.title) || part.title != "" && settingsMatch(q, part.title)
+		visible := make([]bool, len(part.items))
+		shown := 0
+		for i, item := range part.items {
+			visible[i] = all || settingsItemMatches(q, item)
+			if visible[i] {
+				shown++
+			}
+		}
+		if shown == 0 {
+			continue
+		}
+		if part.kind == settingsPartNote {
+			for i, item := range part.items {
+				if visible[i] {
+					a.drawSettingsItem(pal, item)
+				}
+			}
+			continue
+		}
+		groupKey := fmt.Sprintf("%s-group-%d", sec.id, gi)
+		ui.Column().Key(groupKey).Style(style.Gap(6)).Children(func() {
+			if part.title != "" {
+				ui.Text(part.title).Style(
+					style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.LineHeight(1.3),
+					style.Padding(0, 4),
+					style.TextColor(func() style.Color { return pal.Get().muted }),
+				)
+			}
+			p := pal.Peek()
+			ui.Column().Key(groupKey+"-card").Style(
+				style.Radius(uiPanelRadius),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				style.Background(func() style.Color { return pal.Get().surface }),
+				style.BorderWidth(1),
+				style.BorderColor(func() style.Color { return pal.Get().hairline }),
+			).Dividers(style.Rule{Width: 1, Color: p.hairline}).Children(func() {
+				for i, item := range part.items {
+					if visible[i] {
+						a.drawSettingsItem(pal, item)
+					}
+				}
+			})
+		})
+	}
 }
 
 // updateRow shows the version state and its one follow-up action. The action
@@ -788,14 +1314,16 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 		return a.updateStatus()
 	}
 	preferred := func(_ *ui.Context, scale float32) float32 {
+		// The action buttons lead with a 14 DIP icon and 6 DIP gap; add
+		// the icon width so the slot matches the button's natural width.
 		return max(
-			settingsActionWidth(T("Restart"), 13, scale),
-			settingsActionWidth(T("Retry"), 13, scale),
+			settingsActionWidth(T("Restart"), 12.5, scale)+20,
+			settingsActionWidth(T("Retry"), 12.5, scale)+20,
 			settingsActionWidth("100%", 11.5, scale),
 		)
 	}
 	ui.DynamicOn(func() settingsRowMetrics {
-		return settingsRowMetricsFor(c, settingsRowRegular, preferred)
+		return a.settingsRowMetricsFor(c, settingsRowRegular, preferred)
 	}, func(m settingsRowMetrics) {
 		statusBlock := func() {
 			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
@@ -844,16 +1372,15 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 					a.watchUpdate()
 					return a.upd.ready
 				}, func() {
-					ui.PrimaryButton(T("Restart")).Key("restart-update").
-						Style(style.Width(style.Fill), style.FontSize(libraryTextSize(13))).OnClick(a.restartForUpdate)
+					a.settingsActionButton(pal, settingsButtonPrimary, "restart-update", T("Restart"), iconRefresh, nil, a.restartForUpdate).
+						Style(style.Width(style.Fill))
 				})
 				ui.Show(func() bool {
 					a.watchUpdate()
 					return !a.upd.ready && a.upd.err != "" && !a.upd.checking && !a.upd.downloading
 				}, func() {
-					ui.Button(T("Retry")).Key("retry-update").
-						Style(style.Width(style.Fill), style.FontSize(libraryTextSize(13))).
-						OnClick(func() { a.checkUpdates(true) })
+					a.settingsActionButton(pal, settingsButtonSecondary, "retry-update", T("Retry"), iconRefresh, nil, func() { a.checkUpdates(true) }).
+						Style(style.Width(style.Fill))
 				})
 				ui.Show(func() bool {
 					a.watchUpdate()
@@ -880,648 +1407,6 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 	})
 }
 
-// settingsSections 只包含当前平台适用的页面。
-func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
-	s := &a.settings
-	var sections []settingsSection
-	add := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
-		sections = append(sections, settingsSection{id: id, title: title, icon: icon, build: build})
-	}
-	addPlain := func(id, title string, icon *ui.SVG, build func(row settingsRow, block settingsBlock)) {
-		add(id, title, icon, build)
-		sections[len(sections)-1].plain = true
-	}
-
-	add("general", T("General"), iconSettings, func(row settingsRow, block settingsBlock) {
-		follow := T("Follow System")
-		languageNames := []string{follow}
-		for _, l := range i18n.Languages {
-			languageNames = append(languageNames, l.Name)
-		}
-		row(T("Language"), "", func() {
-			chosen := follow
-			for _, l := range i18n.Languages {
-				if l.Code == s.Language {
-					chosen = l.Name
-				}
-			}
-			chosenSig := ui.NewSignal(chosen)
-			ui.Select(chosenSig, languageNames).Key("language").Label(T("Language")).
-				Style(settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsChoiceWidthFn(languageNames)), style.FontSize(libraryTextSize(13))).
-				OnChange(func() {
-					v := chosenSig.Peek()
-					code := i18n.System
-					for _, l := range i18n.Languages {
-						if l.Name == v {
-							code = l.Code
-						}
-					}
-					a.setLanguage(code)
-				})
-		}, settingsRowPreferred(settingsChoiceWidthFn(languageNames)))
-		appearanceLabels := []string{T("System"), T("Light"), T("Dark")}
-		appearanceModes := []string{"system", "light", "dark"}
-		row(T("Appearance"), "", func() {
-			c := ui.Current()
-			appearanceAt := func() int {
-				for k, m := range appearanceModes {
-					if m == s.Appearance {
-						return k
-					}
-				}
-				return 0
-			}
-			appearance := ui.NewSignal(appearanceAt())
-			ui.Watch(func() int {
-				a.watchModel()
-				return appearanceAt()
-			}, func(v, _ int) {
-				if appearance.Peek() != v {
-					appearance.Set(v)
-				}
-			})
-			fill := ui.Untrack(func() bool { _, equal := settingsSegmentedLayout(c, appearanceLabels); return equal })
-			seg := ui.Segmented(appearance, appearanceLabels[0], appearanceLabels[1], appearanceLabels[2])
-			if fill {
-				seg.FillEqually()
-			}
-			seg.Key("appearance").Label(T("Appearance")).
-				Style(style.Width(func() style.Length {
-					w, _ := settingsSegmentedLayout(c, appearanceLabels)
-					return style.Px(w)
-				}), style.FontSize(libraryTextSize(13))).
-				OnChange(func() {
-					next := appearance.Peek()
-					if next < 0 || next >= len(appearanceModes) {
-						return
-					}
-					s.Appearance = appearanceModes[next]
-					a.changed()
-				})
-		}, settingsRowPreferred(settingsSegmentedWidthFn(appearanceLabels)))
-		// 材质依赖系统合成器，Linux 只保留不透明外观。
-		if windowMaterialAvailable {
-			materials := []struct{ id, label string }{{"glass", "Glass"}, {"transparent", "Transparent"}, {"opaque", "Opaque"}}
-			materialLabels := make([]string, len(materials))
-			for i, m := range materials {
-				materialLabels[i] = m.label
-			}
-			a.choiceRow(row, T("Window Material"), materialDescription(), "material", T("Window Material"), materialLabels, func() int {
-				at := 2
-				for i, m := range materials {
-					if m.id == s.WindowMaterial {
-						at = i
-					}
-				}
-				return at
-			}, func(i int) {
-				s.WindowMaterial = materials[i].id
-				a.changed()
-			})
-			row(T("Material Opacity"), T("Higher opacity keeps text easier to read."), func() {
-				opSig := ui.NewSignal(s.materialOpacityValue())
-				ui.Watch(func() float64 {
-					a.watchModel()
-					return s.materialOpacityValue()
-				}, func(v, _ float64) {
-					if opSig.Peek() != v {
-						opSig.Set(v)
-					}
-				})
-				ui.Row().Style(settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth), style.Gap(8), style.Align(style.Center)).Children(func() {
-					ui.Slider(opSig, materialMinOpacity, materialMaxOpacity).Key("material-opacity").
-						Step(materialOpacityStep).Style(style.Grow(1), style.MinWidth(0)).
-						Label(T("Adjust Material Opacity")).
-						Disabled(func() bool {
-							a.watchModel()
-							return !s.materialAdjustable()
-						}).
-						OnChange(func() {
-							s.MaterialOpacity = opSig.Peek()
-							s.MaterialOpacity = s.materialOpacityValue()
-							a.changed()
-						})
-					ui.Text(func() string {
-						a.watchModel()
-						return fmt.Sprintf("%d%%", int(math.Round(s.materialOpacityValue()*100)))
-					}).Style(
-						style.Width(func() style.Length { return style.Px(34 * textScaleNow(ui.Current())) }), style.FontSize(libraryTextSize(12)), style.SingleLine(true), style.NoShrink(true),
-						style.TextColor(func() style.Color {
-							a.watchModel()
-							p := pal.Get()
-							if !s.materialAdjustable() {
-								return p.faint
-							}
-							return p.muted
-						}),
-					)
-				})
-			})
-		}
-		wallpaperDesc := T("Choose a local image for the main window. A copy is kept in the app.")
-		block(T("Wallpaper")+" "+wallpaperDesc, func() {
-			settingsRowFeedback(pal, T("Wallpaper"), wallpaperDesc, func() {
-				ui.Column().Style(style.Align(style.Start), style.Gap(8)).Children(func() {
-					ui.Button(T("Choose Wallpaper")).Key("choose-wallpaper").Style(style.FontSize(libraryTextSize(13))).
-						Disabled(func() bool {
-							a.watchModel()
-							return a.wallpaper.busy
-						}).
-						OnClick(func() {
-							a.chooseWallpaper()
-						})
-					ui.Button(T("Remove Wallpaper")).Key("clear-wallpaper").Style(style.FontSize(libraryTextSize(13))).
-						Disabled(func() bool {
-							a.watchModel()
-							return s.Wallpaper == "" && !a.wallpaper.busy
-						}).
-						OnClick(func() {
-							a.clearWallpaper()
-						})
-				})
-			}, func() string {
-				a.watchModel()
-				return a.wallpaper.err
-			})
-		})
-		row(T("Wallpaper Visibility"), T("Lower visibility keeps text easier to read."), func() {
-			opSig := ui.NewSignal(s.WallpaperOpacity)
-			ui.Watch(func() float64 {
-				a.watchModel()
-				return s.WallpaperOpacity
-			}, func(v, _ float64) {
-				if opSig.Peek() != v {
-					opSig.Set(v)
-				}
-			})
-			ui.Slider(opSig, 0, 0.5).Key("wallpaper-opacity").Step(0.05).Style(settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth)).
-				Label(T("Adjust Wallpaper Visibility")).
-				Disabled(func() bool {
-					a.watchModel()
-					return s.Wallpaper == ""
-				}).
-				OnChange(func() {
-					s.WallpaperOpacity = opSig.Peek()
-					a.changed()
-				})
-		})
-		playerStyleLabels := make([]string, len(playerStyles))
-		for i, ps := range playerStyles {
-			playerStyleLabels[i] = ps.label
-		}
-		a.choiceRow(row, T("Now Playing Style"), T("Show the song playing as its cover, or as a record or a cassette turning as it plays"), "player-style", T("Now Playing Style"), playerStyleLabels, func() int {
-			at := 0
-			for i, ps := range playerStyles {
-				if ps.id == s.PlayerStyle {
-					at = i
-				}
-			}
-			return at
-		}, func(i int) {
-			s.PlayerStyle = playerStyles[i].id
-			a.changed()
-			go retroBitmaps() // 播放页显示前已渲染
-		})
-		closeLabels := make([]string, len(closeActions))
-		for i, action := range closeActions {
-			closeLabels[i] = action.label
-		}
-		a.choiceRow(row, T("When Closing the Main Window"), "", "close-action", T("When Closing the Main Window"), closeLabels, func() int {
-			at := 0
-			for i, action := range closeActions {
-				if action.id == s.CloseAction {
-					at = i
-				}
-			}
-			return at
-		}, func(i int) {
-			s.CloseAction = closeActions[i].id
-			a.changed()
-		})
-		// 仅 macOS 可选图标位置，其他平台固定使用托盘。
-		if runtime.GOOS == "darwin" {
-			appIconLabels := make([]string, len(appIcons))
-			for i, ic := range appIcons {
-				appIconLabels[i] = ic.label
-			}
-			a.choiceRow(row, T("App Icon"), T("Shown in the menu bar, it opens the window again after you close it"), "app-icon", T("App Icon"), appIconLabels, func() int {
-				at := 0
-				for i, ic := range appIcons {
-					if ic.id == s.AppIcon {
-						at = i
-					}
-				}
-				return at
-			}, func(i int) {
-				s.AppIcon = appIcons[i].id
-				a.changed()
-				a.changeAppIcon()
-			})
-		}
-
-		// 更新在后台静默完成；这里只有开关和一行状态，健康时不占额外空间。
-		// 开发版与包管理器安装的版本不能自更新，整张卡片都不出现。
-		if !a.upd.unsupported {
-			row(T("Automatic Updates"), T("Downloads and installs updates in the background. Playback isn't interrupted."), func() {
-				a.settingsSwitch("auto-update", T("Automatic Updates"), func() bool { return !s.NoAutoUpdate },
-					func() bool { return a.upd.unsupported }, func(on bool) {
-						s.NoAutoUpdate = !on
-						a.changed()
-						if on {
-							a.checkUpdates(false)
-						}
-					})
-			}, settingsRowToggleOption())
-			block(T("Updates"), func() { a.updateRow(pal) })
-		}
-	})
-
-	// 独立桌面歌词只在 Windows 提供，其他平台核实窗口能力后再开放。
-	if desktopLyricsAvailable() {
-		add("desktop-lyrics", T("Desktop Lyrics"), iconLyrics, func(row settingsRow, block settingsBlock) {
-			// 开关在播放栏和托盘，设置页只负责样式；悬停歌词窗口也能直接调整。
-			block(T("Turn on Desktop Lyrics from the player bar; hover the lyrics to change them."), func() {
-				ui.Text(T("Turn on Desktop Lyrics from the player bar; hover the lyrics to change them.")).Style(
-					style.FontSize(libraryTextSize(12)),
-					style.TextColor(func() style.Color { return pal.Get().muted }),
-					style.LineHeight(1.5), style.Padding(12, 16),
-				)
-			})
-			modeLabels := make([]string, len(desktopLyricModes))
-			for i, mode := range desktopLyricModes {
-				modeLabels[i] = mode.label
-			}
-			a.choiceRow(row, T("Lyrics Scroll Mode"), "", "lyrics-mode", T("Lyrics Scroll Mode"), modeLabels, func() int {
-				return desktopLyricsModeIndex(s.desktopLyricsModeID())
-			}, func(i int) {
-				s.DesktopLyricsMode = desktopLyricModes[i].id
-				a.changed()
-			})
-			lineLabels := []string{T("One Line"), T("Two Lines")}
-			row(T("Desktop Lyrics Lines"), T("One line shows the current lyric; two also show the next."), func() {
-				linesAt := func() int {
-					if s.DesktopLyricsSingle {
-						return 0
-					}
-					return 1
-				}
-				lines := ui.NewSignal(linesAt())
-				ui.Watch(func() int {
-					a.watchModel()
-					return linesAt()
-				}, func(v, _ int) {
-					if lines.Peek() != v {
-						lines.Set(v)
-					}
-				})
-				c := ui.Current()
-				fill := ui.Untrack(func() bool { _, equal := settingsSegmentedLayout(c, lineLabels); return equal })
-				seg := ui.Segmented(lines, lineLabels[0], lineLabels[1])
-				if fill {
-					seg.FillEqually()
-				}
-				seg.Key("lyrics-lines").Label(T("Desktop Lyrics Lines")).
-					Style(style.Width(func() style.Length {
-						w, _ := settingsSegmentedLayout(c, lineLabels)
-						return style.Px(w)
-					}), style.FontSize(libraryTextSize(13))).
-					OnChange(func() {
-						s.DesktopLyricsSingle = lines.Peek() == 0
-						a.changed()
-					})
-			}, settingsRowPreferred(settingsSegmentedWidthFn(lineLabels)))
-			appearanceLabels := []string{T("Light"), T("Dark")}
-			row(T("Desktop Lyrics Appearance"), "", func() {
-				appearanceAt := func() int {
-					if s.desktopLyricsAppearanceID() == "light" {
-						return 0
-					}
-					return 1
-				}
-				appearance := ui.NewSignal(appearanceAt())
-				ui.Watch(func() int {
-					a.watchModel()
-					return appearanceAt()
-				}, func(v, _ int) {
-					if appearance.Peek() != v {
-						appearance.Set(v)
-					}
-				})
-				c := ui.Current()
-				fill := ui.Untrack(func() bool { _, equal := settingsSegmentedLayout(c, appearanceLabels); return equal })
-				seg := ui.Segmented(appearance, appearanceLabels[0], appearanceLabels[1])
-				if fill {
-					seg.FillEqually()
-				}
-				seg.Key("lyrics-appearance").Label(T("Desktop Lyrics Appearance")).
-					Style(style.Width(func() style.Length {
-						w, _ := settingsSegmentedLayout(c, appearanceLabels)
-						return style.Px(w)
-					}), style.FontSize(libraryTextSize(13))).
-					OnChange(func() {
-						if appearance.Peek() == 0 {
-							s.DesktopLyricsAppearance = "light"
-						} else {
-							s.DesktopLyricsAppearance = "dark"
-						}
-						a.changed()
-					})
-			}, settingsRowPreferred(settingsSegmentedWidthFn(appearanceLabels)))
-			row(T("Font Size"), "", func() {
-				sizeSig := ui.NewSignal(s.desktopLyricsSize())
-				ui.Watch(func() float64 {
-					a.watchModel()
-					return s.desktopLyricsSize()
-				}, func(v, _ float64) {
-					if sizeSig.Peek() != v {
-						sizeSig.Set(v)
-					}
-				})
-				ui.Slider(sizeSig, desktopLyricsMinSize, desktopLyricsMaxSize).Key("desktop-lyrics-size").Step(1).
-					Style(settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth)).
-					Label(T("Desktop Lyrics Font Size")).OnChange(func() {
-					s.DesktopLyricsSize = sizeSig.Peek()
-					a.changed()
-				})
-			})
-			colorLabels := make([]string, len(desktopLyricColors))
-			for i, color := range desktopLyricColors {
-				colorLabels[i] = color.label
-			}
-			a.choiceRow(row, T("Text Color"), "", "desktop-lyrics-color", T("Text Color"), colorLabels, func() int {
-				return desktopLyricsColorIndex(s.DesktopLyricsColor)
-			}, func(i int) {
-				s.DesktopLyricsColor = desktopLyricColors[i].id
-				a.changed()
-			})
-			if s.DesktopLyricsColor == "custom" {
-				customWidth := func(_ *ui.Context, scale float32) float32 {
-					return max(190, 120*scale+60)
-				}
-				row(T("Custom Lyrics Color"), "", func() {
-					c := ui.Current()
-					validColor := func(v string) style.Color {
-						if hex, ok := desktopLyricsHex(v); ok {
-							return style.Hex(hex)
-						}
-						return pal.Peek().accent
-					}
-					draft := ui.NewSignal(s.DesktopLyricsCustomColor)
-					errText := ui.NewSignal("")
-					color := ui.NewSignal(validColor(s.DesktopLyricsCustomColor))
-					saved := s.DesktopLyricsCustomColor
-					ui.Watch(func() string {
-						a.watchModel()
-						return s.DesktopLyricsCustomColor
-					}, func(v, _ string) {
-						if v != saved {
-							saved = v
-							draft.Set(v)
-							color.Set(validColor(v))
-							errText.Set("")
-						}
-					})
-					validate := func(force bool) {
-						v := draft.Peek()
-						if hex, ok := desktopLyricsHex(v); ok {
-							errText.Set("")
-							if s.DesktopLyricsCustomColor != hex || saved != hex || color.Peek() != style.Hex(hex) {
-								s.DesktopLyricsCustomColor, saved = hex, hex
-								color.Set(style.Hex(hex))
-								a.changed()
-							}
-						} else if force || len(strings.TrimSpace(v)) >= 7 {
-							errText.Set(T("Enter #rrggbb"))
-						} else {
-							errText.Set("")
-						}
-					}
-					ui.Column().Key("desktop-lyrics-custom").Style(
-						settingsControlWidthAttr(c, settingsRowRegular, customWidth), style.Gap(6), style.Align(style.Start),
-					).Children(func() {
-						ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-							in := ui.TextInput(draft).Placeholder("#rrggbb").OnChange(func() { validate(false) }).OnSubmit(func() { validate(true) })
-							in.Key("desktop-lyrics-hex").Label(T("Custom Lyrics Color")).
-								Style(style.Grow(1), style.MinWidth(func() style.Length { return style.Px(120 * textScaleNow(c)) }), style.FontSize(libraryTextSize(13)))
-							ui.Watch(in.Focused, func(on, was bool) {
-								if !on && was {
-									validate(true)
-								}
-							})
-							well := ui.ColorWell(color).Key("desktop-lyrics-color-well").
-								Label(T("Choose Lyrics Color")).Style(style.AlignSelf(style.Center))
-							well.OnChange(func() {
-								v := color.Peek()
-								hex := fmt.Sprintf("#%02x%02x%02x", v.R, v.G, v.B)
-								s.DesktopLyricsCustomColor, saved = hex, hex
-								draft.Set(hex)
-								errText.Set("")
-								a.changed()
-							})
-						})
-						ui.Box().Key("desktop-lyrics-color-error-slot").Style(
-							style.Height(func() style.Length { return style.Px(settingsFeedbackHeight(c)) }), style.Width(style.Fill),
-						).Children(func() {
-							ui.Text(errText).Key("desktop-lyrics-color-error").Style(
-								style.FontSize(libraryTextSize(uiCaptionSize)), style.LineHeight(1.4), style.MaxLines(2),
-								style.TextColor(func() style.Color { return pal.Get().accent }),
-							)
-						})
-					})
-				}, settingsRowPreferred(customWidth))
-			}
-			row(T("Always on Top"), "", func() {
-				a.settingsSwitch("desktop-lyrics-top", T("Always on Top"), func() bool {
-					return !s.DesktopLyricsBelow
-				}, nil, func(on bool) {
-					s.DesktopLyricsBelow = !on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-			row(T("Show Only Over Windows"), T("Hide the lyrics when another app is full screen."), func() {
-				a.settingsSwitch("desktop-lyrics-windowed", T("Show Only Over Windows"), func() bool {
-					return s.DesktopLyricsWindowedOnly
-				}, nil, func(on bool) {
-					s.DesktopLyricsWindowedOnly = on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-			notice := Tf("Lock from the lyrics toolbar. Unlock with %s or the tray menu.", desktopLyricsRecoveryKey)
-			block(notice, func() {
-				ui.Text(notice).Style(
-					style.FontSize(libraryTextSize(12)),
-					style.TextColor(func() style.Color { return pal.Get().muted }),
-					style.LineHeight(1.5), style.Padding(12, 16),
-				)
-			})
-		})
-	}
-
-	// 灵动岛设置仅在 macOS 显示。
-	if a.notch != nil {
-		add("notch", T("Notch Player"), iconLaptop, func(row settingsRow, block settingsBlock) {
-			row(T("Show the Notch Player"), T("A small player at the notch on top of the screen, which opens as the pointer rests on it"), func() {
-				a.settingsSwitch("notch", T("Show the Notch Player"), func() bool {
-					return s.Notch
-				}, nil, func(on bool) {
-					s.Notch = on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-			row(T("Show Activity While Playing"), T("The cover and levels beside the notch, which can cover menu bar icons there"), func() {
-				a.settingsSwitch("activity", T("Show Activity While Playing"), func() bool {
-					return s.NotchActivity
-				}, func() bool {
-					return !s.Notch
-				}, func(on bool) {
-					s.NotchActivity = on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-			row(T("Keep It Showing Without a Notch"), T("When off, move the pointer to the top center of the screen to bring it up, without covering the menu bar"), func() {
-				a.settingsSwitch("virtual", T("Keep It Showing Without a Notch"), func() bool {
-					return s.NotchVirtual
-				}, func() bool {
-					return !s.Notch
-				}, func(on bool) {
-					s.NotchVirtual = on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-		})
-	}
-
-	addPlain("sources", T("Music Sources"), iconNote, func(row settingsRow, block settingsBlock) {
-		var names []string
-		for _, lib := range a.allLibs {
-			names = append(names, lib.name())
-		}
-		block(strings.Join(names, " "), func() {
-			for _, lib := range a.allLibs {
-				if lib.id == local.ID {
-					if a.local != nil {
-						a.localCard(lib, pal)
-					}
-				} else {
-					a.sourceCard(lib, pal, a.promptSettingsSignIn)
-				}
-			}
-		})
-	})
-
-	addPlain("shortcuts", T("Keyboard Shortcuts"), iconSettings, func(row settingsRow, block settingsBlock) {
-		a.shortcutSettings(pal, block, strings.ToLower(strings.TrimSpace(a.settingsQuery)))
-	})
-
-	add("playback", T("Playback"), iconVolume, func(row settingsRow, block settingsBlock) {
-		a.choiceRow(row, T("Clicking a Track"), T("Keep the queue to insert a new track next and play it immediately. Play All still replaces the queue."), "track-click", T("Clicking a Track"), []string{"Replace with Current List", "Keep Existing Queue"}, func() int {
-			if s.KeepQueue {
-				return 1
-			}
-			return 0
-		}, func(i int) {
-			s.KeepQueue = i == 1
-			a.changed()
-		})
-		qualityLabels := make([]string, len(qualityLevels))
-		for i, q := range qualityLevels {
-			qualityLabels[i] = q.label
-		}
-		a.choiceRow(row, T("Quality"), T("What's asked of sources that have a choice, from the next song on"), "quality", T("Quality"), qualityLabels, func() int {
-			at := 1
-			for i, q := range qualityLevels {
-				if q.level == s.Quality {
-					at = i
-				}
-			}
-			return at
-		}, func(i int) {
-			s.Quality = qualityLevels[i].level
-			a.changed()
-		})
-		if a.anyCan("comments") {
-			row(T("Top Comments in Quiet Parts"), T("In intros, breaks and outros, a song's top comments show in place of the lyrics"), func() {
-				a.settingsSwitch("hot-comments", T("Top Comments in Quiet Parts"), func() bool {
-					return s.HotComments
-				}, nil, func(on bool) {
-					s.HotComments = on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-		}
-		row(T("Even Out Loudness"), T("Adjust each song's volume by what its source measured of it, for them to sound as loud as each other"), func() {
-			a.settingsSwitch("normalize", T("Even Out Loudness"), func() bool {
-				return s.Normalize
-			}, nil, func(on bool) {
-				s.Normalize = on
-				a.pl.SetVolume(a.volume)
-				a.changed()
-			})
-		}, settingsRowToggleOption())
-	})
-
-	add("cache", T("Cache"), iconDatabase, func(row settingsRow, block settingsBlock) {
-		cacheLabels := make([]string, len(cacheLimits))
-		for i, l := range cacheLimits {
-			cacheLabels[i] = l.label
-		}
-		a.choiceRow(row, T("Song Cache"), Tf("Songs from elsewhere are kept here to play again at once, without the network. %s", a.cacheUsage()), "cache", T("Song Cache"), cacheLabels, func() int {
-			at := 2
-			for i, l := range cacheLimits {
-				if l.mb == s.CacheMB {
-					at = i
-				}
-			}
-			return at
-		}, func(i int) {
-			s.CacheMB = cacheLimits[i].mb
-			a.changed()
-			a.applyCacheLimit()
-		})
-		row(T("Clear the Cache"), T("Delete all the songs kept here"), func() {
-			ui.Button(T("Clear")).Key("clear-cache").Style(style.FontSize(libraryTextSize(13))).Disabled(func() bool {
-				a.watchModel()
-				return a.cacheUsed <= 0
-			}).OnClick(func() {
-				a.clearCache()
-			})
-		})
-	})
-
-	if a.captionsShown() && a.anyCan("shows") {
-		add("podcasts", T("Podcasts"), iconPodcast, func(row settingsRow, block settingsBlock) { a.captionSettings(row) })
-	}
-
-	add("experiments", T("Experiments"), iconFlask, func(row settingsRow, block settingsBlock) {
-		row(T("Smoke on the Progress Bar"), T("The progress bar turns into a light trailing smoke, moving with the music. Uses a little more power."), func() {
-			a.settingsSwitch("smoke", T("Smoke on the Progress Bar"), func() bool {
-				return s.Smoke
-			}, nil, func(on bool) {
-				s.Smoke = on
-				a.changed()
-			})
-		}, settingsRowToggleOption())
-		row(T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power."), func() {
-			a.settingsSwitch("fog", T("Fog Backdrop"), func() bool {
-				return s.Fog
-			}, nil, func(on bool) {
-				s.Fog = on
-				a.changed()
-			})
-		}, settingsRowToggleOption())
-		row(T("Grow From the Cover"), T("Now Playing opens out of the cover in the player bar and shrinks back into it, rather than sliding up from the bottom"), func() {
-			a.settingsSwitch("grow-from-cover", T("Grow From the Cover"), func() bool {
-				return s.GrowFromCover
-			}, nil, func(on bool) {
-				s.GrowFromCover = on
-				a.changed()
-			})
-		}, settingsRowToggleOption())
-	})
-
-	return sections
-}
-
 // anyCan 检查是否任一音源支持指定能力。
 func (a *app) anyCan(what string) bool {
 	for _, lib := range a.libs {
@@ -1543,8 +1428,8 @@ func setupNotice(lib *library) string {
 func (a *app) sourceEnabled(lib *library) bool { return slices.Contains(a.libs, lib) }
 
 // sourceSwitch 启停音源，但不能停用最后一个。
-func (a *app) sourceSwitch(lib *library) {
-	a.settingsSwitch("enabled", Tf("Enable %s", lib.name()), func() bool {
+func (a *app) sourceSwitch(pal *ui.Signal[palette], lib *library) {
+	a.settingsSwitch(pal, "enabled", Tf("Enable %s", lib.name()), func() bool {
 		return a.sourceEnabled(lib)
 	}, func() bool {
 		return a.sourceEnabled(lib) && len(a.libs) == 1

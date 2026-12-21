@@ -44,7 +44,7 @@ func TestArcMainTitleBarGeometryAndHistory(t *testing.T) {
 		titleRect := arcTopbarText(t, tt, title, panel)
 		for _, label := range []string{T("Back"), T("Forward")} {
 			info, ok := tt.AccessByRole(ui.RoleButton, label)
-			if !ok || info.Bounds.W < 31.5 || info.Bounds.H < 31.5 {
+			if !ok || info.Bounds.W < 27.5 || info.Bounds.H < 27.5 {
 				t.Fatalf("fixed titlebar button %q missing or collapsed: %+v ok=%t", label, info.Bounds, ok)
 			}
 			if info.Bounds.Y+info.Bounds.H > panel.Y+mainHeaderHeight(ui.TitleBar{})+1 {

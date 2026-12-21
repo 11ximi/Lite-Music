@@ -56,8 +56,13 @@ func TestSettingsSaveRoundTrip(t *testing.T) {
 func TestSettingsUpgradeTurnsOffNormalize(t *testing.T) {
 	old := settings{Normalize: true}
 	old.upgrade()
-	if old.Normalize || old.Version != settingsVersion {
-		t.Fatalf("old settings upgraded to %+v, want normalize off", old)
+	if old.Normalize || old.Version != settingsVersion || old.WindowMaterial != "glass" || old.MaterialOpacity != materialDefaultOpacity {
+		t.Fatalf("old settings upgraded to %+v, want normalize off and glass material", old)
+	}
+	v1 := settings{Version: 1, WindowMaterial: "opaque", MaterialOpacity: 0.78}
+	v1.upgrade()
+	if v1.WindowMaterial != "glass" || v1.MaterialOpacity != materialDefaultOpacity {
+		t.Fatalf("v1 opaque defaults did not migrate to glass: %+v", v1)
 	}
 	chosen := settings{Normalize: true, Version: settingsVersion}
 	chosen.upgrade()

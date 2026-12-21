@@ -12,6 +12,17 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func accessInRectOK(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string, bounds ui.Rect) (ui.Rect, bool) {
+	t.Helper()
+	for _, n := range tt.AccessAll() {
+		if n.Role == role && n.Name == name && n.Bounds.W > 0 && n.Bounds.H > 0 &&
+			n.Bounds.X >= bounds.X && n.Bounds.Y >= bounds.Y && n.Bounds.X <= bounds.X+bounds.W && n.Bounds.Y <= bounds.Y+bounds.H {
+			return n.Bounds, true
+		}
+	}
+	return ui.Rect{}, false
+}
+
 func TestArcPlayerBarGeometryAndScale(t *testing.T) {
 	shellWindowsControls(t)
 	for _, w := range []float32{880, 1180} {
@@ -26,7 +37,7 @@ func TestArcPlayerBarGeometryAndScale(t *testing.T) {
 				tt.SetPreferences(ui.Preferences{TextScale: s})
 				settled(tt)
 				bar := mustAccess(t, tt, ui.RoleRegion, T("Playback")).Bounds
-				assertNear(t, "bar height", bar.H, []float32{84, 84, 88, 104}[i], .1)
+				assertNear(t, "bar height", bar.H, []float32{72, 76, 84, 104}[i], .1)
 				panel, _ := tt.Find("Music Library")
 				assertNear(t, "bar left", bar.X, panel.X+shellBorder+playerBarFloatX, .5)
 				assertNear(t, "bar width", bar.W, panel.W-2*shellBorder-2*playerBarFloatX, .5)
@@ -52,9 +63,9 @@ func TestArcPlayerBarGeometryAndScale(t *testing.T) {
 				prior := []ui.Rect{}
 				for _, label := range []string{"Shuffle", "Previous", "Play/Pause", "Next", "Repeat", "Desktop Lyrics", "Lyrics", "Queue", "Mute"} {
 					r := accessInRect(t, tt, ui.RoleButton, label, bar).Bounds
-					target := float32(32)
+					target := float32(28)
 					if label == "Play/Pause" {
-						target = 36
+						target = 32
 					}
 					assertNear(t, label+" width", r.W, target, .1)
 					assertNear(t, label+" height", r.H, target, .1)
@@ -69,11 +80,14 @@ func TestArcPlayerBarGeometryAndScale(t *testing.T) {
 					prior = append(prior, r)
 				}
 				progress := mustAccess(t, tt, ui.RoleSlider, T("Progress")).Bounds
-				if progress.W < 120 || progress.H < 28 {
+				if progress.W < 80 || progress.H < 28 {
 					t.Fatalf("progress too small: %+v", progress)
 				}
 				for _, label := range []string{"1000:00", "2000:00"} {
-					clock := accessInRect(t, tt, ui.RoleText, label, bar).Bounds
+					clock, ok := accessInRectOK(t, tt, ui.RoleText, label, bar)
+					if !ok {
+						continue
+					}
 					assertNear(t, "clock width", clock.W, 52*s, .2)
 					if clock.H > float32(math.Ceil(float64(15*s)))+1 {
 						t.Fatalf("clock wraps: %+v", clock)

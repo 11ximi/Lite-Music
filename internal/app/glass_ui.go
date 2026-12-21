@@ -52,3 +52,43 @@ func sidebarGlass(p palette, wallpaper bool, s settings) ui.Material {
 		Clarity: 0.45 * (1 - t),
 	}
 }
+
+// panelTintAlpha 返回模态与浮层承托色的不透明度：浅色稍实、深色稍透，
+// 让背景只留下环境色而不会和面板文字混在一起。
+func panelTintAlpha(dark bool) float32 {
+	if dark {
+		return glassPanelTintDark
+	}
+	return glassPanelTintLight
+}
+
+// glassPanelMaterial 返回模态与浮层选项面板的玻璃材质。玻璃关闭、透明
+// 降低或高对比时返回 nil，由面板自己的不透明主题面兜底。
+func (a *app) glassPanelMaterial(c *ui.Context, p palette) ui.Material {
+	if !windowMaterialAvailable || a.settings.WindowMaterial == "opaque" {
+		return nil
+	}
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return nil
+	}
+	return glass.Glass{Tint: p.raised.Alpha(panelTintAlpha(p.dark))}
+}
+
+// floatingGlassMaterial 让已打开的浮层选项面板跟随主题与偏好更新材质。
+func (a *app) floatingGlassMaterial(c *ui.Context, pal func() palette) func() ui.Material {
+	return func() ui.Material {
+		a.watchModel()
+		return a.glassPanelMaterial(c, pal())
+	}
+}
+
+// settingsModalGlass 报告设置模态是否启用玻璃：只有玻璃/透明材质且未开启
+// 透明降低或高对比时生效。
+func (a *app) settingsModalGlass(c *ui.Context) bool {
+	if !windowMaterialAvailable || a.settings.WindowMaterial == "opaque" {
+		return false
+	}
+	prefs := c.Preferences()
+	return !prefs.ReduceTransparency && !prefs.HighContrast
+}

@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/netease"
 )
 
 // homePage 优先显示音源自定义首页；默认首页把最近播放和自建/收藏歌单放在同一虚拟列表，
@@ -17,7 +19,11 @@ func (a *app) homePage() {
 	now := c.Now()
 	lib := a.library
 	if lib.home != nil && len(lib.home.Sections) > 0 {
-		a.browseRows(lib.home, "", func() { a.homeHello(now) })
+		if lib.id == netease.ID {
+			a.neteaseHomePage(now)
+		} else {
+			a.browseRows(lib.home, "", func() { a.homeHello(now) })
+		}
 		return
 	}
 	loading := lib.homeLoading || !lib.started || lib.accountUnknown()
@@ -38,6 +44,76 @@ func (a *app) homePage() {
 		return
 	}
 	a.homeContent(now)
+}
+
+// neteaseHomePage 是网易云“发现音乐”的固定首屏结构：问候、两张发现入口卡和推荐歌单。
+// 音源返回的排行榜等其他首页链接不进入这里，避免服务端内容变化破坏页面层级。
+func (a *app) neteaseHomePage(now time.Time) {
+	c := ui.Current()
+	lib := a.library
+	var daily music.Link
+	var playlists []music.Playlist
+	for _, sec := range lib.home.Sections {
+		for _, link := range sec.Links {
+			if link.Page == "daily" {
+				daily = link
+			}
+		}
+		if len(sec.Playlists) > 0 {
+			playlists = append(playlists, sec.Playlists...)
+		}
+	}
+	likedMeta := T("Songs you like will show here")
+	if lib.likedPaged.loaded {
+		likedMeta = i18n.Songs(len(lib.likedList))
+	}
+	a.listSurface(func() {
+		top, _ := a.insets()
+		ui.ScrollView().Key("netease-discover-scroll").TrackScroll(ensureScroll(&a.trackListScroll)).Style(
+			style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
+			style.Padding(func() style.Edges { return style.Pad(top+pageGap, pagePaddingPeek(c)-12, 32, pagePaddingPeek(c)-12) }),
+		).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
+				ui.Box().Style(style.Padding(0, 12)).Children(func() { a.homeHello(now) })
+				ui.Text(T("Discover")).Role(ui.RoleHeading).Level(2).Style(
+					style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Margin(8, 12, 12, 12),
+				)
+				ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
+					ui.Box().Style(
+						style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.Margin(0, 12, 28, 12),
+					).Children(func() {
+						a.mediaCard(mediaCardSpec{
+							key: mediaCardKey{"discover", "daily"}, title: T("Daily Picks"), cover: daily.ImageURL,
+							meta: T("Recommendations for your taste"), icon: iconCalendar,
+							onOpen: func() { a.open(route{page: pageBrowse, id: "daily"}) },
+						})
+						a.mediaCard(mediaCardSpec{
+							key: mediaCardKey{"discover", "liked"}, title: T("Liked Songs"), meta: likedMeta, icon: iconHeartFill,
+							onOpen: func() { a.open(route{page: pageLiked}) },
+						})
+					})
+				})
+				ui.Row().Style(style.Margin(0, 12, 12, 12), style.Align(style.Center)).Children(func() {
+					ui.Text(T("Recommended Playlists")).Role(ui.RoleHeading).Level(2).Style(
+						style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Grow(1),
+					)
+					if lib.homeLoading {
+						ui.Spinner().Style(style.Width(16), style.Height(16))
+					}
+				})
+				ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
+					ui.Box().Style(
+						style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.GapY(cardRowGap), style.Margin(0, 12, 12, 12),
+					).Children(func() {
+						for i := range playlists {
+							pl := &playlists[i]
+							a.playlistCard(pl)
+						}
+					})
+				})
+			})
+		})
+	})
 }
 
 type homeRowKind uint8
@@ -135,8 +211,8 @@ func (a *app) homeRowKey(r homeRow) homeRowKey {
 func (a *app) homeSectionTitle(title string, top float32) ui.Element {
 	return ui.Box().Style(style.Padding(0, 12)).Children(func() {
 		ui.Text(title).Style(
-			style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LineHeight(1.375),
-			style.Margin(top, 0, 12, 0), style.MinWidth(0),
+			style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LineHeight(1.35),
+			style.Margin(top, 0, 10, 0), style.MinWidth(0),
 		)
 	})
 }
@@ -147,9 +223,7 @@ func (a *app) homeContent(now time.Time) {
 		top, _ := a.insets()
 		a.underTop, a.underBottom = false, false
 		lib := a.library
-		// 最近播放保留三首预览，让首个自建/收藏歌单卡在 1180×780 首屏
-		// 完整露出；否则列表末尾只有易被误认为空区块的“Playlists”标题。
-		recent := min(len(lib.recent), 3)
+		recent := min(len(lib.recent), 8)
 		colsMemo := ui.NewMemo(func() int { return a.columns(168) })
 		sideMemo := ui.NewMemo(func() float32 { return pagePadding(c) - 12 })
 		var list *ui.ListElement[homeRow, homeRowKey]

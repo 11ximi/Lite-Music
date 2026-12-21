@@ -76,6 +76,11 @@ func menuFrameApp(scene string) *app {
 func menuFrameTester(t *testing.T, scene string, w, h int, dark bool, scale float32) (*app, *ui.Tester) {
 	t.Helper()
 	a := menuFrameApp(scene)
+	return a, mountMenuFrame(t, a, scene, w, h, dark, scale)
+}
+
+func mountMenuFrame(t *testing.T, a *app, scene string, w, h int, dark bool, scale float32) *ui.Tester {
+	t.Helper()
 	var ch chan func()
 	var asked chan string
 	if scene == "search-suggest" {
@@ -177,7 +182,7 @@ func menuFrameTester(t *testing.T, scene string, w, h int, dark bool, scale floa
 		}
 		settled(tt)
 	}
-	return a, tt
+	return tt
 }
 
 func TestArcMenusFrames(t *testing.T) {

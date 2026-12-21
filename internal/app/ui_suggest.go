@@ -68,7 +68,7 @@ func (a *app) searchField() {
 	}
 
 	// 输入框延伸到图标下方，点击任意位置都能聚焦。
-	field := ui.Row().Style(style.Height(32), style.Radius(9), style.Align(style.Stretch), style.Margin(0, 0, 14, 0))
+	field := ui.Row().Style(style.Height(28), style.Radius(uiControlRadius), style.Align(style.Stretch), style.Margin(0, 0, 10, 0))
 	popupScroll := ui.NewScrollState()
 	var in *ui.TextInputElement
 	field.Children(func() {
@@ -95,28 +95,28 @@ func (a *app) searchField() {
 			}
 		})
 		in.Key("search").Ref(&a.searchBox).Label(T("Search")).Style(
-			style.Grow(1), style.MinWidth(0), style.PaddingStart(31),
+			style.Grow(1), style.MinWidth(0), style.PaddingStart(28),
 			style.MarginEnd(func() float32 {
 				if isClearable() {
-					return 30
+					return 26
 				}
 				return 0
 			}),
 			style.FontSize(13),
 		)
 		ui.Icon(iconSearch).Style(
-			style.Width(14), style.Height(14),
+			style.Width(13), style.Height(13),
 			style.TextColor(func() style.Color {
 				a.watchModel()
 				c.Theme()
 				return a.pal.muted
 			}),
-			style.Position(style.Absolute), style.Left(10), style.Top(8),
+			style.Position(style.Absolute), style.Left(9), style.Top(7),
 		).IgnoreInput(true)
 		ui.Show(isClearable, func() {
 			xHover := ui.NewSignal(false)
 			x := ui.ButtonBase().Key("clear-search").Style(
-				style.Width(22), style.Height(22),
+				style.Width(20), style.Height(20),
 				style.Align(style.Center), style.Justify(style.Center),
 				style.Position(style.Absolute), style.Right(4), style.Top(4),
 			).KeepFocus().FocusRing(false).Label(T("Clear Search"))
@@ -178,13 +178,9 @@ func (a *app) searchField() {
 
 		// 弹窗与侧栏菜单共用 Arc 浮层表面与行规格，依次显示标题、选项和清除历史。
 		cb.Popup(func(panel ui.Element) {
-			attrs := append(popoverPanelAttrs(a, c),
-				style.MinWidth(sidebarWidth-28), style.MaxWidth(sidebarWidth+60),
-				style.MaxHeight(func() float32 {
-					return min(popoverFont(c, 400)(), max(float32(0), c.Size().Get().Height-180))
-				}),
-			)
+			attrs := append(popoverPanelAttrs(a, c), style.MinWidth(sidebarWidth-28), style.MaxWidth(sidebarWidth+60))
 			panel.Style(attrs...).TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true)
+			panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return popoverPalette(a, c) }))
 			ui.Dynamic(func() {
 				a.watchModel()
 				c.Theme()
@@ -200,7 +196,7 @@ func (a *app) searchField() {
 					row := cb.Item(value).Key(key).Label(label).FocusRing(false).Style(popoverRowAttrs(a, c)...)
 					row.Children(func() {
 						ui.Text(label).Style(
-							style.FontSize(popoverFont(c, 14)), style.FontWeight(style.Weight(weight)),
+							style.FontSize(popoverFont(c, 13)), style.FontWeight(style.Weight(weight)),
 							style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.text })),
 							style.SingleLine(true), style.MinWidth(0), style.Shrink(1),
 						)
@@ -241,13 +237,13 @@ func (a *app) searchField() {
 		p := a.pal
 		if in.Focused() {
 			return style.Of(
-				style.Background(p.bg),
+				style.Background(p.shellActive()),
 				style.Shadow(style.BoxShadow{X: 0, Y: 0, Blur: 0, Spread: 3, Color: p.accent.Alpha(0.25)}),
 				style.BorderWidth(1), style.BorderColor(p.accent.Alpha(0.6)),
 			)
 		}
 		return style.Of(
-			style.Background(p.hover),
+			style.Background(p.shellField()),
 			style.Shadow(style.BoxShadow{}),
 			style.BorderWidth(1), style.BorderColor(p.hairline),
 		)

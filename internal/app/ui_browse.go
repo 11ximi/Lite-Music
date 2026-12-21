@@ -207,22 +207,22 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 
 // browseTitle 在分区还有更多内容时提供查看全部；首页推荐歌单可强制刷新。
 func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
-	margin := float32(34)
+	margin := float32(24)
 	if first {
 		margin = 0
 	}
-	ui.Row().Style(style.Margin(margin, 12, 14, 12), style.Align(style.Baseline)).Children(func() {
-		ui.Text(sec.Title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+	ui.Row().Style(style.Margin(margin, 12, 10, 12), style.Align(style.Baseline)).Children(func() {
+		ui.Text(sec.Title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		if pageID == "" && len(sec.Playlists) > 0 {
 			loading := a.library.homeLoading
-			refresh := roundButton(16, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
+			refresh := actionIconButton(iconRefresh, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
 			refresh.Children(func() {
 				// 加载时转圈，让点击后的重新请求看得见。
 				if loading {
-					ui.Spinner().Style(style.Width(15), style.Height(15))
+					ui.Spinner().Style(style.Width(13), style.Height(13))
 					return
 				}
-				ui.Icon(iconRefresh).Style(style.Width(16), style.Height(16))
+				ui.Icon(iconRefresh).Style(style.Width(15), style.Height(15))
 			})
 			refresh.OnClick(func() {
 				a.homeToast = true
@@ -234,10 +234,12 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 			morePage := sec.MorePage
 			more := ui.ButtonBase().Key("more").Style(
 				style.Padding(2, 8), style.Radius(6),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 				style.Hover(style.Background(a.pal.hover)),
+				style.Pressed(style.Background(a.pal.press), style.Scale(0.97)),
 			).Label(T("See All"))
 			more.Children(func() {
-				ui.Text(T("See All")).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+				ui.Text(T("See All")).Style(style.Padding(2, 6), style.FontSize(libraryTextSize(12)), style.TextColor(a.pal.muted))
 			})
 			more.OnClick(func() {
 				a.open(route{page: pageBrowse, id: morePage})
@@ -246,7 +248,7 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 	})
 }
 
-const cardRowGap = 28
+const cardRowGap = 22
 
 // 最后一行不足时仍保持卡片列宽。
 func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
@@ -287,7 +289,7 @@ func (a *app) sectionOf(r route) *music.Section {
 	return &page.Sections[at]
 }
 
-// sectionPage 展示推荐分区全部歌曲，页头沿用封面配色与日期布局。
+// sectionPage 展示推荐分区全部歌曲，页头使用常规封面与今日信息。
 func (a *app) sectionPage() {
 	c := ui.Current()
 	sec := a.sectionOf(a.route)
@@ -295,13 +297,16 @@ func (a *app) sectionPage() {
 		a.infoState("section-gone", iconCalendar, T("This page is gone"))
 		return
 	}
-	p := a.pal
 	now := c.Now()
 	a.trackRows(sec.Tracks, true, func() {
-		a.detailHeader(false, func(float32) { a.dayCover(sec.Tracks, now) }, func() {
-			ui.Text(i18n.Today(now)).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(600), style.LetterSpacing(0.3), style.TextColor(p.muted), style.MaxLines(1))
+		a.detailHeader(false, func(radius float32) {
+			if len(sec.Tracks) > 0 {
+				a.coverFill(sec.Tracks[0].Album.ImageURL, 600, radius)
+			}
+		}, func() {
+			ui.Text(i18n.Today(now)).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(a.pal.muted), style.MaxLines(1))
 			detailTitle(sec.Title)
-			ui.Text(i18n.Songs(len(sec.Tracks))).Style(style.FontSize(libraryTextSize(13)), style.TextColor(p.muted), style.MaxLines(2))
+			ui.Text(i18n.Songs(len(sec.Tracks))).Style(style.FontSize(libraryTextSize(13)), style.TextColor(a.pal.muted), style.MaxLines(2))
 		}, func() { a.playButtons(sec.Tracks) })
 	})
 }

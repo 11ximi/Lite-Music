@@ -418,26 +418,16 @@ func (s *Source) HomeProgress(publish func(*music.Browse)) (*music.Browse, error
 	const homeCount = 24
 	links := []music.Link{
 		{Title: i18n.T("Daily Picks"), Page: "daily", Icon: "calendar", Subtitle: i18n.T("Recommendations for your taste")},
-		{Title: i18n.T("Charts"), Page: "charts", Icon: "chart", Subtitle: i18n.T("Discover trending music")},
 	}
 	// 封面独立写入，发布的导航不再被后台修改，避免与主线程绘制产生数据竞争。
-	var dailyCover, chartCover string
+	var dailyCover string
 	var wg sync.WaitGroup
-	wg.Add(2)
+	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		if d, e := s.api("/api/v3/discovery/recommend/songs", nil, requestOptions{}); e == nil {
 			if songs := rows(obj(d["data"])["dailySongs"]); len(songs) > 0 {
 				dailyCover = trackOf(songs[0]).Album.ImageURL
-			}
-		}
-	}()
-	go func() {
-		defer wg.Done()
-		// 直接取飙升榜首曲的专辑封面，避免先查榜单列表或加载整榜歌曲详情。
-		if d, e := s.api("/api/v6/playlist/detail", object{"id": "19723756", "n": 1, "s": 0}, requestOptions{}); e == nil {
-			if tracks := rows(obj(d["playlist"])["tracks"]); len(tracks) > 0 {
-				chartCover = trackOf(tracks[0]).Album.ImageURL
 			}
 		}
 	}()
@@ -465,7 +455,7 @@ func (s *Source) HomeProgress(publish func(*music.Browse)) (*music.Browse, error
 		publish(page(append([]music.Link(nil), links...)))
 	}
 	wg.Wait()
-	links[0].ImageURL, links[1].ImageURL = dailyCover, chartCover
+	links[0].ImageURL = dailyCover
 	return page(links), nil
 }
 func (s *Source) Browse(page string) (*music.Browse, error) {
