@@ -109,9 +109,13 @@ func (a *app) toggleLike(tr *music.Track) {
 	lib.liked[id] = like
 	a.modelChanged()
 	liked := *tr
+	generation, who := lib.contentGeneration, lib.listener()
 	go func() {
 		err := lib.src.Like(id, like)
 		a.post(func() {
+			if lib.contentGeneration != generation || lib.listener() != who {
+				return
+			}
 			if err != nil {
 				if lib.liked != nil {
 					lib.liked[id] = !like

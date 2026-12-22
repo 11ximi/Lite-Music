@@ -50,7 +50,7 @@ func (a *app) stageStyleButton() {
 			m.Item(T(st.label)).Checked(a.settings.StageStyle == st.id).OnClick(func() {
 				if a.settings.StageStyle != st.id {
 					a.settings.StageStyle = st.id
-					a.settings.save()
+					a.saveSettings()
 					a.modelChanged()
 				}
 			})
@@ -58,7 +58,7 @@ func (a *app) stageStyleButton() {
 		m.Separator()
 		m.Item(T("Sparks")).Checked(a.settings.StageSparks).OnClick(func() {
 			a.settings.StageSparks = !a.settings.StageSparks
-			a.settings.save()
+			a.saveSettings()
 			a.modelChanged()
 		})
 	})

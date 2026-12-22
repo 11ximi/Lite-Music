@@ -30,6 +30,7 @@ type collectionRow struct {
 type collectionRowKey struct {
 	kind collectionRowKind
 	id   string
+	from int
 }
 
 type collectionListKey struct {
@@ -139,7 +140,7 @@ func (a *app) virtualCollection(spec collectionSpec) {
 		if id == "" {
 			id = "#" + strconv.Itoa(r.from)
 		}
-		return collectionRowKey{kind: r.kind, id: id}
+		return collectionRowKey{kind: r.kind, id: id, from: r.from}
 	}
 
 	ui.Column().Style(style.Grow(1), style.MinHeight(0), style.Padding(func() style.Edges { return style.Pad(0, 0, playerBarReserveOf(c), 0) })).Children(func() {

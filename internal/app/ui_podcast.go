@@ -38,9 +38,13 @@ func (a *app) loadEpisodes(lib *library, id string) {
 	}
 	d.page.loading = true
 	offset := len(d.episodes)
+	generation := lib.contentGeneration
 	go func() {
 		page, err := answered(lib.src.Show(id, offset))
 		a.post(func() {
+			if lib.contentGeneration != generation || lib.shows[id] != d {
+				return
+			}
 			d.page.loading = false
 			if err != nil {
 				d.page.err, d.thenPlay = a.problem(lib, err, T("Couldn't load this podcast")), false
@@ -94,9 +98,13 @@ func (a *app) toggleSubscribe(lib *library, d *showData) {
 	show.Subscribed, d.subscribing = sub, true
 	a.modelChanged()
 	id := show.ID
+	generation, who := lib.contentGeneration, lib.listener()
 	go func() {
 		err := lib.src.SubscribeShow(id, sub)
 		a.post(func() {
+			if lib.contentGeneration != generation || lib.listener() != who {
+				return
+			}
 			d.subscribing = false
 			switch {
 			case err != nil:
@@ -269,9 +277,13 @@ func (a *app) loadSubscribed(lib *library) {
 		return
 	}
 	lib.subscribedBusy = true
+	generation := lib.contentGeneration
 	go func() {
 		shows, err := lib.src.Shows()
 		a.post(func() {
+			if lib.contentGeneration != generation {
+				return
+			}
 			lib.subscribedBusy = false
 			if err != nil {
 				lib.subscribedErr = a.problem(lib, err, T("Couldn't load your podcasts"))

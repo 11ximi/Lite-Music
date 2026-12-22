@@ -112,10 +112,12 @@ func (a *app) dialogShell(c *ui.Context, p palette, panel ui.Element, natural fl
 	scroll := ui.NewScrollState()
 	body := ui.ScrollView().Key(bodyKey).TrackScroll(scroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
 		style.Width(style.Fill), style.Shrink(1), style.MinHeight(0), style.Gap(10),
-	).Children(content)
-	if notice != nil {
-		notice()
-	}
+	).Children(func() {
+		content()
+		if notice != nil {
+			notice()
+		}
+	})
 	dialogActionsRow(actions)
 	panel.OnKey(func(k ui.KeyEvent) bool {
 		return dialogScrollKey(k, scroll, body)

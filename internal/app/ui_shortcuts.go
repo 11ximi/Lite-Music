@@ -310,7 +310,7 @@ func (a *app) globalShortcutProblem() bool {
 // 始终预留同宽位置，出现时不改变动作行高度。
 func (a *app) globalShortcutActions(pal *ui.Signal[palette], c *ui.Context) {
 	retryWidth := func() style.Length {
-		return style.Px(settingsActionWidth(T("Retry"), 12.5, textScaleNow(c)) + 20)
+		return style.Px(settingsActionWidth(c, T("Retry"), 12.5, textScaleNow(c)) + 20)
 	}
 	if len(a.globalShortcutFailed) > 0 {
 		a.settingsActionButton(pal, settingsButtonSecondary, "retry-global-shortcuts", T("Retry"), iconRefresh, nil, func() {
@@ -380,8 +380,8 @@ func (a *app) shortcutRow(p palette, action shortcutAction, global bool, editing
 	if global {
 		change = Tf("Change global shortcut for %s", T(action.label))
 	}
-	preferred := func(_ *ui.Context, scale float32) float32 {
-		return max(120*scale, settingsActionWidth(label, 13, scale))
+	preferred := func(c *ui.Context, scale float32) float32 {
+		return max(120*scale, settingsActionWidth(c, label, 13, scale))
 	}
 	a.settingsResponsiveRow(settingsRowRegular, preferred, func() {
 		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(3)).Children(func() {

@@ -560,11 +560,15 @@ func (a *app) sidebar() {
 		}, func(sourceKey) {
 			a.sourceSwitcher()
 		})
-		ui.DynamicOn(func() bool {
+		type searchKey struct {
+			can  bool
+			lang string
+		}
+		ui.DynamicOn(func() searchKey {
 			a.watchModel()
-			return a.can("search")
-		}, func(canSearch bool) {
-			if canSearch {
+			return searchKey{can: a.can("search"), lang: a.settings.Language}
+		}, func(k searchKey) {
+			if k.can {
 				a.searchField()
 			}
 		})
@@ -658,6 +662,8 @@ func (a *app) sidebar() {
 		})
 
 		type accountKey struct {
+			id     string
+			lang   string
 			pal    palette
 			name   string
 			avatar string
@@ -668,10 +674,11 @@ func (a *app) sidebar() {
 			a.watchModel()
 			c.Theme()
 			lib := a.library
-			k := accountKey{pal: a.pal}
+			k := accountKey{pal: a.pal, lang: a.settings.Language}
 			if lib == nil {
 				return k
 			}
+			k.id = lib.id
 			k.known = !lib.accountUnknown()
 			if lib.account != nil {
 				k.name, k.avatar, k.signed = lib.account.Name, lib.account.ImageURL, true

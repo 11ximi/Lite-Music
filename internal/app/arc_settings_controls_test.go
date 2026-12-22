@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -283,5 +284,102 @@ func TestArcInterfaceFontDropdownScrollsWithinWindow(t *testing.T) {
 	settled(tt)
 	if a.settings.InterfaceFont != "" {
 		t.Fatalf("font was not reset: %q", a.settings.InterfaceFont)
+	}
+}
+
+func TestSettingsSlidersUseRealSteps(t *testing.T) {
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settings.Wallpaper = "wallpaper.jpg"
+	a.settings.WallpaperOpacity = 0.2
+	a.settingsQuery = "Wallpaper Visibility"
+	tt := newTester(t, a.settingsView, 900, 700)
+	settled(tt)
+	if err := tt.Click("Adjust Wallpaper Visibility"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	before := a.settings.WallpaperOpacity
+	tt.Key(0, ui.KeyRight)
+	settled(tt)
+	if math.Abs(a.settings.WallpaperOpacity-(before+0.05)) > 1e-6 {
+		t.Fatalf("wallpaper step = %v, want %v", a.settings.WallpaperOpacity, before+0.05)
+	}
+
+	oldLyrics := desktopLyricsAvailable
+	desktopLyricsAvailable = func() bool { return true }
+	t.Cleanup(func() { desktopLyricsAvailable = oldLyrics })
+	l := newTestApp()
+	l.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	l.settingsPage = "desktop-lyrics"
+	l.settingsQuery = "Font Size"
+	lt := newTester(t, l.settingsView, 900, 700)
+	settled(lt)
+	slider, ok := lt.AccessByRole(ui.RoleSlider, T("Desktop Lyrics Font Size"))
+	if !ok {
+		t.Fatalf("desktop lyrics font size slider missing: %q", lt.Texts())
+	}
+	lt.ClickAt(slider.Bounds.Center())
+	settled(lt)
+	beforeSize := l.settings.DesktopLyricsSize
+	lt.Key(0, ui.KeyRight)
+	settled(lt)
+	if l.settings.DesktopLyricsSize != beforeSize+1 {
+		t.Fatalf("desktop lyrics font size step = %v, want %v", l.settings.DesktopLyricsSize, beforeSize+1)
+	}
+}
+
+func TestArcSettingsSelectPopupScrollsLongOptions(t *testing.T) {
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settingsPage = "cache"
+	a.settings.CacheMB = 512
+	tt := newTester(t, a.view, 640, 420)
+	settled(tt)
+	a.openSettings()
+	settled(tt)
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, T("Song Cache"))
+	if !ok {
+		t.Fatalf("song cache select missing: %q", tt.Texts())
+	}
+	tt.ClickAt(trigger.Bounds.Center())
+	settled(tt)
+	list, ok := tt.AccessByRole(ui.RoleList, T("Song Cache"))
+	if !ok {
+		t.Fatalf("song cache option list missing: %q", tt.Texts())
+	}
+	if list.Bounds.H > 280.5 || list.Bounds.H <= 0 {
+		t.Fatalf("select list height = %v", list.Bounds.H)
+	}
+	last, ok := tt.AccessByRole(ui.RoleListItem, T("10 GB"))
+	if !ok {
+		t.Fatalf("10 GB option missing: %q", tt.Texts())
+	}
+	if last.Bounds.H <= 0 {
+		tt.Scroll(ui.Point{X: list.Bounds.X + list.Bounds.W/2, Y: list.Bounds.Y + list.Bounds.H/2}, 0, 10000)
+		settled(tt)
+		last, ok = tt.AccessByRole(ui.RoleListItem, T("10 GB"))
+	}
+	if !ok || last.Bounds.H <= 0 {
+		t.Fatalf("10 GB option unreachable: %+v ok=%v list=%+v", last.Bounds, ok, list.Bounds)
+	}
+	tt.ClickAt(last.Bounds.Center())
+	settled(tt)
+	if a.settings.CacheMB != 10240 {
+		t.Fatalf("cache limit not updated: %d", a.settings.CacheMB)
+	}
+}
+
+func TestCloseDialogLongErrorKeepsActionsVisible(t *testing.T) {
+	a := newTestApp()
+	a.closing.open = true
+	a.closing.err = "Windows 拒绝关闭窗口：" + strings.Repeat("C:\\very\\long\\path\\with\\details ", 10)
+	tt := newTester(t, a.view, 640, 420)
+	settled(tt)
+	for _, name := range []string{T("Cancel"), T("Minimize to Tray"), T("Quit")} {
+		info, ok := tt.AccessByRole(ui.RoleButton, name)
+		if !ok || info.Bounds.W <= 0 || info.Bounds.Y < 0 || info.Bounds.Y+info.Bounds.H > 420 {
+			t.Fatalf("dialog action %q off screen: %+v ok=%v", name, info.Bounds, ok)
+		}
 	}
 }

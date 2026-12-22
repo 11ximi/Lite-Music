@@ -113,9 +113,13 @@ func (a *app) toggleFollow(lib *library, d *artistData) {
 	ar.Following, d.following = follow, true
 	a.modelChanged()
 	id := ar.ID
+	generation, who := lib.contentGeneration, lib.listener()
 	go func() {
 		err := lib.src.FollowArtist(id, follow)
 		a.post(func() {
+			if lib.contentGeneration != generation || lib.listener() != who {
+				return
+			}
 			d.following = false
 			switch {
 			case err != nil:

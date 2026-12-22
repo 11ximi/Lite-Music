@@ -130,9 +130,13 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 	al.Saved, d.saving = save, true
 	a.modelChanged()
 	id := al.ID
+	generation, who := lib.contentGeneration, lib.listener()
 	go func() {
 		err := lib.src.SaveAlbum(id, save)
 		a.post(func() {
+			if lib.contentGeneration != generation || lib.listener() != who {
+				return
+			}
 			d.saving = false
 			if err != nil {
 				al.Saved = !save
@@ -140,7 +144,8 @@ func (a *app) toggleAlbumSaved(lib *library, d *albumData) {
 				return
 			}
 			// 刷新个人页时更新专辑列表。
-			lib.savedAlbums, lib.savedAlbumsPaged = nil, paged{}
+			lib.savedAlbumsGeneration++
+			lib.savedAlbums, lib.savedAlbumsPaged, lib.savedAlbumsOffset = nil, paged{}, 0
 			if a.route.page == pageSavedAlbums && a.route.src == lib.id {
 				a.loadSavedAlbums(lib)
 			}
@@ -154,16 +159,30 @@ func (a *app) loadSavedAlbums(lib *library) {
 		return
 	}
 	lib.savedAlbumsPaged.loading, lib.savedAlbumsPaged.err = true, ""
-	offset := len(lib.savedAlbums)
+	offset := lib.savedAlbumsOffset
+	generation, savedGeneration := lib.contentGeneration, lib.savedAlbumsGeneration
 	go func() {
 		page, err := answered(lib.src.SavedAlbums(offset))
 		a.post(func() {
+			if lib.contentGeneration != generation || lib.savedAlbumsGeneration != savedGeneration {
+				return
+			}
 			lib.savedAlbumsPaged.loading = false
 			if err != nil {
 				lib.savedAlbumsPaged.err = a.problem(lib, err, T("Couldn't load your albums"))
 				return
 			}
-			lib.savedAlbums = append(lib.savedAlbums, page.Albums...)
+			seen := make(map[string]bool, len(lib.savedAlbums)+len(page.Albums))
+			for _, al := range lib.savedAlbums {
+				seen[al.ID] = true
+			}
+			for _, al := range page.Albums {
+				if !seen[al.ID] {
+					lib.savedAlbums = append(lib.savedAlbums, al)
+					seen[al.ID] = true
+				}
+			}
+			lib.savedAlbumsOffset += len(page.Albums)
 			lib.savedAlbumsPaged.loaded, lib.savedAlbumsPaged.more = true, page.More && len(page.Albums) > 0
 		})
 	}()

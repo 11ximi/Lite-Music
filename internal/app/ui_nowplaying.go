@@ -489,8 +489,9 @@ const (
 )
 
 type npBodyKey struct {
-	l npLayout
-	p palette
+	l    npLayout
+	p    palette
+	lang string
 }
 
 func (a *app) nowPlayingBody() {
@@ -507,7 +508,7 @@ func (a *app) nowPlayingBody() {
 		sz := c.Size().Get()
 		c.TitleBar().Get()
 		c.Theme()
-		return npBodyKey{l: npLayoutFor(c, sz.Width, sz.Height), p: a.pal}
+		return npBodyKey{l: npLayoutFor(c, sz.Width, sz.Height), p: a.pal, lang: a.settings.Language}
 	}, func(k npBodyKey) {
 		l, p := k.l, k.p
 		a.npDragBand(l, p)
@@ -821,11 +822,12 @@ func (a *app) npClockTick() *ui.Signal[uint64] {
 	ui.Effect(func() {
 		a.watchPlay()
 		tick.Get()
+		active := c.WindowActive().Get()
 		if cancel != nil {
 			cancel()
 			cancel = nil
 		}
-		if a.pl.Playing() {
+		if a.pl.Playing() && active {
 			cancel = c.After(250*time.Millisecond, func() {
 				cancel = nil
 				tick.Set(tick.Peek() + 1)
@@ -1173,11 +1175,12 @@ func (a *app) npPaneContent(l npLayout, p palette, queueList **ui.ListElement[qu
 		pane    int
 		trackID string
 		src     string
+		lang    string
 	}
 	ui.DynamicOn(func() paneKey {
 		a.watchModel()
 		a.watchPlay()
-		k := paneKey{pane: a.npPane}
+		k := paneKey{pane: a.npPane, lang: a.settings.Language}
 		if tr := a.pl.Current(); tr != nil {
 			k.trackID, k.src = tr.ID, tr.Source
 		}
@@ -1342,7 +1345,7 @@ func (a *app) choosePane(i int) {
 	a.npPane = i
 	if (i == paneLyrics || i == paneStage) && a.settings.LyricsStage != (i == paneStage) {
 		a.settings.LyricsStage = i == paneStage
-		a.settings.save()
+		a.saveSettings()
 	}
 	a.modelChanged()
 }
@@ -1391,12 +1394,13 @@ func (a *app) lyricsPane(tr *music.Track) {
 		a.watchModel()
 		a.watchPlay()
 		lineTick.Get()
+		active := c.WindowActive().Get()
 		if lineCancel != nil {
 			lineCancel()
 			lineCancel = nil
 		}
 		lines, _ := pl.Lyrics()
-		if len(lines) == 0 || !pl.Playing() {
+		if len(lines) == 0 || !pl.Playing() || !active {
 			return
 		}
 		pos := pl.Position()
@@ -1642,14 +1646,14 @@ type linesStyle struct {
 
 // timedLines 高亮 cur 行并在切行时滚到约三分之一处，首行前 cur 为 -1；点击行可跳转。
 // lag 补偿滚动动画的剩余位移，foot 可追加尾部内容。
-func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Duration, cur int, lag float32, st linesStyle, foot func()) {
+func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Duration, cur int, st linesStyle, foot func()) {
 	pl := a.pl
 	p := a.pal
 	scrollState := ensureScroll(&a.lyricScroll)
 	var active ui.Element
 	lang := lyrics.Lang(lines)
 	scroll.Children(func() {
-		ui.Column().Style(style.Gap(6), style.Y(-lag)).Children(func() {
+		ui.Column().Style(style.Gap(6)).Children(func() {
 			for i, l := range lines {
 				l := l
 				on := i == cur
@@ -1712,23 +1716,15 @@ func (a *app) timedLines(scroll ui.Element, lines []lyrics.Line, pos time.Durati
 			foot()
 		}
 	})
-	// 切行时将当前行移动到面板约三分之一处。
+	// 切行时将当前行滚到视口中央；ScrollIntoView 在行尚未布局时会等到下一帧，
+	// 不再像旧实现那样在 LayoutBounds 为零时直接放弃跟随。
 	if cur != a.lyricAt {
-		box := scroll.Bounds()
-		target := float32(0)
-		y := ui.Untrack(func() float32 { return scrollState.Y() })
-		maxY := ui.Untrack(func() float32 { return scrollState.MaxY() })
-		if active.Valid() {
-			// 只取滚动目标位置，不叠加当前动画偏移。
-			if lb := active.LayoutBounds(); lb.H > 0 && box.H > 0 {
-				offset := min(box.H*0.3, max(float32(0), box.H-lb.H-8))
-				target = lb.Y - box.Y + y - offset
-			} else {
-				return // 尚未布局：下一帧再滚动
-			}
+		if cur >= 0 && active.Valid() {
+			active.ScrollIntoView(ui.ScrollIntoViewOptions{Align: style.Center})
+		} else if cur < 0 {
+			scrollState.ScrollTo(0, 0)
 		}
 		a.lyricAt = cur
-		a.lyricGlide.to(scrollState, min(max(0, target), maxY))
 	}
 }
 

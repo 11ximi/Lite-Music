@@ -277,9 +277,13 @@ func (a *app) loadLikedPage(lib *library) {
 	if offset == 0 {
 		lib.likedAt = time.Now()
 	}
+	generation := lib.contentGeneration
 	go func() {
 		page, err := answered(lib.src.Liked(offset))
 		a.post(func() {
+			if lib.contentGeneration != generation {
+				return
+			}
 			lib.likedPaged.loading = false
 			if err != nil {
 				lib.likedPaged.err = a.problem(lib, err, T("Couldn't load your liked songs"))
@@ -400,9 +404,10 @@ func sameTrack(x, y *music.Track) bool {
 // nowPlayingBars 在当前歌曲行绘制动态均衡条。
 func (a *app) nowPlayingBars() {
 	color := a.pal.accent
+	active := ui.Current().WindowActive()
 	ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
-		if !live {
+		if !live || !active.Peek() {
 			drawStaticBars(p, r, 3, color)
 			return
 		}
