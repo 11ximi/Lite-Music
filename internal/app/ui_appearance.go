@@ -96,13 +96,20 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 			}
 			return append(starts, matches...)
 		}
+		fontRowH := func() float32 { return max(float32(28), 28*textScaleNow(c)) }
+		const fontPopupGap = float32(1)
+		const fontPopupChrome = float32(10) // 上下内边距 4+4 与 1 DIP 边框。
+		fontRowsHeight := func(rows int) float32 {
+			return fontPopupChrome + float32(rows)*fontRowH() + float32(rows-1)*fontPopupGap
+		}
 		ui.Column().Style(a.settingsControlWidthAttr(c, settingsRowRegular, fontWidth), style.Gap(4)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 				var input *ui.TextInputElement
 				var cb *ui.ComboboxParts
 				var fontField ui.Element
 				fontField = ui.Row().Key("interface-font-field").Ref(&fontField).Style(
-					style.Grow(1), style.MinWidth(0), style.Height(28), style.Radius(uiControlRadius),
+					style.Grow(1), style.MinWidth(0),
+					style.Height(func() style.Length { return style.Px(fontRowH()) }), style.Radius(uiControlRadius),
 					style.Align(style.Center), style.Padding(0, 6, 0, 0), style.Gap(4),
 					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 					style.Dynamic(func() style.Attr {
@@ -132,7 +139,8 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 					}).Description(func() string {
 						return errText.Get()
 					}).Style(
-						style.Grow(1), style.MinWidth(0), style.Height(26), style.MinHeight(0),
+						style.Grow(1), style.MinWidth(0), style.MinHeight(0),
+						style.Height(func() style.Length { return style.Px(max(float32(24), fontRowH()-2)) }),
 						style.Padding(0, 0, 0, 10), style.Radius(0), style.Background(style.Transparent),
 						style.BorderWidth(0), style.FontSize(libraryTextSize(13)),
 					)
@@ -152,13 +160,16 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 						return
 					}
 					size := c.Size().Get()
-					bottom := size.Height - 8
+					bottom := size.Height - 10
 					if a.settingsOpen {
 						h := a.settingsPanelHeight(c)
-						bottom = max(0, (size.Height-h)/2) + h - 8
+						bottom = max(0, (size.Height-h)/2) + h - 10
 					}
-					// 保持约五行可见即可，避免默认页面因聚焦输入框发生明显跳动。
-					overflow := b.Y + b.H + 4 + 150 - bottom
+					target := fontRowsHeight(7)
+					if a.settingsOpen {
+						target = min(target, max(0, a.settingsPanelHeight(c)-32))
+					}
+					overflow := b.Y + b.H + 4 + target - bottom
 					if overflow > 0 {
 						scroll := ensureScroll(&a.settingsScroll)
 						scroll.ScrollTo(0, scroll.Y()+overflow)
@@ -185,7 +196,8 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 				})
 				popupScroll := ui.NewScrollState()
 				cb.Popup(func(panel ui.Element) {
-					panel.TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
+					panel.TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).
+						ScrollbarInsets(style.Pad(4, 4, 4, 0)).Style(
 						style.MinWidth(func() float32 {
 							if b := fontField.Bounds(); b.W > 0 {
 								return b.W
@@ -194,18 +206,24 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 						}),
 						style.MaxHeight(func() float32 {
 							size := c.Size().Get()
-							bottom := size.Height - 8
+							bottom := size.Height - 10
 							if a.settingsOpen {
 								h := a.settingsPanelHeight(c)
-								bottom = max(0, (size.Height-h)/2) + h - 8
+								bottom = max(0, (size.Height-h)/2) + h - 10
 							}
 							b := fontField.Bounds()
 							if b.H <= 0 {
-								return 240
+								return fontRowsHeight(7)
 							}
-							return min(float32(240), max(float32(0), bottom-(b.Y+b.H)-4))
+							room := bottom - (b.Y + b.H) - 4
+							rows := int((room - fontPopupChrome + fontPopupGap) / (fontRowH() + fontPopupGap))
+							if rows >= 2 {
+								rows = min(rows, 7)
+								return fontRowsHeight(rows)
+							}
+							return min(float32(240), max(float32(0), room))
 						}),
-						style.Overflow(style.Scroll), style.Padding(4), style.Gap(1), style.Radius(10),
+						style.Overflow(style.Scroll), style.Padding(4, 8, 4, 4), style.Gap(fontPopupGap), style.Radius(10),
 						style.Dynamic(func() style.Attr {
 							p := pal.Get()
 							return style.Of(
@@ -221,7 +239,7 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 						for _, name := range matches {
 							name := name
 							row := cb.Item(name).Key("font-option-"+name).Label(name).FocusRing(false).Style(
-								style.MinHeight(28), style.Padding(0, 8), style.Radius(6),
+								style.MinHeight(func() float32 { return fontRowH() }), style.Padding(0, 8), style.Radius(6),
 								style.Dynamic(func() style.Attr {
 									p := pal.Get()
 									return style.Of(
