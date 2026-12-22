@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -76,96 +75,6 @@ func (a *app) desktopLyricsAccent() style.Color {
 	return a.desktopLyricsThemeAccent()
 }
 
-func (a *app) desktopLyricsStyleControls(lookSig *ui.Signal[desktopLyricsLook]) {
-	s := &a.settings
-	for _, color := range desktopLyricColors {
-		color := color
-		dot := ui.ButtonBase().Key("lyrics-color-"+color.id).Style(
-			style.Width(14), style.Height(14), style.Radius(7),
-			style.Dynamic(func() style.Attr {
-				a.watchModel()
-				look := lookSig.Get()
-				themeAccent := a.desktopLyricsThemeAccent()
-				swatch := themeAccent
-				switch {
-				case color.id == "custom":
-					if hex, ok := desktopLyricsHex(s.DesktopLyricsCustomColor); ok {
-						swatch = style.Hex(hex)
-					}
-				case color.hex != "":
-					swatch = style.Hex(color.hex)
-				}
-				if s.DesktopLyricsColor == color.id {
-					return style.Of(style.Background(swatch), style.BorderWidth(2), style.BorderColor(look.text))
-				}
-				return style.Of(style.Background(swatch), style.BorderWidth(1), style.BorderColor(look.border))
-			}),
-		).FocusRing(false).Label(T(color.label))
-		dot.OnClick(func() {
-			s.DesktopLyricsColor = color.id
-			a.changed()
-		})
-	}
-	ui.Show(func() bool {
-		a.watchModel()
-		return s.DesktopLyricsColor == "custom"
-	}, func() {
-		// 未输入完整的颜色只留在输入框里，合法的 #rrggbb 才写入设置。
-		textSig := ui.NewSignal(s.DesktopLyricsCustomColor)
-		colorSig := ui.NewSignal(lookSig.Peek().accent)
-		saved := s.DesktopLyricsCustomColor
-		ui.Watch(func() string {
-			a.watchModel()
-			lookSig.Get()
-			return s.DesktopLyricsCustomColor
-		}, func(v, _ string) {
-			if saved != v {
-				saved = v
-				textSig.Set(v)
-				colorSig.Set(lookSig.Peek().accent)
-			}
-		})
-		ui.Box().Key("lyrics-custom").Children(func() {
-			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-				ui.TextInput(textSig).Placeholder("#rrggbb").Key("lyrics-hex").Style(style.Width(90)).Label(T("Custom Lyrics Color")).OnChange(func() {
-					if hex, ok := desktopLyricsHex(textSig.Peek()); ok {
-						s.DesktopLyricsCustomColor, saved = hex, hex
-						colorSig.Set(style.Hex(hex))
-						a.changed()
-					}
-				})
-				ui.ColorWell(colorSig).Key("lyrics-color-well").Style(style.Width(24), style.Height(24)).Label(T("Choose Lyrics Color")).OnChange(func() {
-					col := colorSig.Peek()
-					hex := fmt.Sprintf("#%02x%02x%02x", col.R, col.G, col.B)
-					s.DesktopLyricsCustomColor = hex
-					saved = hex
-					textSig.Set(hex)
-					a.changed()
-				})
-				pick := ui.ButtonBase().Key("lyrics-eyedropper").Style(style.Padding(3, 7), style.Radius(7)).FocusRing(false).
-					Label(T("Pick Color from Screen")).Disabled(func() bool { return desktopLyricsPickColor == nil })
-				pick.Children(func() {
-					ui.Text("◎").Style(style.FontSize(13), style.TextColor(func() style.Color { return lookSig.Get().muted }))
-				})
-				pick.OnClick(func() {
-					if desktopLyricsPickColor != nil {
-						desktopLyricsPickColor(func(color style.Color, ok bool) {
-							if !ok {
-								return
-							}
-							a.post(func() {
-								s.DesktopLyricsColor = "custom"
-								s.DesktopLyricsCustomColor = fmt.Sprintf("#%02x%02x%02x", color.R, color.G, color.B)
-								a.changed()
-							})
-						})
-					}
-				})
-			})
-		})
-	})
-}
-
 // desktopLyricsWordProgress 使用歌词源里的逐字时间，零时长也按已唱完处理。
 func desktopLyricsWordProgress(word lyrics.Word, pos time.Duration) float32 {
 	if pos < word.Start {
@@ -186,13 +95,14 @@ func (a *app) desktopLyricsWords(lookSig *ui.Signal[desktopLyricsLook], tickSig 
 		spans := make([]ui.Span, len(line.Words))
 		for i, word := range line.Words {
 			progress := desktopLyricsWordProgress(word, pos)
-			spans[i] = ui.Span{Text: word.Text, Style: style.TextColor(look.next.MixOklab(look.current, progress))}
+			color := look.next.MixOklab(look.current, progress)
+			spans[i] = ui.Span{Text: word.Text, Style: style.Of(style.TextColor(color), ui.TextShadow(0, 1, 2, desktopLyricsTextShadow(color, look.pal)))}
 		}
 		return spans
 	}).Key("lyrics-words").Lang(lang).Style(
 		style.FontSize(size), style.FontWeight(800), style.LineHeight(1.2), style.TextAlign(style.Center),
 		style.MaxWidth(desktopLyricsWidth-128),
-		style.Dynamic(func() style.Attr { return ui.TextShadow(0, 2, 6, lookSig.Get().shadow) }),
+		style.Font(brandFont),
 	)
 }
 
@@ -380,7 +290,7 @@ func (a *app) drawDesktopLyrics(lookSig *ui.Signal[desktopLyricsLook], tickSig *
 			lines, _ := a.pl.Lyrics()
 			drawText := func(key, value string, fontSize float32, weight int, color style.Color, words bool) {
 				// 每句独立缩小到可用宽度，始终保持一行，避免长短句切换时换行挤走下一句。
-				measured := ui.ShapeText(value, style.Of(style.Font(uiFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight))), 0).Width
+				measured := ui.ShapeText(value, style.Of(style.Font(brandFont), style.FontSize(fontSize), style.FontWeight(style.Weight(weight))), 0).Width
 				if measured > textWidth && measured > 0 {
 					fontSize *= textWidth / measured
 				}
@@ -390,7 +300,7 @@ func (a *app) drawDesktopLyrics(lookSig *ui.Signal[desktopLyricsLook], tickSig *
 					ui.Text(value).Key(key).Style(
 						style.FontSize(fontSize), style.FontWeight(style.Weight(weight)), style.LineHeight(1.2),
 						style.NoWrap(true), style.TextAlign(style.Center), style.MaxWidth(textWidth),
-						style.TextColor(color), ui.TextShadow(0, 2, 6, look.shadow),
+						style.TextColor(color), style.Font(brandFont), ui.TextShadow(0, 1, 2, desktopLyricsTextShadow(color, look.pal)),
 					)
 				}
 			}

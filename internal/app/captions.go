@@ -147,15 +147,9 @@ func (a *app) startModelDownload() {
 			shown = done
 			a.post(func() {
 				m.done, m.total = done, total
-				if a.settingsWin != nil {
-					a.settingsWin.Invalidate()
-				}
 			})
 		})
 		a.post(func() {
-			if a.settingsWin != nil {
-				a.settingsWin.Invalidate()
-			}
 			m.downloading, m.cancel = false, nil
 			switch {
 			case err == nil:
@@ -336,9 +330,16 @@ func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 		return
 	}
 	if err != nil {
-		cs.failed = w.program
+		if cs.failed != w.program {
+			cs.failed = w.program
+			a.showToast(T("Couldn't make captions"), true)
+		}
 		a.saveTranscript()
+		a.modelChanged()
 		return
+	}
+	if cs.failed == w.program {
+		cs.failed = ""
 	}
 	to := w.until
 	if to == 0 {

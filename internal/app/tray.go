@@ -41,9 +41,6 @@ func activationPolicy(s settings, windowOpen bool) mygo.ActivationPolicy {
 
 // windowOpen 包含显示或最小化的主窗口和设置窗口，不计灵动岛。
 func (a *app) windowOpen() bool {
-	if a.settingsWin != nil {
-		return true
-	}
 	return a.win != nil && (a.win.IsVisible() || a.win.IsMinimized())
 }
 

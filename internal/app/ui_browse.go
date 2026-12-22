@@ -37,7 +37,7 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 		}
 		return
 	}
-	d.loading, d.err = true, ""
+	d.loading = true
 	started := time.Now()
 	recordPageLoad("browse", lib.id, page, "start", started)
 	go func() {
@@ -48,7 +48,7 @@ func (a *app) loadBrowse(lib *library, page string, again bool) {
 				d.err = a.problem(lib, err, T("Couldn't load this page"))
 				return
 			}
-			d.page, d.at = b, time.Now()
+			d.page, d.at, d.err = b, time.Now(), ""
 			recordPageLoad("browse", lib.id, page, "ready", started)
 		})
 	}()
@@ -59,11 +59,16 @@ func (a *app) browsePage() {
 	id := a.route.id
 	d := lib.browses[id]
 	if d == nil || d.page == nil {
+		retry := func() {
+			a.loadBrowse(lib, id, true)
+			a.modelChanged()
+		}
+		if d != nil && d.err != "" {
+			a.centered(d.err, retry, d.loading)
+			return
+		}
 		if d != nil && !d.loading {
-			a.centered(d.err, func() {
-				a.loadBrowse(lib, id, true)
-				a.modelChanged()
-			})
+			a.centered(d.err, retry)
 			return
 		}
 		a.trackSkeleton(a.pageShimmer(), true, func() {})
@@ -146,76 +151,78 @@ func (b *browseRowsCache) layout(page *music.Browse, id string, cols int) []brow
 
 // browseRows 让页头随内容一同滚动。
 func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
-	c := ui.Current()
-	now := c.Now()
-	ui.DynamicOn(func() int {
-		return a.columns(156)
-	}, func(cols int) {
-		layout := a.browseRowsCache.layout(page, pageID, cols)
-		top, bottom := a.insets()
-		a.underTop, a.underBottom = false, false
-		rows := len(layout) + 1
-		indices := make([]int, rows)
-		for i := range indices {
-			indices[i] = i
-		}
-		list := ui.List(indices, func(i int) int { return i }, func(i int, _ ui.ListRow) {
-			if i == 0 {
-				ui.Column().Style(style.Padding(0, 12, 0, 12)).Children(func() {
-					a.startMark()
-					header()
-				})
-				return
+	a.listSurface(func() {
+		c := ui.Current()
+		now := c.Now()
+		ui.DynamicOn(func() int {
+			return a.columns(156)
+		}, func(cols int) {
+			layout := a.browseRowsCache.layout(page, pageID, cols)
+			top, _ := a.insets()
+			a.underTop, a.underBottom = false, false
+			rows := len(layout) + 1
+			indices := make([]int, rows)
+			for i := range indices {
+				indices[i] = i
 			}
-			if i == rows-1 {
-				defer a.endMark()
-			}
-			r := layout[i-1]
-			sec := &page.Sections[r.section]
-			switch r.kind {
-			case rowFeature:
-				// 卡片已包含分区标题，后续无标题内容仍需保持卡片行间距。
-				below := float32(0)
-				if i < len(layout) && layout[i].section == r.section {
-					below = cardRowGap
+			list := ui.List(indices, func(i int) int { return i }, func(i int, _ ui.ListRow) {
+				if i == 0 {
+					ui.Column().Style(style.Padding(0, 12, 0, 12)).Children(func() {
+						a.startMark()
+						header()
+					})
+					return
 				}
-				ui.Box().Style(style.Padding(0, 12, below, 12)).Children(func() { a.featureCard(sec, pageID, r.section, now) })
-			case rowTitle:
-				a.browseTitle(sec, pageID, r.section == 0)
-			case rowTrack:
-				a.trackRow(sec.Tracks, r.from, true, "")
-			default:
-				a.cardRow(sec, r, cols)
-			}
-		})
-		list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
-			Style(style.Grow(1), style.Padding(top+pageGap, pagePad-12, bottom+32, pagePad-12)).
-			ScrollbarInsets(style.Pad(top, 0, bottom, 0))
-		// 歌曲以行号和曲目下标分开存放，定位当前歌曲要先在布局里找到它的行。
-		a.locateButton(a.locateCache.browse(page, layout, a.pl.Current()), bottom, func(at int) {
-			list.ScrollTo(at, style.Center)
+				if i == rows-1 {
+					defer a.endMark()
+				}
+				r := layout[i-1]
+				sec := &page.Sections[r.section]
+				switch r.kind {
+				case rowFeature:
+					// 卡片已包含分区标题，后续无标题内容仍需保持卡片行间距。
+					below := float32(0)
+					if i < len(layout) && layout[i].section == r.section {
+						below = cardRowGap
+					}
+					ui.Box().Style(style.Padding(0, 12, below, 12)).Children(func() { a.featureCard(sec, pageID, r.section, now) })
+				case rowTitle:
+					a.browseTitle(sec, pageID, r.section == 0)
+				case rowTrack:
+					a.trackRow(sec.Tracks, r.from, true, "")
+				default:
+					a.cardRow(sec, r, cols)
+				}
+			})
+			list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
+				Style(style.Grow(1), style.Padding(func() style.Edges { return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12) })).
+				ScrollbarInsets(style.Pad(top, 0, 0, 0))
+			// 歌曲以行号和曲目下标分开存放，定位当前歌曲要先在布局里找到它的行。
+			a.locateToolbar(a.locateCache.browse(page, layout, a.pl.Current()), func(at int) {
+				list.ScrollTo(at, style.Center)
+			})
 		})
 	})
 }
 
 // browseTitle 在分区还有更多内容时提供查看全部；首页推荐歌单可强制刷新。
 func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
-	margin := float32(34)
+	margin := float32(24)
 	if first {
 		margin = 0
 	}
-	ui.Row().Style(style.Margin(margin, 12, 14, 12), style.Align(style.Baseline)).Children(func() {
-		ui.Text(sec.Title).Style(style.FontSize(19), style.FontWeight(700), style.LetterSpacing(-0.3), style.Grow(1), style.Shrink(1), style.MinWidth(0))
+	ui.Row().Style(style.Margin(margin, 12, 10, 12), style.Align(style.Baseline)).Children(func() {
+		ui.Text(sec.Title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		if pageID == "" && len(sec.Playlists) > 0 {
 			loading := a.library.homeLoading
-			refresh := roundButton(16, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
+			refresh := actionIconButton(iconRefresh, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
 			refresh.Children(func() {
 				// 加载时转圈，让点击后的重新请求看得见。
 				if loading {
-					ui.Spinner().Style(style.Width(15), style.Height(15))
+					ui.Spinner().Style(style.Width(13), style.Height(13))
 					return
 				}
-				ui.Icon(iconRefresh).Style(style.Width(16), style.Height(16))
+				ui.Icon(iconRefresh).Style(style.Width(15), style.Height(15))
 			})
 			refresh.OnClick(func() {
 				a.homeToast = true
@@ -227,10 +234,12 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 			morePage := sec.MorePage
 			more := ui.ButtonBase().Key("more").Style(
 				style.Padding(2, 8), style.Radius(6),
+				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 				style.Hover(style.Background(a.pal.hover)),
-			).FocusRing(false).Label(T("See All"))
+				style.Pressed(style.Background(a.pal.press), style.Scale(0.97)),
+			).Label(T("See All"))
 			more.Children(func() {
-				ui.Text(T("See All")).Style(style.FontSize(13), style.TextColor(a.pal.muted))
+				ui.Text(T("See All")).Style(style.Padding(2, 6), style.FontSize(libraryTextSize(12)), style.TextColor(a.pal.muted))
 			})
 			more.OnClick(func() {
 				a.open(route{page: pageBrowse, id: morePage})
@@ -239,7 +248,7 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 	})
 }
 
-const cardRowGap = 28
+const cardRowGap = 22
 
 // 最后一行不足时仍保持卡片列宽。
 func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
@@ -257,8 +266,9 @@ func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
 			case rowLinks:
 				l := &sec.Links[i]
 				linkPage := l.Page
-				a.coverCardWith(l.Title, l.ImageURL, navIcon(l.Icon), l.Subtitle, nil).Key(linkPage).OnClick(func() {
-					a.open(route{page: pageBrowse, id: linkPage})
+				a.mediaCard(mediaCardSpec{
+					key: mediaCardKey{"link", linkPage}, title: l.Title, cover: l.ImageURL, meta: l.Subtitle, icon: navIcon(l.Icon),
+					onOpen: func() { a.open(route{page: pageBrowse, id: linkPage}) },
 				})
 			}
 		}
@@ -279,26 +289,24 @@ func (a *app) sectionOf(r route) *music.Section {
 	return &page.Sections[at]
 }
 
-// sectionPage 展示推荐分区全部歌曲，页头沿用封面配色与日期布局。
+// sectionPage 展示推荐分区全部歌曲，页头使用常规封面与今日信息。
 func (a *app) sectionPage() {
 	c := ui.Current()
 	sec := a.sectionOf(a.route)
 	if sec == nil {
-		a.centered(T("This page is gone"), nil)
+		a.infoState("section-gone", iconCalendar, T("This page is gone"))
 		return
 	}
-	p := a.pal
 	now := c.Now()
-	about := i18n.Songs(len(sec.Tracks))
 	a.trackRows(sec.Tracks, true, func() {
-		ui.Row().Style(style.Gap(28), style.Align(style.End), style.Padding(0, 0, 26, 0)).Children(func() {
-			a.dayCover(sec.Tracks, now)
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(8)).Children(func() {
-				ui.Text(i18n.Today(now)).Style(style.FontSize(12), style.FontWeight(600), style.LetterSpacing(0.3), style.TextColor(p.muted), style.MaxLines(1))
-				ui.Text(sec.Title).Style(style.FontSize(30), style.FontWeight(800), style.LetterSpacing(-0.6), style.MaxLines(2), style.LineHeight(1.2))
-				ui.Text(about).Style(style.FontSize(13), style.TextColor(p.muted), style.MaxLines(2))
-				ui.Row().Style(style.Gap(10), style.Margin(8, 0, 0, 0)).Children(func() { a.playButtons(sec.Tracks) })
-			})
-		})
+		a.detailHeader(false, func(radius float32) {
+			if len(sec.Tracks) > 0 {
+				a.coverFill(sec.Tracks[0].Album.ImageURL, 600, radius)
+			}
+		}, func() {
+			ui.Text(i18n.Today(now)).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(a.pal.muted), style.MaxLines(1))
+			detailTitle(sec.Title)
+			ui.Text(i18n.Songs(len(sec.Tracks))).Style(style.FontSize(libraryTextSize(13)), style.TextColor(a.pal.muted), style.MaxLines(2))
+		}, func() { a.playButtons(sec.Tracks) })
 	})
 }

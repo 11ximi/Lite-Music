@@ -247,8 +247,8 @@ func TestHomeFrameBudget(t *testing.T) {
 	}
 }
 
-// 下一首的封面淡入完成后，上一首的封面被释放，背景不再请求帧。
-func TestBackdropFadeEnds(t *testing.T) {
+// 播放页不再使用整屏封面背景，切歌不建立 backdrop 渐隐，也不请求额外绘制帧。
+func TestNowPlayingSkipsBackdrop(t *testing.T) {
 	a, tt, _ := coverApp(t)
 	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(200, 40, 40)}
 	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(40, 40, 200)}
@@ -260,13 +260,13 @@ func TestBackdropFadeEnds(t *testing.T) {
 	a.playChanged()
 	a.modelChanged()
 	tt.Frame()
-	if a.backdropCache.before == nil {
-		t.Fatal("the backdrop changed songs without fading")
-	}
-	tt.Advance(backdropFade + 100*time.Millisecond)
+	tt.Advance(time.Second)
 	tt.Frame()
 	if a.backdropCache.before != nil {
-		t.Error("the last song's backdrop still fades after the fade")
+		t.Error("the playback page still built a cover backdrop")
+	}
+	if tt.FrameRequested() {
+		t.Error("the idle playback page asks for frames")
 	}
 }
 

@@ -81,12 +81,12 @@ func (a *app) newPlaylist(tr *music.Track) {
 		return
 	}
 	a.naming = nameDialog{open: true, add: tr}
-	a.modelChanged()
+	a.dialogsChanged()
 }
 
 func (a *app) startRename(pl *music.Playlist) {
 	a.naming = nameDialog{open: true, name: pl.Name, rename: pl.ID}
-	a.modelChanged()
+	a.dialogsChanged()
 }
 
 // submitName 创建或重命名歌单；重命名先在本地生效，失败回滚。
@@ -120,7 +120,7 @@ func (a *app) submitName() {
 		return
 	}
 	d.busy = true
-	a.modelChanged()
+	a.dialogsChanged()
 	add := d.add
 	go func() {
 		pl, err := answered(lib.src.CreatePlaylist(name))
@@ -145,7 +145,7 @@ func (a *app) submitName() {
 
 func (a *app) confirmDelete(pl *music.Playlist) {
 	a.deleting = deleteDialog{open: true, id: pl.ID, name: pl.Name}
-	a.modelChanged()
+	a.dialogsChanged()
 }
 
 // deleteChosen 立即移除侧栏项并离开该页，音源拒绝时恢复。
@@ -160,16 +160,19 @@ func (a *app) deleteChosen() {
 	}
 	pl := lib.mine[i]
 	lib.mine = slices.Delete(slices.Clone(lib.mine), i, i+1)
-	// 移除指向已删除歌单的历史，返回上一页。
-	gone := func(r route) bool { return r.page == pagePlaylist && r.src == lib.id && r.id == id }
+	// 移除指向已删除歌单的历史，返回上一页及其滚动位置。
+	gone := func(e historyEntry) bool {
+		return e.route.page == pagePlaylist && e.route.src == lib.id && e.route.id == id
+	}
 	a.history = slices.DeleteFunc(a.history, gone)
 	a.forward = slices.DeleteFunc(a.forward, gone)
-	if gone(a.route) {
-		r := route{page: pageHome, src: lib.id}
+	if a.route.page == pagePlaylist && a.route.src == lib.id && a.route.id == id {
+		e := historyEntry{route: route{page: pageHome, src: lib.id}}
 		if n := len(a.history); n > 0 {
-			r, a.history = a.history[n-1], a.history[:n-1]
+			e = a.history[n-1]
+			a.history = a.history[:n-1]
 		}
-		a.show(r)
+		a.restoreEntry(e)
 	} else {
 		a.modelChanged()
 	}
@@ -272,6 +275,7 @@ func (a *app) moveTrack(lib *library, pid string, tr *music.Track, by int) {
 
 // playlistItems 按当前歌单 pid 提供添加、移除及移动歌曲的菜单项。
 func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
+	a.styleMenu(m)
 	lib := a.trackLib(tr)
 	if lib.signedOut() || !lib.can("addToPlaylist") && pid == "" {
 		return
@@ -328,9 +332,10 @@ func (a *app) playlistItems(m *ui.Menu, tr *music.Track, pid string) {
 
 func (a *app) playlistNameDialog() {
 	p := a.pal
+	c := ui.Current()
 	open := ui.NewSignal(a.naming.open)
 	ui.Watch(func() bool {
-		a.watchModel()
+		a.watchDialogs()
 		return a.naming.open
 	}, func(next, _ bool) {
 		if open.Peek() != next {
@@ -340,30 +345,23 @@ func (a *app) playlistNameDialog() {
 	ui.Watch(open.Get, func(next, prev bool) {
 		if next != prev && a.naming.open != next {
 			a.naming.open = next
-			a.modelChanged()
+			a.dialogsChanged()
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
-		panel.Key("playlist-name").Style(
-			s.Width(360), s.Padding(24), s.Radius(18), s.Gap(16),
-			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline),
-			s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}),
-			ui.Animate(&ui.Transition{Animation: ui.Snappy, Opacity: true, Pose: true}),
-			s.Enter(s.Opacity(0), s.Scale(0.94)),
-			s.Exit(s.Opacity(0), s.Scale(0.96)),
-		)
+		backdrop.Style(s.Background(dialogScrim(p)))
 		d := &a.naming
-		ui.Text(func() string {
-			a.watchModel()
+		title := func() string {
+			a.watchDialogs()
 			if d.rename != "" {
 				return T("Rename Playlist")
 			}
 			return T("New Playlist")
-		}).Style(s.FontSize(17), s.FontWeight(700))
+		}
+		panel.Key("playlist-name").Label(title)
 		nameSig := ui.NewSignal(d.name)
 		ui.Watch(func() string {
-			a.watchModel()
+			a.watchDialogs()
 			return a.naming.name
 		}, func(next, _ string) {
 			if nameSig.Peek() != next {
@@ -373,20 +371,23 @@ func (a *app) playlistNameDialog() {
 		ui.Watch(nameSig.Get, func(next, _ string) {
 			a.naming.name = next
 		})
-		in := ui.TextInput(nameSig)
-		in.Placeholder(T("Playlist Name")).OnSubmit(func() {
-			a.submitName()
-		})
-		in.Key("name").Label(T("Playlist Name")).Style(s.FontSize(14)).AutoFocus()
-		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
-			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+		a.dialogShell(c, p, panel, 360, "playlist-name-body", func() {
+			dialogTitleText(title)
+			in := ui.TextInput(nameSig)
+			in.Placeholder(T("Playlist Name")).OnSubmit(func() {
+				a.submitName()
+			})
+			in.Key("name").Label(T("Playlist Name")).Style(
+				s.FontSize(libraryTextSize(13)), s.Width(s.Fill),
+			).AutoFocus()
+		}, nil, func() {
+			dialogButton(p, "playlist-name-cancel", dialogLabel(T("Cancel")), false, nil, func() {
 				d.open = false
 				open.Set(false)
-				a.modelChanged()
+				a.dialogsChanged()
 			})
-			empty := func() bool { return strings.TrimSpace(nameSig.Get()) == "" }
-			ui.DynamicOn(func() string {
-				a.watchModel()
+			action := func() string {
+				a.watchDialogs()
 				if d.busy {
 					return T("Creating…")
 				}
@@ -394,11 +395,12 @@ func (a *app) playlistNameDialog() {
 					return T("Save")
 				}
 				return T("Create")
-			}, func(action string) {
-				ok := pillButton(nil, action, p.accent, p.onAccent).Disabled(empty).Style(s.Disabled(s.Opacity(0.5)))
-				ok.OnClick(func() {
-					a.submitName()
-				})
+			}
+			dialogButton(p, "playlist-name-submit", action, true, func() bool {
+				a.watchDialogs()
+				return strings.TrimSpace(nameSig.Get()) == "" || d.busy
+			}, func() {
+				a.submitName()
 			})
 		})
 	})
@@ -407,9 +409,10 @@ func (a *app) playlistNameDialog() {
 // deletePlaylistDialog 提醒删除不可撤销。
 func (a *app) deletePlaylistDialog() {
 	p := a.pal
+	c := ui.Current()
 	open := ui.NewSignal(a.deleting.open)
 	ui.Watch(func() bool {
-		a.watchModel()
+		a.watchDialogs()
 		return a.deleting.open
 	}, func(next, _ bool) {
 		if open.Peek() != next {
@@ -419,31 +422,26 @@ func (a *app) deletePlaylistDialog() {
 	ui.Watch(open.Get, func(next, prev bool) {
 		if next != prev && a.deleting.open != next {
 			a.deleting.open = next
-			a.modelChanged()
+			a.dialogsChanged()
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
-		panel.Key("playlist-delete").Style(
-			s.Width(360), s.Padding(24), s.Radius(18), s.Gap(8),
-			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline),
-			s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}),
-			ui.Animate(&ui.Transition{Animation: ui.Snappy, Opacity: true, Pose: true}),
-			s.Enter(s.Opacity(0), s.Scale(0.94)),
-			s.Exit(s.Opacity(0), s.Scale(0.96)),
-		)
-		ui.Text(T("Delete Playlist")).Style(s.FontSize(17), s.FontWeight(700))
-		ui.Text(func() string {
-			a.watchModel()
-			return Tf("Delete the playlist “%s”? This can't be undone.", a.deleting.name)
-		}).Style(s.FontSize(13), s.TextColor(p.muted), s.LineHeight(1.45))
-		ui.Row().Style(s.Gap(10), s.Justify(s.End), s.Margin(8, 0, 0, 0)).Children(func() {
-			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+		backdrop.Style(s.Background(dialogScrim(p)))
+		panel.Key("playlist-delete").Label(T("Delete Playlist"))
+		a.dialogShell(c, p, panel, 360, "playlist-delete-body", func() {
+			dialogTitleText(T("Delete Playlist"))
+			dialogBodyText(func() string {
+				a.watchDialogs()
+				return Tf("Delete the playlist “%s”? This can't be undone.", a.deleting.name)
+			}, p.muted)
+		}, nil, func() {
+			cancel := dialogButton(p, "playlist-delete-cancel", dialogLabel(T("Cancel")), false, nil, func() {
 				a.deleting.open = false
 				open.Set(false)
-				a.modelChanged()
+				a.dialogsChanged()
 			})
-			pillButton(nil, T("Delete"), p.accent, p.onAccent).OnClick(func() {
+			cancel.AutoFocus(ui.FocusOptions{FocusVisible: true})
+			dialogButton(p, "playlist-delete-confirm", dialogLabel(T("Delete")), true, nil, func() {
 				a.deleteChosen()
 			})
 		})

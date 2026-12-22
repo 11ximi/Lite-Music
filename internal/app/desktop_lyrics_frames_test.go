@@ -25,10 +25,15 @@ func TestDesktopLyricsFrames(t *testing.T) {
 		name := fmt.Sprintf("desktop-single-%t", single)
 		saveFrame(t, dir, name+"-intro.png", tt.Image())
 		a.pl.Seek(12 * time.Second)
+		a.playChanged()
 		settled(tt)
 		saveFrame(t, dir, name+"-long.png", tt.Image())
 		a.pl.Seek(22 * time.Second)
+		a.playChanged()
 		settled(tt)
+		if !tt.HasExactText("等你") || tt.HasExactText("你不该 Roll the dice 不该 save my soul 让所有声音都留在这里") {
+			t.Fatal("short lyric fixture did not reach its intended line")
+		}
 		saveFrame(t, dir, name+"-short.png", tt.Image())
 		a.pl.SetLyrics(nil)
 		a.redraw()

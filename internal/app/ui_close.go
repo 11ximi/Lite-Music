@@ -12,6 +12,7 @@ import (
 type closeDialog struct {
 	open     bool
 	remember bool
+	err      string
 }
 
 var closeActions = []struct{ id, label string }{
@@ -46,7 +47,7 @@ func (a *app) requestMainClose() {
 		if !a.closing.open {
 			a.closing = closeDialog{open: true}
 		}
-		a.redraw()
+		a.dialogsChanged()
 	}
 }
 
@@ -56,8 +57,14 @@ func (a *app) performMainClose(action string) {
 		return
 	}
 	if action == "tray" && !hideMainToTray(a) {
-		a.showToast(T("The tray is unavailable. The window will stay open."), true)
-		a.redraw()
+		msg := T("The tray is unavailable. The window will stay open.")
+		if a.closing.open {
+			a.closing.err = msg
+			a.dialogsChanged()
+		} else {
+			a.showToast(msg, true)
+			a.redraw()
+		}
 		return
 	}
 	if a.closing.open && a.closing.remember {
@@ -73,9 +80,10 @@ func (a *app) performMainClose(action string) {
 
 // closeMainDialog 让用户选择退出或保留后台播放，取消时不改变设置。
 func (a *app) closeMainDialog(p palette) {
+	c := ui.Current()
 	open := ui.NewSignal(a.closing.open)
 	ui.Watch(func() bool {
-		a.watchModel()
+		a.watchDialogs()
 		return a.closing.open
 	}, func(next, _ bool) {
 		if open.Peek() != next {
@@ -88,40 +96,51 @@ func (a *app) closeMainDialog(p palette) {
 			if !next {
 				a.closing.remember = false
 			}
-			a.modelChanged()
+			a.dialogsChanged()
 		}
 	})
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.35)))
-		panel.Key("close-main").Style(
-			s.Width(420), s.Padding(24), s.Radius(18), s.Gap(14),
-			s.Background(p.bg), s.BorderWidth(1), s.BorderColor(p.hairline),
-			s.Shadow(s.BoxShadow{X: 0, Y: 24, Blur: 60, Spread: -12, Color: s.RGBA(0, 0, 0, 0.4)}),
-		)
-		ui.Text(T("Close the Main Window?")).Style(s.FontSize(17), s.FontWeight(700))
-		ui.Text(T("Quit the app, or keep playing in the tray.")).Style(s.FontSize(13), s.TextColor(p.muted))
+		backdrop.Style(s.Background(dialogScrim(p)))
+		panel.Key("close-main").Label(T("Close the Main Window?"))
 		remember := ui.NewSignal(a.closing.remember)
 		ui.Watch(func() bool {
-			a.watchModel()
+			a.watchDialogs()
 			return a.closing.remember
 		}, func(next, _ bool) {
 			if remember.Peek() != next {
 				remember.Set(next)
 			}
 		})
-		ui.Checkbox(remember, T("Remember My Choice")).Key("remember-close").OnChange(func() {
-			a.closing.remember = remember.Peek()
-		})
-		ui.Row().Style(s.Gap(10), s.Justify(s.End)).Children(func() {
-			pillButton(nil, T("Cancel"), p.hover.Over(p.bg), p.text).OnClick(func() {
+		a.dialogShell(c, p, panel, 420, "close-main-body", func() {
+			dialogTitleText(T("Close the Main Window?"))
+			dialogBodyText(T("Quit the app, or keep playing in the tray."), p.muted)
+			ui.Checkbox(remember, T("Remember My Choice")).Key("remember-close").OnChange(func() {
+				a.closing.remember = remember.Peek()
+			})
+		}, func() {
+			ui.Show(func() bool {
+				a.watchDialogs()
+				return a.closing.err != ""
+			}, func() {
+				ui.Text(func() string {
+					a.watchDialogs()
+					return a.closing.err
+				}).Style(
+					s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true),
+					s.FontSize(libraryTextSize(12.5)), s.LineHeight(1.45), s.TextColor(p.accent),
+				)
+			})
+		}, func() {
+			cancel := dialogButton(p, "close-cancel", dialogLabel(T("Cancel")), false, nil, func() {
 				a.closing = closeDialog{}
 				open.Set(false)
-				a.modelChanged()
+				a.dialogsChanged()
 			})
-			pillButton(nil, T("Minimize to Tray"), p.hover.Over(p.bg), p.text).OnClick(func() {
+			cancel.AutoFocus(ui.FocusOptions{FocusVisible: true})
+			dialogButton(p, "close-tray", dialogLabel(T("Minimize to Tray")), false, nil, func() {
 				a.performMainClose("tray")
 			})
-			pillButton(nil, T("Quit"), p.accent, p.onAccent).OnClick(func() {
+			dialogButton(p, "close-quit", dialogLabel(T("Quit")), true, nil, func() {
 				a.performMainClose("quit")
 			})
 		})
