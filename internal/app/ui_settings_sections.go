@@ -83,8 +83,8 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 						}
 					})
 					ui.Row().Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth), style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.Slider(opSig, materialMinOpacity, materialMaxOpacity).Key("material-opacity").
-							Step(materialOpacityStep).Style(style.Grow(1), style.MinWidth(0)).
+						ui.StepSlider(opSig, materialMinOpacity, materialMaxOpacity, materialOpacityStep).Key("material-opacity").
+							Style(style.Grow(1), style.MinWidth(0)).
 							Label(T("Adjust Material Opacity")).
 							Disabled(func() bool {
 								a.watchModel()
@@ -144,7 +144,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 						opSig.Set(v)
 					}
 				})
-				ui.Slider(opSig, 0, 0.5).Key("wallpaper-opacity").Step(0.05).
+				ui.StepSlider(opSig, 0, 0.5, 0.05).Key("wallpaper-opacity").
 					Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth), style.Disabled(style.Opacity(1))).
 					Label(T("Adjust Wallpaper Visibility")).
 					Disabled(func() bool {
@@ -323,7 +323,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 							sizeSig.Set(v)
 						}
 					})
-					ui.Slider(sizeSig, desktopLyricsMinSize, desktopLyricsMaxSize).Key("desktop-lyrics-size").Step(1).
+					ui.StepSlider(sizeSig, desktopLyricsMinSize, desktopLyricsMaxSize, 1).Key("desktop-lyrics-size").
 						Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth)).
 						Label(T("Desktop Lyrics Font Size")).OnChange(func() {
 						s.DesktopLyricsSize = sizeSig.Peek()

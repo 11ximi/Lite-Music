@@ -65,6 +65,23 @@ func (a *app) openSourceSettings() {
 	a.redraw()
 }
 
+// saveSettings 保存设置并在失败时通过当前界面的 Toast 反馈，避免只改内存
+// 而用户不知道重启后会丢失。成功时清除之前的保存错误。
+func (a *app) saveSettings() bool {
+	if err := a.settings.save(); err != nil {
+		a.settingsSaveErr = err.Error()
+		msg := Tf("Couldn't save settings: %s", err)
+		if a.settingsOpen {
+			a.showSettingsToast(msg, true)
+		} else {
+			a.showToast(msg, true)
+		}
+		return false
+	}
+	a.settingsSaveErr = ""
+	return true
+}
+
 // changed 应用并保存设置。
 func (a *app) changed() {
 	if err := a.settings.save(); err != nil {
@@ -162,10 +179,12 @@ func (a *app) settingsSelectBase(c *ui.Context, key, label string, names []strin
 			}
 		})
 	}
+	popupScroll := ui.NewScrollState()
 	sel.Popup(func(panel ui.Element) {
 		p := ui.Untrack(func() palette { return a.uiPalette(c) })
-		panel.Label(label).Style(
+		panel.Label(label).TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
 			style.Padding(5), style.Gap(1), style.MinWidth(150),
+			style.MaxHeight(popoverFont(c, 280)), style.Overflow(style.Scroll),
 			style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(p.controlBorder),
 			style.Background(p.raised), style.Shadow(popoverShadow(p)),
 		)
@@ -523,7 +542,8 @@ func (a *app) settingsModal() {
 			if !a.settingsModalGlass(c) {
 				return nil
 			}
-			return glass.Blur{Radius: 20}
+			p := a.uiPalette(c)
+			return glass.Glass{Tint: p.raised.Alpha(panelTintAlpha(p.dark))}
 		})
 		panel.Children(func() {
 			a.settingsBody(false)
@@ -1325,13 +1345,13 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 		a.watchUpdate()
 		return a.updateStatus()
 	}
-	preferred := func(_ *ui.Context, scale float32) float32 {
+	preferred := func(c *ui.Context, scale float32) float32 {
 		// The action buttons lead with a 14 DIP icon and 6 DIP gap; add
 		// the icon width so the slot matches the button's natural width.
 		return max(
-			settingsActionWidth(T("Restart"), 12.5, scale)+20,
-			settingsActionWidth(T("Retry"), 12.5, scale)+20,
-			settingsActionWidth("100%", 11.5, scale),
+			settingsActionWidth(c, T("Restart"), 12.5, scale)+20,
+			settingsActionWidth(c, T("Retry"), 12.5, scale)+20,
+			settingsActionWidth(c, "100%", 11.5, scale),
 		)
 	}
 	ui.DynamicOn(func() settingsRowMetrics {

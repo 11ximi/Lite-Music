@@ -69,7 +69,7 @@ func (a *app) performMainClose(action string) {
 	}
 	if a.closing.open && a.closing.remember {
 		a.settings.CloseAction = action
-		a.settings.save()
+		a.saveSettings()
 	}
 	a.closing = closeDialog{}
 	if action == "quit" {

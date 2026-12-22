@@ -48,9 +48,13 @@ func (a *app) loadAccount(lib *library) {
 		return
 	}
 	lib.accountBusy = true
+	generation := lib.contentGeneration
 	go func() {
 		acc, err := lib.src.Account()
 		a.post(func() {
+			if lib.contentGeneration != generation {
+				return
+			}
 			lib.accountBusy = false
 			first := !lib.accountAsked
 			lib.accountAsked = true
@@ -76,6 +80,10 @@ func (a *app) loadAccount(lib *library) {
 func (a *app) afterAccount(lib *library) {
 	lib.accountAsked = true
 	lib.forget()
+	// 账号私有数据必须立即清空，不能在新账号请求失败时继续显示旧账号内容。
+	lib.mine, lib.saved, lib.mineAt = nil, nil, time.Time{}
+	lib.recent = nil
+	lib.home, lib.homeErr = nil, ""
 	lib.needsSignIn, lib.askedSignIn = false, false
 	a.loadMine(lib)
 	a.loadHome(lib)
@@ -118,6 +126,9 @@ func (a *app) startSignIn() {
 	d.asked = time.Time{}
 	a.dialogsChanged()
 	gen := d.gen
+	lib.signInGeneration++
+	loginGen := lib.signInGeneration
+	contentGen := lib.contentGeneration
 	if a.signInOver != nil {
 		a.signInOver.Store(a.win)
 	}
@@ -133,14 +144,17 @@ func (a *app) startSignIn() {
 	go func() {
 		acc, err := lib.src.SignIn()
 		a.post(func() {
+			// 同一音源重新发起登录或账号状态被清理后，迟到的结果必须丢弃。
+			if lib.signInGeneration != loginGen || lib.contentGeneration != contentGen {
+				return
+			}
 			current := a.signIn.gen == gen
 			if current {
 				a.signIn.waiting = false
 			}
 			if err != nil {
-				log := err.Error()
 				if current {
-					a.signIn.err = log
+					a.signIn.err = err.Error()
 				}
 				return
 			}
@@ -149,7 +163,7 @@ func (a *app) startSignIn() {
 			}
 			lib.account = acc
 			a.afterAccount(lib)
-			// 从设置登录其他音源后切换过去；若完成前关闭对话框，则不改变当前页面。
+			// 从设置登录其他音源后切换过去；若完成前关闭对话框或切换到别的对话框，则不改变当前页面。
 			if current && a.library != lib {
 				a.switchSource(lib.id)
 			}

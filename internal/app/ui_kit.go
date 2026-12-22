@@ -340,10 +340,32 @@ func detailCoverSize(c *ui.Context) float32 {
 }
 
 func measureTextWidth(text string, size float32) float32 {
+	return measureTextWidthWithFont(uiFont, text, size)
+}
+
+func measureTextWidthWithFont(font, text string, size float32) float32 {
 	if text == "" {
 		return 0
 	}
-	return ui.ShapeText(text, style.Of(style.Font(uiFont), style.FontSize(size)), 0).Width
+	if font == "" {
+		font = uiFont
+	}
+	return ui.ShapeText(text, style.Of(style.Font(font), style.FontSize(size)), 0).Width
+}
+
+// measureTextWidthFor 按当前作用域主题字体测量设置控件文字，使自定义界面字体
+// 参与宽度预算，避免绘制字体比测量字体更宽时挤压或截断。
+func measureTextWidthFor(c *ui.Context, text string, size float32) float32 {
+	font := uiFont
+	if c != nil {
+		font = ui.Untrack(func() string {
+			if t := c.Theme(); t != nil {
+				return t.Font
+			}
+			return ""
+		})
+	}
+	return measureTextWidthWithFont(font, text, size)
 }
 
 // iconButton 无边框，悬停显示柔和圆底，按下时轻微缩小。

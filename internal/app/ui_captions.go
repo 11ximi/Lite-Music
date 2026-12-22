@@ -19,15 +19,17 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 	cs := &a.captions
 
 	type captionsViewKey struct {
-		model uint64
-		play  uint64
-		h     float32
+		model  uint64
+		play   uint64
+		h      float32
+		active bool
 	}
 	ui.DynamicOn(func() captionsViewKey {
 		return captionsViewKey{
-			model: a.watchModel(),
-			play:  a.watchPlay(),
-			h:     c.Size().Get().Height,
+			model:  a.watchModel(),
+			play:   a.watchPlay(),
+			h:      c.Size().Get().Height,
+			active: c.WindowActive().Get(),
 		}
 	}, func(k captionsViewKey) {
 		if !a.modelReady() {
@@ -37,7 +39,7 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 		if !a.settings.Captions {
 			a.captionsNote(T("Captions are off"), T("Turn On Captions"), func() {
 				a.settings.Captions = true
-				a.settings.save()
+				a.saveSettings()
 				a.syncCaptions()
 				a.modelChanged()
 			})
@@ -71,7 +73,7 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 		if cur >= 0 && pos >= lines[cur].End && a.captionsWriting(pos) {
 			cur = -1
 		}
-		if pl.Playing() {
+		if pl.Playing() && k.active {
 			if i := lyrics.Index(lines, pos); i+1 < len(lines) {
 				cancel := c.After(lines[i+1].At-pos+20*time.Millisecond, func() {
 					a.playChanged()
@@ -80,14 +82,14 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 				ui.OnCleanup(cancel)
 			}
 		}
-		if a.lyricTrack != tr.ID {
-			a.lyricTrack, a.lyricAt = tr.ID, -2
+		key := tr.Source + "\x00" + tr.ID
+		if a.lyricTrack != key {
+			a.lyricTrack, a.lyricAt = key, -2
 			a.lyricScroll, a.lyricGlide = ui.NewScrollState(), lyricGlide{}
 		}
 		lyricScroll := ensureScroll(&a.lyricScroll)
-		lag := a.lyricGlide.step(lyricScroll)
 		scroll := ui.ScrollView().Key("captions").Style(style.Grow(1), style.Padding(0, 8, k.h*0.5, 0)).TrackScroll(lyricScroll)
-		a.timedLines(scroll, lines, pos, cur, lag, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
+		a.timedLines(scroll, lines, pos, cur, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
 			if cs.work != nil {
 				ui.Text(T("Recognizing…")).Style(
 					style.FontSize(libraryTextSize(14)), style.FontWeight(600), style.TextColor(a.pal.muted),

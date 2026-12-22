@@ -28,8 +28,10 @@ type coverState struct {
 }
 
 type coverKey struct {
-	id  string
-	gen int
+	id     string
+	source string
+	cover  string
+	gen    int
 }
 
 // coverFade 在封面异步加载完成后淡入，首次显示时已就绪则直接为 1。
@@ -101,7 +103,7 @@ func (a *app) npCover(sizeFn func() float32) {
 				}
 				cs.track, cs.at = tr.Source+"\x00"+tr.ID, at
 			}
-			return coverKey{tr.ID, gen}
+			return coverKey{id: tr.ID, source: tr.Source, cover: tr.Album.ImageURL, gen: gen}
 		}, func(k coverKey) {
 			tr := pl.Current()
 			if tr == nil {

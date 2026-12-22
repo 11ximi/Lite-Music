@@ -65,10 +65,10 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 	})
 
 	fontDesc := T("Choose an installed font or type a family name. Leave empty to use the system interface font.")
-	fontWidth := func(_ *ui.Context, scale float32) float32 {
+	fontWidth := func(c *ui.Context, scale float32) float32 {
 		// 两个操作按钮会占去大部分控制区；按含图标与内边距的实际宽度
 		// 为字体名保留可读宽度，标准设置面板里无法并排时整行改为上下布局。
-		button := func(label string) float32 { return settingsActionWidth(label, 12.5, scale) + 12 }
+		button := func(label string) float32 { return settingsActionWidth(c, label, 12.5, scale) + 12 }
 		w := 200*scale + 8 + button(T("Apply"))
 		if s.InterfaceFont != "" {
 			w += 8 + button(T("Restore Defaults"))

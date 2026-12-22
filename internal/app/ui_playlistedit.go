@@ -43,9 +43,13 @@ func (a *app) loadMine(lib *library) {
 		return
 	}
 	lib.mineAt = time.Now()
+	generation := lib.contentGeneration
 	go func() {
 		lists, err := lib.src.Playlists()
 		a.post(func() {
+			if lib.contentGeneration != generation {
+				return
+			}
 			if err != nil {
 				a.problem(lib, err, T("Couldn't load your playlists"))
 				return

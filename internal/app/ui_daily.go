@@ -45,7 +45,7 @@ func homeFeatureGeometry(c *ui.Context) featureGeometry {
 	}
 	k.actionsBelow = textWidth < featureTextMinimum*scale
 	for _, label := range []string{T("Play"), T("Pause"), T("Playing"), T("Resume")} {
-		k.playMinWidth = max(k.playMinWidth, measureTextWidth(label, 12.5*scale)+40)
+		k.playMinWidth = max(k.playMinWidth, measureTextWidthFor(c, label, 12.5*scale)+40)
 	}
 	return k
 }
@@ -87,7 +87,7 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 			labels = append(labels, T("This song isn't available"))
 		}
 		for _, label := range labels {
-			minWidth = max(minWidth, measureTextWidth(label, 12.5*k.scale)+40)
+			minWidth = max(minWidth, measureTextWidthFor(c, label, 12.5*k.scale)+40)
 		}
 		morePage := sec.MorePage
 		card := ui.Box().Key("daily").Role(ui.RoleGroup).Label(sec.Title).Style(

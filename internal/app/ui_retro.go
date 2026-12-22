@@ -38,11 +38,11 @@ func (a *app) retroPlayer(style string, tr *music.Track, art *artwork, size floa
 }
 
 // spinning 按播放位置计算角度，播放中请求下一次绘制，减少动态效果时保持静止。
-func (a *app) spinning(p *ui.Painter, speed float64) float32 {
+func (a *app) spinning(p *ui.Painter, speed float64, active bool) float32 {
 	if p.Preferences().ReduceMotion {
 		return 0
 	}
-	if a.pl.Playing() {
+	if active && a.pl.Playing() {
 		p.AnimationFrameRate(retroFrameRate)
 	}
 	return float32(math.Mod(a.pl.Position().Seconds()*speed, 360))
@@ -74,6 +74,7 @@ func (a *app) turntable(art *artwork, size float32, tint mygostyle.Color) {
 		}
 		return 0
 	}, ui.Animation{Spring: ui.SpringOptions{Duration: 900 * time.Millisecond, Bounce: 0.08}})
+	active := ui.Current().WindowActive()
 	deck := ui.Box().Key("turntable").Style(
 		mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill),
 		mygostyle.Radius(func() float32 { return a.npRadius(16, size) }),
@@ -83,6 +84,7 @@ func (a *app) turntable(art *artwork, size float32, tint mygostyle.Color) {
 		a.watchModel()
 		a.watchPlay()
 		armAnim.Get()
+		active.Get()
 		deck.Repaint()
 	})
 	deck.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -93,7 +95,7 @@ func (a *app) turntable(art *artwork, size float32, tint mygostyle.Color) {
 
 		// 标签随唱片一起旋转。
 		lr := deckRecord * deckLabel * s
-		spin := a.spinning(p, vinylTurn)
+		spin := a.spinning(p, vinylTurn, active.Peek())
 		p.Transform(ui.Rotation(spin).Around(cx, cy), func() {
 			p.Clip(circle(cx, cy, lr), lr, func() {
 				p.Fill(circle(cx, cy, lr), tint, lr)
@@ -175,11 +177,13 @@ func (a *app) cassette(tr *music.Track, art *artwork, size float32, tint mygosty
 	parts := retroBitmaps()
 	w, h := size, size*tapeHeight
 	pen := mygostyle.Hex("#1d2a6b")
+	active := ui.Current().WindowActive()
 	ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Height(mygostyle.Fill), mygostyle.Align(mygostyle.Center), mygostyle.Justify(mygostyle.Center)).Children(func() {
 		shell := ui.Box().Key("cassette").Style(mygostyle.Width(w), mygostyle.Height(h), mygostyle.Radius(w*tapeCorner), mygostyle.Shadow(mygostyle.BoxShadow{X: 0, Y: 30, Blur: 60, Spread: -12, Color: mygostyle.RGBA(0, 0, 0, 0.6)}))
 		ui.Effect(func() {
 			a.watchModel()
 			a.watchPlay()
+			active.Get()
 			shell.Repaint()
 		})
 		shell.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -195,7 +199,7 @@ func (a *app) cassette(tr *music.Track, art *artwork, size float32, tint mygosty
 			wound := func(f float64) float32 {
 				return float32(math.Sqrt(float64(hub*hub) + float64(full*full-hub*hub)*f))
 			}
-			spin := a.spinning(p, reelTurn)
+			spin := a.spinning(p, reelTurn, active.Peek())
 			p.Clip(win, 0.075*s, func() {
 				for i, f := range []float64{1 - done, done} {
 					x, y := at([]float32{tapeReelL, tapeReelR}[i], tapeReelY)
