@@ -33,12 +33,18 @@ func TestNowPlayingClosesAsOneLayer(t *testing.T) {
 	tt.Advance(44 * time.Millisecond)
 	img := tt.Image()
 	sx, sy := img.Bounds().Dx(), img.Bounds().Dy()
-	dark := func(x, y float32) bool {
+	paper, sidebar := a.pal.paper(), a.pal.solidShell()
+	at := func(x, y float32) (uint8, uint8, uint8) {
 		r, g, b, _ := img.At(int(x*float32(sx)/1200), int(y*float32(sy)/800)).RGBA()
-		return (r+g+b)/3 < 0x9000
+		return uint8(r >> 8), uint8(g >> 8), uint8(b >> 8)
 	}
-	if !dark(900, 400) || !dark(100, 400) {
-		t.Errorf("page %v, sidebar %v: the closing layer should cover both", dark(900, 400), dark(100, 400))
+	// 右侧内容区域仍是播放页纸面；左下角侧栏也必须被结算动画中的播放页覆盖，
+	// 不露出外壳底色（滑动过程中这里可能经过封面或纸面）。
+	if r, g, b := at(900, 780); absDiff(r, paper.R) > 2 || absDiff(g, paper.G) > 2 || absDiff(b, paper.B) > 2 {
+		t.Errorf("page pixel is (%d,%d,%d), want paper (%d,%d,%d)", r, g, b, paper.R, paper.G, paper.B)
+	}
+	if r, g, b := at(100, 780); absDiff(r, sidebar.R) <= 2 && absDiff(g, sidebar.G) <= 2 && absDiff(b, sidebar.B) <= 2 {
+		t.Errorf("sidebar shows through the closing layer at (%d,%d,%d)", r, g, b)
 	}
 	tt.Advance(2 * time.Second)
 	tt.Frame()
@@ -205,7 +211,7 @@ func pullNowPlaying(t *testing.T, dy float32, steps int, rest time.Duration) (*a
 	a.nowPlaying, a.npPane = true, paneQueue
 	tt := newTester(t, a.view, 1200, 800)
 	tt.Advance(time.Second)
-	x, y := float32(450), float32(300)
+	x, y := float32(404), float32(300)
 	tt.Press(ui.Point{X: x, Y: y}, 0)
 	for i := 1; i <= steps; i++ {
 		tt.MoveTo(ui.Point{X: x, Y: y + dy*float32(i)/float32(steps)})
@@ -289,8 +295,8 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		at := func() (px [2][3]uint32) {
 			img := tt.Image()
 			sc := float32(img.Bounds().Dx()) / 1200
-			for i, y := range []float32{60, 780} {
-				r, g, b, _ := img.At(int(1100*sc), int(y*sc)).RGBA()
+			for i, pt := range [][2]float32{{1100, 60}, {100, 780}} {
+				r, g, b, _ := img.At(int(pt[0]*sc), int(pt[1]*sc)).RGBA()
 				px[i] = [3]uint32{r, g, b}
 			}
 			return px
@@ -317,10 +323,9 @@ func TestNowPlayingSlidesUpUnlessItGrows(t *testing.T) {
 		t.Fatalf("growing, the top right changed at once: %v to %v", before[0], during[0])
 	}
 	before, during, below := opening(false)
-	// 背景比底层播放器更暗，半透明时颜色会介于两者之间。
-	light := func(px [3]uint32) uint32 { return (px[0] + px[1] + px[2]) / 3 }
-	if light(during[1]) > light(before[1])/2 {
-		t.Errorf("sliding, the bottom right went from %v to only %v: not covered, or not yet all there", before[1], during[1])
+	// 从底部滑入时，半途的侧栏下角已被纸面覆盖，颜色不再等于外壳。
+	if during[1] == before[1] {
+		t.Errorf("sliding, the bottom left stayed %v: not covered, or not yet moving", before[1])
 	}
 	if below < 100 {
 		t.Errorf("sliding, the queue was only %v below its place", below)

@@ -155,6 +155,9 @@ func SpreadWords(text string, start, end time.Duration) []Word {
 			if cur.Len() > 0 {
 				cur.WriteRune(' ')
 				flush()
+			} else if n := len(words); n > 0 && !strings.HasSuffix(words[n-1], " ") {
+				// 中日韩字逐字成词后，词间空白挂在前一个词上，避免显示时粘连。
+				words[n-1] += " "
 			}
 		case isCJK(r):
 			flush()

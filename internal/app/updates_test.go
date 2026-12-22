@@ -75,7 +75,7 @@ func TestUpdatesDownloadInBackground(t *testing.T) {
 	}
 }
 
-// 手动检查失败留在设置里，并给出可重试的就地提示；后台失败保持安静。
+// 手动检查失败留在设置里，并给出可重试的就地提示；后台失败不留下错误也不弹提示。
 func TestUpdateErrorsStayQuietInBackground(t *testing.T) {
 	failing := func(context.Context) (*mygo.Update, error) { return nil, errors.New("offline") }
 	fakeUpdates(t, true, failing, nil)
@@ -83,8 +83,8 @@ func TestUpdateErrorsStayQuietInBackground(t *testing.T) {
 	ch := posts(a)
 	a.checkUpdates(false)
 	settleUpdate(t, a, ch)
-	if a.upd.checking || a.upd.err == "" {
-		t.Fatalf("state %+v", a.upd)
+	if a.upd.checking || a.upd.err != "" {
+		t.Fatalf("background failure state %+v", a.upd)
 	}
 	if a.toast != "" || a.settingsToast != "" {
 		t.Fatalf("a background failure toasted %q", a.toast)
@@ -99,6 +99,35 @@ func TestUpdateErrorsStayQuietInBackground(t *testing.T) {
 	}
 	if b.upd.unsupported {
 		t.Fatal("a supported build was marked unsupported")
+	}
+}
+
+// 检查与下载使用独立超时：检查有界，下载给慢速代理留足时间，避免仍在传输时被中途取消。
+func TestUpdateCheckAndInstallTimeoutBudgets(t *testing.T) {
+	var checkLeft, installLeft time.Duration
+	fakeUpdates(t, true,
+		func(ctx context.Context) (*mygo.Update, error) {
+			if deadline, ok := ctx.Deadline(); ok {
+				checkLeft = time.Until(deadline)
+			}
+			return &mygo.Update{Version: "0.4.0"}, nil
+		},
+		func(ctx context.Context, _ *mygo.Update, _ func(int64, int64)) error {
+			if deadline, ok := ctx.Deadline(); ok {
+				installLeft = time.Until(deadline)
+			}
+			return nil
+		},
+	)
+	a := newTestApp()
+	ch := posts(a)
+	a.checkUpdates(false)
+	settleUpdate(t, a, ch)
+	if checkLeft < 60*time.Second || checkLeft > 2*time.Minute {
+		t.Fatalf("update check timeout = %s", checkLeft)
+	}
+	if installLeft < 20*time.Minute {
+		t.Fatalf("update install timeout too short: %s", installLeft)
 	}
 }
 

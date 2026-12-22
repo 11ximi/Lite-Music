@@ -33,9 +33,15 @@ func wallApp(t *testing.T, n, at int) (*app, *ui.Tester) {
 	return a, tt
 }
 
-// find 查找指定歌曲封面的位置，未构建时使测试失败。
+// find 查找指定歌曲封面的位置，未构建时使测试失败。标题栏也显示当前歌名，
+// 因此按 112 DIP 方形封面筛选出墙面卡片。
 func find(t *testing.T, tt *ui.Tester, s string) ui.Rect {
 	t.Helper()
+	for _, n := range tt.AccessAll() {
+		if n.Name == s && n.Bounds.W > wallTile-2 && n.Bounds.W < wallTile+2 && n.Bounds.H > wallTile-2 && n.Bounds.H < wallTile+2 {
+			return n.Bounds
+		}
+	}
 	r, ok := tt.Find(s)
 	if !ok {
 		t.Fatalf("no cover of %s", s)
@@ -63,31 +69,24 @@ func TestWallPlaysTheCoverClicked(t *testing.T) {
 	}
 }
 
-// 播放时行随音乐摆动，点击命中应按实际显示位置计算，特别是远离静止位置的边缘。
-func TestWallPlaysTheCoverSwaying(t *testing.T) {
+// 播放期间墙面卡片保持静止，点击命中与静止位置一致，不会随时间摇摆。
+func TestWallKeepsTilesStill(t *testing.T) {
 	a, tt := wallApp(t, 300, 0)
 	a.pl.Hold(0) // 播放中
 	a.playChanged()
-	for range 8 {
+	r := find(t, tt, "歌005")
+	for range 5 {
 		tt.Advance(time.Second)
 		tt.Frame()
-		r := find(t, tt, "歌005")
-		sway := r.X - (a.wallState.shown.X + a.wallState.pan.X + 5*wallPitch)
-		if sway > -12 && sway < 12 {
-			continue
+		if moved := find(t, tt, "歌005"); moved != r {
+			t.Fatalf("tile moved while playing from %v to %v", r, moved)
 		}
-		x := r.X + 4 // 所在行最先出现的边缘
-		if sway > 0 {
-			x = r.X + r.W - 4
-		}
-		tt.ClickAt(ui.Point{X: x, Y: r.Y + r.H/2})
-		tt.Frame()
-		if got := a.pl.Current().Name; got != "歌005" {
-			t.Fatalf("clicked at its edge, swayed %v, played %s", sway, got)
-		}
-		return
 	}
-	t.Fatal("the rows never swayed")
+	tt.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + r.H/2})
+	tt.Frame()
+	if got := a.pl.Current().Name; got != "歌005" {
+		t.Fatalf("clicked at its edge, played %s", got)
+	}
 }
 
 // 甩动后继续惯性滑行，到边缘停止而不越界。

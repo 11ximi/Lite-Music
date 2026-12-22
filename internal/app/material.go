@@ -9,15 +9,22 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// 窗口先创建为支持材质的透明表面，再按用户选择切换，保证 Windows 可在运行中启用玻璃。
-const materialBackground = "light-dark(#ffffff, #141416)"
-
 const (
 	// 限制不透明度下限为 0.50，保证在深浅主题和不同桌面背景下侧栏与文字都清晰可读。
 	materialMinOpacity     = 0.50
 	materialMaxOpacity     = 0.95
-	materialDefaultOpacity = 0.78
+	materialDefaultOpacity = 0.72
 	materialOpacityStep    = 0.01
+
+	// 玻璃材质下内容纸面的主题染色不透明度：浅色只轻透一点（0.94），
+	// 深色更明显（0.86）；在滑杆上下限内次级文字对比度仍高于 4.5:1。
+	glassPaperLight = 0.94
+	glassPaperDark  = 0.86
+
+	// 模态与选项弹窗的玻璃承托色不透明度：既不与背后文字混在一起，
+	// 也不用一整块纯色盖住玻璃。
+	glassPanelTintLight = 0.92
+	glassPanelTintDark  = 0.90
 )
 
 // windowMaterialAvailable 报告当前平台是否支持窗口材质（macOS 和 Windows）；测试可替换。
@@ -37,26 +44,37 @@ func initialVibrancy() mygo.Vibrancy {
 	return mygo.VibrancyNone
 }
 
+func (s settings) materialMode() string {
+	if s.WindowMaterial == "" {
+		return "opaque"
+	}
+	return s.WindowMaterial
+}
+
 func (s settings) windowVibrancy() mygo.Vibrancy {
-	if s.WindowMaterial == "glass" && systemVibrancy() {
+	if s.materialMode() == "glass" && systemVibrancy() {
 		return mygo.VibrancyGlass
 	}
 	return mygo.VibrancyNone
 }
 
 func (a *app) applyWindowMaterial() {
-	for _, w := range []*mygo.Window{a.win, a.settingsWin} {
-		if w == nil {
-			continue
-		}
-		w.SetVibrancy(a.settings.windowVibrancy())
+	vib := a.settings.windowVibrancy()
+	mode := a.settings.materialMode()
+	if a.opaqueTheme() {
+		vib, mode = mygo.VibrancyNone, "opaque"
+	}
+	if a.win != nil {
+		a.win.SetVibrancy(vib)
 		bg := materialBackground
-		if a.settings.WindowMaterial == "transparent" || a.settings.WindowMaterial == "glass" {
+		// 只有真正启用了原生透明材质时才设透明底色；Linux 与 Win10 等
+		// 没有系统材质的平台保持不透明，避免首帧/缩放闪烁。
+		if windowMaterialAvailable && !a.opaqueTheme() && (mode == "transparent" || mode == "glass" && systemVibrancy()) {
 			bg = "#00000000"
 		}
-		w.SetBackgroundColor(bg)
+		a.win.SetBackgroundColor(bg)
 	}
-	a.material = a.settings.WindowMaterial
+	a.material = mode
 }
 
 // materialOpacityValue 返回限制在可读范围内的材质不透明度；
@@ -78,36 +96,68 @@ func (s settings) materialStrength() float32 {
 
 // materialAdjustable 报告当前选择的材质是否支持调节不透明度。
 func (s settings) materialAdjustable() bool {
-	return s.WindowMaterial == "glass" || s.WindowMaterial == "transparent"
+	mode := s.materialMode()
+	return mode == "glass" || mode == "transparent"
 }
 
-// materialOpacity 只降低背景的不透明度，文字、封面和控件保持清晰。
-// 侧栏比内容略透，保持层次，同时统一两者的色调。Windows 上有壁纸时侧栏用
-// 自绘玻璃模糊它，玻璃画出来是不透明的，采到半透明的画面会让侧栏比内容暗一截，
-// 所以壁纸铺满窗口时保持不透明。
-func (s settings) materialOpacity(wallpaper bool) (bg, sidebar float32) {
+// materialOpacity 返回内容纸面与外壳的不透明度。
+func (s settings) materialOpacity(wallpaper bool) (paper, sidebar float32) {
 	return s.materialOpacityOf(ui.Current(), wallpaper)
 }
 
-func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (bg, sidebar float32) {
+func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (paper, sidebar float32) {
+	return s.paperOpacityOf(c, c.Theme().Dark, wallpaper), s.shellOpacityOf(c, wallpaper)
+}
+
+// glassBlurAvailable 报告玻璃材质后面是否有可透出的模糊底：系统材质、
+// Windows 自绘玻璃兜底，或窗口内壁纸（外壳自绘玻璃会模糊它）。
+func (s settings) glassBlurAvailable(c *ui.Context, wallpaper bool) bool {
+	if s.materialMode() != "glass" {
+		return false
+	}
+	return c.Vibrancy().Get() || glassFallback || wallpaper
+}
+
+// paperOpacityOf 只让内容纸面透出模糊后的主题环境色；纯透明材质没有模糊
+// 底，纸面保持不透明，避免透出锐利桌面或壁纸干扰文字。
+func (s settings) paperOpacityOf(c *ui.Context, dark, wallpaper bool) float32 {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return 1
+	}
+	if !s.glassBlurAvailable(c, wallpaper) {
+		return 1
+	}
+	if dark {
+		return glassPaperDark
+	}
+	return glassPaperLight
+}
+
+// shellOpacityOf 保留材质不透明度滑杆只作用于窗口外壳的语义。
+func (s settings) shellOpacityOf(c *ui.Context, wallpaper bool) float32 {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return 1
+	}
 	v := float32(s.materialOpacityValue())
-	switch s.WindowMaterial {
+	switch s.materialMode() {
 	case "glass":
 		if wallpaper && glassFallback {
-			return 1, 1
+			return 1
 		}
 		if c.Vibrancy().Get() {
-			return v, max(0.45, v-0.06)
+			return max(0.45, v-0.06)
 		}
 	case "transparent":
 		if s.translucentOf(c) {
 			// 纯透明没有系统模糊和底色提亮/压暗，下限收紧到 0.68，避免对立明暗窗口下文字看不清。
 			t := s.materialStrength()
-			bg = 0.68 + (0.96-0.68)*t
-			return bg, bg - 0.02
+			bg := 0.68 + (0.96-0.68)*t
+			return bg - 0.02
 		}
 	}
-	return 1, 1
+	return 1
 }
 
 // edgeBackground 是滚动边缘叠在页面上的底色。材质模式下页面底色已经半透明，
@@ -129,7 +179,11 @@ func (s settings) translucent() bool {
 }
 
 func (s settings) translucentOf(c *ui.Context) bool {
-	switch s.WindowMaterial {
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return false
+	}
+	switch s.materialMode() {
 	case "glass":
 		return c.Vibrancy().Get()
 	case "transparent":
@@ -143,9 +197,13 @@ func (s settings) materialPalette(p palette, wallpaper bool) palette {
 }
 
 func (s settings) materialPaletteOf(c *ui.Context, p palette, wallpaper bool) palette {
-	bg, sidebar := s.materialOpacityOf(c, wallpaper)
-	p.bg = p.bg.Alpha(bg)
-	p.sidebar = p.sidebar.Alpha(sidebar)
+	if p.opaque {
+		p.bg = p.paper()
+		p.sidebar = p.solidShell()
+		return p
+	}
+	p.bg = p.bg.Alpha(s.paperOpacityOf(c, p.dark, wallpaper))
+	p.sidebar = p.sidebar.Alpha(s.shellOpacityOf(c, wallpaper))
 	return p
 }
 
@@ -153,5 +211,5 @@ func materialDescription() string {
 	if !windowMaterialAvailable {
 		return T("Glass requires system support; otherwise an opaque background is used")
 	}
-	return T("Changes apply immediately; text and controls stay opaque")
+	return T("Adjust the window shell opacity; the content tint stays readable")
 }

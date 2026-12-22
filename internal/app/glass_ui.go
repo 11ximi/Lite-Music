@@ -4,6 +4,7 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo/plugins/glass"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -27,7 +28,7 @@ func glassPanesOf(c *ui.Context, wallpaper bool) bool {
 // 在透明玻璃材质下，将材质不透明度映射为着色器玻璃的清晰度与底色着色，让
 // Windows 10 和壁纸模式同样响应同一滑杆，同时保留足够的模糊和对比度。
 func sidebarGlass(p palette, wallpaper bool, s settings) ui.Material {
-	if s.WindowMaterial != "glass" {
+	if s.materialMode() != "glass" {
 		if wallpaper {
 			return glass.Glass{}
 		}
@@ -37,8 +38,8 @@ func sidebarGlass(p palette, wallpaper bool, s settings) ui.Material {
 	if wallpaper {
 		const defaultT = float32((materialDefaultOpacity - materialMinOpacity) / (materialMaxOpacity - materialMinOpacity))
 		if t < defaultT {
-			// 上限取 0.4（模糊约 6 DIP 以上），调到最透时壁纸仍保持足够磨砂，不干扰侧栏文字。
-			clarity := (1 - t/defaultT) * 0.4
+			// 共享外壳比独立侧栏面积更大，上限取 0.2，低不透明度下也保持足够的壁纸压暗与模糊。
+			clarity := (1 - t/defaultT) * 0.2
 			return glass.Glass{Clarity: clarity}
 		}
 		extra := (t - defaultT) / (1 - defaultT)
@@ -51,4 +52,72 @@ func sidebarGlass(p palette, wallpaper bool, s settings) ui.Material {
 		Tint:    p.sidebar.Alpha(0.55 + 0.40*t),
 		Clarity: 0.45 * (1 - t),
 	}
+}
+
+// wallpaperShellMaterial 是壁纸模式下主窗外壳的材质：模糊壁纸后只叠一层
+// 主题染色。官方玻璃的固定明度映射和整窗染色会把照片色相压成接近纯色，
+// 改由可见度控制染色强度，既让壁纸真正可见，也保证次级文字在条纹壁纸上
+// 仍保持足够对比度。
+type wallpaperShellMaterial struct {
+	blur float32
+	wash style.Color
+}
+
+func (m wallpaperShellMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	glass.Blur{Radius: m.blur}.PaintMaterial(p, box, radii)
+	p.FillRadii(box, radii, m.wash)
+}
+
+// wallpaperShell 按当前可见度和材质不透明度计算壁纸外壳的模糊与染色。
+// 可见度越高，壁纸越显色，染色也随之加重以维持文字可读；材质不透明度
+// 只在该范围内轻微改变染色，避免低不透明度时失去对比度。
+func wallpaperShell(p palette, s settings, visibility float64) ui.Material {
+	v := float32(max(0, min(visibility, 0.5)))
+	wash := 0.25 + 1.2*v
+	t := s.materialStrength()
+	wash *= 0.95 + 0.10*t
+	return wallpaperShellMaterial{
+		blur: 16,
+		wash: p.wallpaperWash().Alpha(min(wash, 0.9)),
+	}
+}
+
+// panelTintAlpha 返回模态与浮层承托色的不透明度：浅色稍实、深色稍透，
+// 让背景只留下环境色而不会和面板文字混在一起。
+func panelTintAlpha(dark bool) float32 {
+	if dark {
+		return glassPanelTintDark
+	}
+	return glassPanelTintLight
+}
+
+// glassPanelMaterial 返回模态与浮层选项面板的玻璃材质。玻璃关闭、透明
+// 降低或高对比时返回 nil，由面板自己的不透明主题面兜底。
+func (a *app) glassPanelMaterial(c *ui.Context, p palette) ui.Material {
+	if !windowMaterialAvailable || !a.settings.materialAdjustable() || a.opaqueTheme() {
+		return nil
+	}
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return nil
+	}
+	return glass.Glass{Tint: p.raised.Alpha(panelTintAlpha(p.dark))}
+}
+
+// floatingGlassMaterial 让已打开的浮层选项面板跟随主题与偏好更新材质。
+func (a *app) floatingGlassMaterial(c *ui.Context, pal func() palette) func() ui.Material {
+	return func() ui.Material {
+		a.watchModel()
+		return a.glassPanelMaterial(c, pal())
+	}
+}
+
+// settingsModalGlass 报告设置模态是否启用玻璃：只有玻璃/透明材质且未开启
+// 透明降低或高对比时生效。
+func (a *app) settingsModalGlass(c *ui.Context) bool {
+	if !windowMaterialAvailable || !a.settings.materialAdjustable() || a.opaqueTheme() {
+		return false
+	}
+	prefs := c.Preferences()
+	return !prefs.ReduceTransparency && !prefs.HighContrast
 }

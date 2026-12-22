@@ -21,6 +21,7 @@ func (a *app) songMenu(tr *music.Track, size float32, color s.Color) ui.Element 
 // songItems 为更多按钮或右击菜单提供复制、下载、详情页和歌单操作，并按音源能力过滤。
 func (a *app) songItems(tr *music.Track, pid string) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
+		a.styleMenu(m)
 		lib := a.trackLib(tr)
 		if a.pl.Radio() == "" && !tr.Unavailable && !sameTrack(a.pl.Current(), tr) {
 			// 菜单项在构建列表时执行，推迟到下一帧再加入队列。

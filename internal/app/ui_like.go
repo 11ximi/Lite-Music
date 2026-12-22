@@ -205,9 +205,19 @@ func takeLikeAnim(a *app, trackID string, now time.Time) (burstAt time.Time, pop
 	return time.Time{}, 0
 }
 
+// likeButtonListContext 为列表中的喜欢按钮提供唯一名称，并让未喜欢的心形静止时隐藏但保留键盘可达。
+type likeButtonListContext struct {
+	name   string
+	hidden func() bool
+}
+
 // likeButton 按音源能力显示心形按钮，喜欢时弹跳并播放圆环和彩屑，取消时轻微收缩。
-func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Element {
+func (a *app) likeButton(tr *music.Track, size float32, color s.Color, contexts ...likeButtonListContext) ui.Element {
 	c := ui.Current()
+	var context likeButtonListContext
+	if len(contexts) > 0 {
+		context = contexts[0]
+	}
 	lib := a.trackLib(tr)
 	if !lib.canLike(tr) {
 		return ui.Element{}
@@ -227,12 +237,27 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 	burst := ui.NewSignal(initBurst)
 
 	// 爆发动画放在外层，避免随心形弹跳缩放。
-	wrap := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
+	wrapAttrs := []s.Attr{s.Align(s.Center), s.Justify(s.Center)}
+	if context.hidden != nil {
+		wrapAttrs = append(wrapAttrs, s.Opacity(func() float32 {
+			if context.hidden() {
+				return 0
+			}
+			return 1
+		}))
+	}
+	wrap := ui.Box().Style(wrapAttrs...)
 	var b ui.Element
 	wrap.Children(func() {
 		b = roundButton(size, color, T("Like")).Label(func() string {
 			if isLiked() {
+				if context.name != "" {
+					return Tf("Unlike %s", context.name)
+				}
 				return T("Unlike")
+			}
+			if context.name != "" {
+				return Tf("Like %s", context.name)
 			}
 			return T("Like")
 		}).Style(
@@ -251,6 +276,9 @@ func (a *app) likeButton(tr *music.Track, size float32, color s.Color) ui.Elemen
 				ui.Icon(iconHeart).Style(s.Width(size), s.Height(size))
 			})
 		})
+		if context.hidden != nil {
+			b.PassThrough(context.hidden)
+		}
 	})
 	b.OnClick(func() {
 		liked := a.isLiked(&track)
