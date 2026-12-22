@@ -245,3 +245,34 @@ func TestAuditFontRowScalesWithText(t *testing.T) {
 		t.Fatalf("apply button off layout: %+v ok=%v", apply.Bounds, ok)
 	}
 }
+
+func TestAuditSavedAlbumsDeduplicatesAndKeepsOffset(t *testing.T) {
+	a := newTestApp()
+	ch := posts(a)
+	fake(a).savedAlbums = func(offset int) (*music.AlbumList, error) {
+		switch offset {
+		case 0:
+			return &music.AlbumList{Albums: []music.Album{{ID: "a"}, {ID: "b"}, {ID: "c"}}, More: true}, nil
+		case 3:
+			return &music.AlbumList{Albums: []music.Album{{ID: "c"}, {ID: "d"}, {ID: "e"}}, More: false}, nil
+		default:
+			t.Fatalf("unexpected offset %d", offset)
+			return nil, nil
+		}
+	}
+	a.route = route{page: pageSavedAlbums, src: "fake"}
+	a.loadSavedAlbums(a.library)
+	runPost(t, ch)
+	if a.library.savedAlbumsOffset != 3 || len(a.library.savedAlbums) != 3 {
+		t.Fatalf("first page: len=%d offset=%d", len(a.library.savedAlbums), a.library.savedAlbumsOffset)
+	}
+	a.loadSavedAlbums(a.library)
+	runPost(t, ch)
+	got := make([]string, len(a.library.savedAlbums))
+	for i, al := range a.library.savedAlbums {
+		got[i] = al.ID
+	}
+	if strings.Join(got, ",") != "a,b,c,d,e" || a.library.savedAlbumsOffset != 6 || a.library.savedAlbumsPaged.more {
+		t.Fatalf("second page: %v offset=%d more=%v", got, a.library.savedAlbumsOffset, a.library.savedAlbumsPaged.more)
+	}
+}
