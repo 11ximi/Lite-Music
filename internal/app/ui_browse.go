@@ -215,7 +215,7 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 		ui.Text(sec.Title).Style(style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		if pageID == "" && len(sec.Playlists) > 0 {
 			loading := a.library.homeLoading
-			refresh := actionIconButton(iconRefresh, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
+			refresh := actionSquareButton(a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
 			refresh.Children(func() {
 				// 加载时转圈，让点击后的重新请求看得见。
 				if loading {
