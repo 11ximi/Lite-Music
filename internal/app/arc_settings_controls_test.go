@@ -284,7 +284,6 @@ func TestArcInterfaceFontDropdownScrollsWithinWindow(t *testing.T) {
 	settled(tt)
 	if a.settings.InterfaceFont != "" {
 		t.Fatalf("font was not reset: %q", a.settings.InterfaceFont)
-
 	}
 }
 

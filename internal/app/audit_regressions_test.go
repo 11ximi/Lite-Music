@@ -276,3 +276,43 @@ func TestAuditSavedAlbumsDeduplicatesAndKeepsOffset(t *testing.T) {
 		t.Fatalf("second page: %v offset=%d more=%v", got, a.library.savedAlbumsOffset, a.library.savedAlbumsPaged.more)
 	}
 }
+
+func TestAuditDialogScrollKeysDoNotStealFocusedInput(t *testing.T) {
+	a := newTestApp()
+	a.pal = paletteFor(ui.LightTheme())
+	value := ui.NewSignal("")
+	open := ui.NewSignal(true)
+	tt := newTester(t, func() {
+		th := ui.LightTheme()
+		applyTheme(th, a.pal)
+		c := ui.Current()
+		ui.Themed(th).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.DialogBase(open, func(backdrop, panel ui.Element) {
+				panel.Key("probe").Label("Probe Dialog")
+				a.dialogShell(c, a.pal, panel, 360, "probe-input-body", func() {
+					ui.TextInput(value).Key("probe-input").Label("Name")
+					ui.Box().Style(style.Height(800))
+				}, nil, func() {
+					ui.ButtonBase().Key("ok").Label("OK").Style(style.Width(80), style.Height(40)).OnClick(func() {})
+				})
+			})
+		})
+	}, 480, 320)
+	settled(tt)
+	if err := tt.Focus("Name"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("abc")
+	tt.Key(0, ui.KeyHome)
+	tt.Type("X")
+	tt.Frame()
+	if value.Peek() != "Xabc" {
+		t.Fatalf("Home key was stolen from focused input: %q", value.Peek())
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Type("!")
+	tt.Frame()
+	if value.Peek() != "Xabc!" {
+		t.Fatalf("End key was stolen from focused input: %q", value.Peek())
+	}
+}
