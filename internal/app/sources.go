@@ -54,9 +54,10 @@ type library struct {
 	caps    map[string]bool // 音源支持的能力
 	started bool            // 已请求过列表内容
 
-	account      *music.Account
-	accountBusy  bool // 正在查询账号
-	accountAsked bool // 已确认账号或查询失败
+	account          *music.Account
+	accountBusy      bool   // 正在查询账号
+	accountAsked     bool   // 已确认账号或查询失败
+	signInGeneration uint64 // 同一音源重新发起登录后丢弃旧结果。
 	// needsSignIn 和 needsSetup 记录音源要求登录或设置，asked 防止重复自动跳转。
 	needsSignIn, needsSetup bool
 	askedSignIn, askedSetup bool
@@ -104,8 +105,10 @@ type library struct {
 	stationsOnce bool
 	stationsErr  string
 
-	savedAlbums      []music.Album
-	savedAlbumsPaged paged
+	savedAlbums           []music.Album
+	savedAlbumsPaged      paged
+	savedAlbumsOffset     int
+	savedAlbumsGeneration uint64
 
 	purchasedAlbums      []music.Album
 	purchasedAlbumsPaged paged
@@ -123,7 +126,9 @@ func newLibrary(src music.Source) *library {
 func (l *library) forget() {
 	l.homeGeneration++
 	l.contentGeneration++
+	l.savedAlbumsGeneration++
 	l.homeLoading = false
+	l.accountBusy = false
 	l.playlists = map[string]*music.Playlist{}
 	l.loadingPl = map[string]bool{}
 	l.playAfterLoad = map[string]bool{}
@@ -136,11 +141,11 @@ func (l *library) forget() {
 	l.browses = map[string]*browseData{}
 	l.searches = map[route]*searchData{}
 	l.liked = nil
-	l.likedList, l.likedPaged, l.likedAt = nil, paged{}, time.Time{}
-	l.savedAlbums, l.savedAlbumsPaged = nil, paged{}
+	l.likedList, l.likedPaged, l.likedAt, l.likedFresh = nil, paged{}, time.Time{}, false
+	l.savedAlbums, l.savedAlbumsPaged, l.savedAlbumsOffset = nil, paged{}, 0
 	l.forgetPurchasedAlbums()
-	l.subscribed, l.subscribedOnce = nil, false
-	l.stations, l.stationsOnce = nil, false
+	l.subscribed, l.subscribedOnce, l.subscribedBusy, l.subscribedErr = nil, false, false, ""
+	l.stations, l.stationsOnce, l.stationsBusy, l.stationsErr = nil, false, false, ""
 }
 
 func (l *library) can(what string) bool { return l != nil && l.caps[what] }
@@ -212,7 +217,7 @@ func (a *app) activate(lib *library) {
 		a.navScroll.ScrollTo(0, 0)
 	}
 	a.settings.Source = lib.id
-	a.settings.save()
+	a.saveSettings()
 	a.dismissSuggestions()
 	a.accountOpen = false
 	a.startLibrary(lib)

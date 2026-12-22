@@ -2,12 +2,14 @@ package app
 
 import (
 	"math"
+	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
+	"github.com/YisuCoder/Lite-Music/internal/music"
 )
 
 // 封面墙显示队列，支持全向拖动、甩动惯性和触控板跟手滚动，点击封面播放；
@@ -118,12 +120,13 @@ func (a *app) wallSong(l npLayout, p palette) {
 		a.watchModel()
 		a.watchPlay()
 		lyricTick.Get()
+		active := c.WindowActive().Get()
 		if lyricCancel != nil {
 			lyricCancel()
 			lyricCancel = nil
 		}
 		lines, _ := pl.Lyrics()
-		if len(lines) == 0 || !pl.Playing() {
+		if len(lines) == 0 || !pl.Playing() || !active {
 			return
 		}
 		pos := pl.Position()
@@ -432,38 +435,38 @@ func (a *app) wall(w, h float32, _ func() float32, p palette) {
 					s.Width(func() s.Length { return s.Px(float32(layoutFn().cols) * wallPitch) }),
 					s.Height(wallTile),
 				)
-				tileIndices := ui.NewMemoFunc(func() []int {
+				tileItems := ui.NewMemoFunc(func() []wallTileItem {
 					a.watchModel()
 					a.watchPlay()
 					cr := visibleCols.Get()
 					l := layoutFn()
-					qLen := len(pl.Queue())
+					queue := pl.Queue()
 					if cr.c0 > cr.c1 {
 						return nil
 					}
-					out := make([]int, 0, cr.c1-cr.c0+1)
+					out := make([]wallTileItem, 0, cr.c1-cr.c0+1)
 					for col := cr.c0; col <= cr.c1; col++ {
 						i := r*l.cols + col
-						if i >= qLen {
+						if i >= len(queue) {
 							break
 						}
-						out = append(out, i)
+						out = append(out, wallTileItem{index: i, track: queue[i]})
 					}
 					return out
-				}, func(a, b []int) bool {
+				}, func(a, b []wallTileItem) bool {
 					if len(a) != len(b) {
 						return false
 					}
 					for i := range a {
-						if a[i] != b[i] {
+						if a[i].index != b[i].index || !reflect.DeepEqual(a[i].track, b[i].track) {
 							return false
 						}
 					}
 					return true
 				})
 				row.Children(func() {
-					ui.For(tileIndices, func(i int) int { return i }, func(i int) {
-						a.wallTile(i, r, layoutFn, playingIdxFn, hoverSig, p)
+					ui.For(tileItems, func(item wallTileItem) int { return item.index }, func(item wallTileItem) {
+						a.wallTile(item.index, item.track, r, layoutFn, playingIdxFn, hoverSig, p)
 					})
 				})
 			})
@@ -471,16 +474,16 @@ func (a *app) wall(w, h float32, _ func() float32, p palette) {
 	})
 }
 
-// wallRow 为行提供稳定键。
+// wallRow 为行提供稳定键；wallTileItem 携带曲目快照，队列替换后同一位置的
+// 卡片也必须重建，不能继续显示旧标题、封面与右键菜单。
 type wallRow int
 
-func (a *app) wallTile(i, r int, layoutFn func() wallLayout, playingIdxFn func() int, hoverSig *ui.Signal[int], p palette) {
-	pl := a.pl
-	queue := pl.Queue()
-	if i < 0 || i >= len(queue) {
-		return
-	}
-	tr := queue[i]
+type wallTileItem struct {
+	index int
+	track music.Track
+}
+
+func (a *app) wallTile(i int, tr music.Track, r int, layoutFn func() wallLayout, playingIdxFn func() int, hoverSig *ui.Signal[int], p palette) {
 	playing := func() bool { return playingIdxFn() == i }
 	hovered := func() bool { return hoverSig.Get() == i }
 	attrs := []s.Attr{

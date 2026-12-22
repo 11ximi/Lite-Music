@@ -249,8 +249,9 @@ func (a *app) tickTimes() {
 	ui.Effect(func() {
 		a.watchPlay()
 		tick.Get()
+		active := c.WindowActive().Get()
 		stop()
-		if !a.pl.Playing() || !a.pl.Ready() {
+		if !a.pl.Playing() || !a.pl.Ready() || !active {
 			a.audioWall = time.Time{}
 			return
 		}

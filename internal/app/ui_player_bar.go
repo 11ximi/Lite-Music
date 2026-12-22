@@ -135,15 +135,19 @@ func (a *app) barInfo() {
 	type infoKey struct {
 		id, source, name, cover, err string
 		loading, canLike             bool
+		lang                         string
 	}
 	ui.DynamicOn(func() infoKey {
 		a.watchPlay()
 		a.watchModel()
+		k := infoKey{lang: a.settings.Language}
 		tr := a.pl.Current()
 		if tr == nil {
-			return infoKey{}
+			return k
 		}
-		return infoKey{tr.ID, tr.Source, tr.Name, tr.Album.ImageURL, a.pl.Err(), a.pl.Loading(), a.trackLib(tr).canLike(tr)}
+		k.id, k.source, k.name, k.cover, k.err = tr.ID, tr.Source, tr.Name, tr.Album.ImageURL, a.pl.Err()
+		k.loading, k.canLike = a.pl.Loading(), a.trackLib(tr).canLike(tr)
+		return k
 	}, func(k infoKey) {
 		tr := a.pl.Current()
 		ui.Row().Key("track-info").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4), style.Align(style.Center)).Children(func() {
@@ -294,7 +298,15 @@ func (a *app) playerBar() {
 	c := ui.Current()
 	a.tickTimes()
 	ui.Watch(func() float32 { return textScaleNow(c) }, func(scale, _ float32) { a.barLayout = barLayoutAt(scale) })
-	ui.DynamicOn(func() palette { a.watchModel(); c.Theme(); return a.pal }, func(p palette) { a.playerBarBody(p) })
+	type barKey struct {
+		pal  palette
+		lang string
+	}
+	ui.DynamicOn(func() barKey {
+		a.watchModel()
+		c.Theme()
+		return barKey{pal: a.pal, lang: a.settings.Language}
+	}, func(k barKey) { a.playerBarBody(k.pal) })
 }
 
 func barInnerWidthFor(width float32) float32 {

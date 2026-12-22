@@ -117,9 +117,13 @@ func (a *app) loadStations(lib *library) {
 		return
 	}
 	lib.stationsBusy = true
+	generation := lib.contentGeneration
 	go func() {
 		stations, err := lib.src.Stations()
 		a.post(func() {
+			if lib.contentGeneration != generation {
+				return
+			}
 			lib.stationsBusy = false
 			if err != nil {
 				lib.stationsErr = a.problem(lib, err, T("Couldn't load the stations"))

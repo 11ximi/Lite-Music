@@ -172,7 +172,7 @@ func (n *notch) greet() {
 		return
 	}
 	s.NotchGreeted = true
-	s.save()
+	n.a.saveSettings()
 	n.hello = true
 	n.changed()
 	if n.win == nil {
@@ -228,7 +228,7 @@ func (n *notch) bye() {
 func (n *notch) keep() {
 	n.hello = false
 	n.a.settings.Notch = true
-	n.a.settings.save()
+	n.a.saveSettings()
 	n.a.modelChanged()
 	n.setEnabled(true)
 }

@@ -128,7 +128,7 @@ func (a *app) startQuiet(trFn func() *music.Track, linesFn func() ([]lyrics.Line
 		} else if !init {
 			shown.Set(false)
 		}
-		if pl.Playing() && next > 0 {
+		if pl.Playing() && next > 0 && c.WindowActive().Peek() {
 			cancel = c.After(next+20*time.Millisecond, func() {
 				tick.Set(tick.Peek() + 1)
 			})
@@ -138,7 +138,11 @@ func (a *app) startQuiet(trFn func() *music.Track, linesFn func() ([]lyrics.Line
 	untrack(func() { sync(true) })
 
 	ui.Watch(func() uint64 {
-		return a.watchModel() ^ (a.watchPlay() << 1) ^ (tick.Get() << 2)
+		active := uint64(0)
+		if c.WindowActive().Get() {
+			active = 1
+		}
+		return a.watchModel() ^ (a.watchPlay() << 1) ^ (tick.Get() << 2) ^ (active << 3)
 	}, func(_, _ uint64) {
 		sync(false)
 	})

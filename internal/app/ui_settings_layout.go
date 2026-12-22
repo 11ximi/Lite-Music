@@ -116,47 +116,47 @@ func settingsDefaultControlWidth(_ *ui.Context, scale float32) float32 {
 	return 170 * scale
 }
 
-func settingsMeasuredWidth(labels []string, fontSize, scale, minWidth, extra float32) float32 {
+func settingsMeasuredWidth(c *ui.Context, labels []string, fontSize, scale, minWidth, extra float32) float32 {
 	w := minWidth * scale
 	for _, label := range labels {
-		w = max(w, measureTextWidth(label, fontSize*scale)+extra)
+		w = max(w, measureTextWidthFor(c, label, fontSize*scale)+extra)
 	}
 	return float32(math.Ceil(float64(w)))
 }
 
 func settingsChoiceWidth(c *ui.Context, scale float32, labels []string) float32 {
-	return settingsMeasuredWidth(labels, 13, scale, 170, 46)
+	return settingsMeasuredWidth(c, labels, 13, scale, 170, 46)
 }
 
 func settingsChoiceWidthFn(labels []string) func(*ui.Context, float32) float32 {
-	return func(_ *ui.Context, scale float32) float32 {
-		return settingsMeasuredWidth(labels, 13, scale, 170, 46)
+	return func(c *ui.Context, scale float32) float32 {
+		return settingsMeasuredWidth(c, labels, 13, scale, 170, 46)
 	}
 }
 
-func settingsSegmentedNatural(scale float32, labels []string) float32 {
+func settingsSegmentedNatural(c *ui.Context, scale float32, labels []string) float32 {
 	total := float32(10) // group padding, gaps and border.
 	for _, label := range labels {
-		total += measureTextWidth(label, 13*scale) + 26
+		total += measureTextWidthFor(c, label, 13*scale) + 26
 	}
 	return float32(math.Ceil(float64(total)))
 }
 
-func settingsSegmentedFillWidth(scale float32, labels []string) float32 {
+func settingsSegmentedFillWidth(c *ui.Context, scale float32, labels []string) float32 {
 	maxLabel := float32(0)
 	for _, label := range labels {
-		maxLabel = max(maxLabel, measureTextWidth(label, 13*scale))
+		maxLabel = max(maxLabel, measureTextWidthFor(c, label, 13*scale))
 	}
 	return float32(math.Ceil(float64(max(170*scale, 10+float32(len(labels))*(maxLabel+26)))))
 }
 
-func settingsSegmentedWidth(scale float32, labels []string) float32 {
-	return settingsSegmentedFillWidth(scale, labels)
+func settingsSegmentedWidth(c *ui.Context, scale float32, labels []string) float32 {
+	return settingsSegmentedFillWidth(c, scale, labels)
 }
 
 func settingsSegmentedWidthFn(labels []string) func(*ui.Context, float32) float32 {
-	return func(_ *ui.Context, scale float32) float32 {
-		return settingsSegmentedWidth(scale, labels)
+	return func(c *ui.Context, scale float32) float32 {
+		return settingsSegmentedWidth(c, scale, labels)
 	}
 }
 
@@ -169,12 +169,12 @@ func (a *app) settingsSegmentedLayout(c *ui.Context, labels []string) (float32, 
 	scale := textScaleNow(c)
 	inner := a.settingsRowInnerWidth(c)
 	if len(labels) <= 2 {
-		w := min(settingsSegmentedFillWidth(scale, labels), inner)
+		w := min(settingsSegmentedFillWidth(c, scale, labels), inner)
 		avail := w - 4 - 4*float32(len(labels)-1) - 2
 		share := avail/float32(len(labels)) - 24
 		fill := len(labels) > 0
 		for _, label := range labels {
-			if measureTextWidth(label, 13*scale)+2 > share {
+			if measureTextWidthFor(c, label, 13*scale)+2 > share {
 				fill = false
 				break
 			}
@@ -183,11 +183,11 @@ func (a *app) settingsSegmentedLayout(c *ui.Context, labels []string) (float32, 
 			return w, true
 		}
 	}
-	return min(settingsSegmentedNatural(scale, labels), inner), false
+	return min(settingsSegmentedNatural(c, scale, labels), inner), false
 }
 
-func settingsActionWidth(label string, fontSize, scale float32) float32 {
-	return float32(math.Ceil(float64(max(64, measureTextWidth(label, fontSize*scale)+30))))
+func settingsActionWidth(c *ui.Context, label string, fontSize, scale float32) float32 {
+	return float32(math.Ceil(float64(max(64, measureTextWidthFor(c, label, fontSize*scale)+30))))
 }
 
 func settingsLabelBlock(label, desc string, feedback func() string, pal *ui.Signal[palette]) func() {
