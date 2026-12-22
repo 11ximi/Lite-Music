@@ -4,6 +4,24 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
+本次补丁修复 0.4.0 发布后反馈的问题，并完成 MyGo 1.0 迁移与 Arc 2.0 改造的发布后全面审计。
+
+### Fixed
+
+- 推荐歌单刷新按钮不再重复显示两个刷新图标（[#51](https://github.com/11ximi/Lite-Music/pull/51)）。
+- 界面字体选择器：下拉弹层限制在设置弹窗与窗口内并支持滚动，保持字体输入框可读，选项行随系统文本缩放，滚动条不再压住边框；已保存自定义字体时「恢复默认」按钮不再挤压输入框（[#52](https://github.com/11ximi/Lite-Music/pull/52)）。
+- 设置与弹窗：滑杆使用真实步进；设置 Select 弹层支持滚动；控件宽度按当前界面字体测量；保存设置失败通过错误槽与 Toast 提示并在成功后清除；Glass 设置模态应用主题染色；长错误提示不再挤出弹窗操作按钮；弹窗滚动键不抢占焦点输入框的 Home/End（[#53](https://github.com/11ximi/Lite-Music/pull/53)）。
+- 账号与异步状态：切换或退出账号时清空私人缓存并丢弃迟到响应；重新发起登录不会覆盖新账号；账号行跟随音源切换；收藏专辑分页去重并保持偏移量（[#53](https://github.com/11ximi/Lite-Music/pull/53)）。
+- 浏览、播放与字幕：播放队列替换后封面墙重建卡片；跨音源同 ID 曲目使用独立封面；字幕滚动跟随当前行；切换界面语言后播放栏与常驻标签刷新；窗口失焦后停止动画与计时器（[#53](https://github.com/11ximi/Lite-Music/pull/53)）。
+
+### Notes
+
+- 本次 tag 流水线使用已配置的 `MYGO_UPDATER_PRIVATE_KEY` 生成签名更新清单、更新归档与增量补丁；Draft 产物需核对六个平台的 `update-<target>.json`、归档、增量补丁与 `SHA256SUMS.txt`，并完成一次真实的检查→下载→验签→安装→重启流程后才可公开。
+- 当前未配置 Apple Developer ID/公证凭据：macOS 安装包为 ad-hoc 签名且未公证，首次打开需手动放行；Windows 安装包暂无代码签名，首次运行可能出现 SmartScreen 提示。
+- 已验证范围：发布前完成 Linux 全量测试、六平台（Windows/macOS/Linux × amd64/arm64）交叉编译与界面截图/产品经理复核；tag 流水线执行 Windows/macOS 平台测试、六平台打包与更新清单校验。Windows 11 真机核心路径、设置 v2 迁移、自动更新端到端流程以及 macOS、Linux、Windows arm64 实机验收尚未在本版本完成，按实际验证范围标注为实验性支持。
+
 ## [0.4.0] - 2026-12-22
 
 本次发布将 MyGo 1.0 迁移、Arc 风格 2.0 界面改造、自动更新与发布流程收口合并至稳定版。
@@ -155,3 +173,4 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 [0.3.0]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.0
 [0.3.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.1
 [0.4.0]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.0
+[0.4.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.1
