@@ -132,10 +132,11 @@ type app struct {
 	settingsSearchBox    ui.Element
 	settingsScroll       *ui.ScrollState
 	settingsNavScroll    *ui.ScrollState
-	shortcutFocus        string // 快捷键按钮当前焦点，用于就地错误反馈
-	settingsToast        string // 设置窗口视口内的一次性提示
-	settingsToastErr     bool   // 当前设置窗口提示是否为错误样式
-	settingsSaveErr      string // 最近一次普通设置保存失败的原因；成功保存后清空
+	shortcutFocus        string  // 快捷键按钮当前焦点，用于就地错误反馈
+	settingsToast        string  // 设置窗口视口内的一次性提示
+	settingsToastErr     bool    // 当前设置窗口提示是否为错误样式
+	settingsToastH       float32 // 设置模态当前 Toast 高度，用于底部留白
+	settingsSaveErr      string  // 最近一次普通设置保存失败的原因；成功保存后清空
 	fontChoices          []string
 	fontChoicesLoaded    bool
 

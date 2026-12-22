@@ -125,6 +125,9 @@ func (b keyBinding) accelerator() string {
 }
 
 func (a *app) shortcutRun(id string) {
+	if a.shortcutRecording() {
+		return
+	}
 	switch id {
 	case "play":
 		a.pl.TogglePlay()

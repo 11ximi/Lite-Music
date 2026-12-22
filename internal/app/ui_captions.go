@@ -127,8 +127,16 @@ func (a *app) captionsNote(text, button string, act func(), errorState ...bool) 
 func (a *app) modelCard() {
 	m := &a.captions.model
 	p := a.pal
+	ui.ScrollView().Key("caption-model-scroll").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
+			a.modelCardBody(m, p)
+		})
+	})
+}
+
+func (a *app) modelCardBody(m *modelState, p palette) {
 	ui.Column().Style(
-		style.Grow(1), style.Justify(style.Center), style.Gap(14), style.Padding(0, 12, 48, 12), style.MaxWidth(440),
+		style.Gap(14), style.Padding(20, 12, 48, 12), style.MaxWidth(440),
 	).Children(func() {
 		ui.Text(T("Captions for Podcasts")).Style(
 			style.FontSize(libraryTextSize(24)), style.FontWeight(700), style.TextColor(p.text),

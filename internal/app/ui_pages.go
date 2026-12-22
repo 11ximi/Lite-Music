@@ -11,7 +11,6 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/local"
 	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/player"
 )
 
 // columns 计算页面可容纳的最少 min 逻辑像素宽卡片列数。
@@ -403,12 +402,26 @@ func (a *app) nowPlayingBars() {
 	color := a.pal.accent
 	ui.Box().Style(style.Width(16), style.Height(14)).Draw(func(p *ui.Painter, r ui.Rect) {
 		lv, live := a.pl.Levels()
+		if !live {
+			drawStaticBars(p, r, 3, color)
+			return
+		}
 		a.rowBars.step(p.Now(), lv, live)
 		drawBars(p, r, &a.rowBars, 4, color, 2.5)
-		if live || a.rowBars.group(0, player.Bands) > 0.01 {
-			p.AnimationFrame()
-		}
+		p.AnimationFrame()
 	})
+}
+
+// drawStaticBars 在暂停/静音时画可识别的静止播放标记，不依赖实时电平形状。
+func drawStaticBars(p *ui.Painter, r ui.Rect, n int, color style.Color) {
+	gap := r.W / float32(n) * 0.38
+	w := (r.W - gap*float32(n-1)) / float32(n)
+	heights := []float32{0.48, 0.86, 0.62}
+	for i := range n {
+		h := r.H * heights[min(i, len(heights)-1)]
+		x := r.X + float32(i)*(w+gap)
+		p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: w, H: h}, color, w/2)
+	}
 }
 
 // imageScale 是封面像素与逻辑尺寸之比。常量按 2 倍屏给出；普通屏上缩小一半，

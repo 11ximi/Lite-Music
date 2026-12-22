@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/YisuCoder/Lite-Music/internal/netease"
 )
 
 func arcHomeTracks(long bool) []music.Track {
@@ -97,6 +99,111 @@ func TestArcNetEaseDiscoverFrames(t *testing.T) {
 			theme = "dark"
 		}
 		saveFrame(t, dir, "arc-netease-discover-"+theme+".png", tt.Image())
+	}
+}
+
+// 网易云首页的喜欢卡片使用第一首喜欢歌曲的封面，列表补上封面后卡片原地更新。
+func TestArcNetEaseLikedCardShowsLikedSongCover(t *testing.T) {
+	a := newTestApp()
+	a.library.id = netease.ID
+	a.route = route{page: pageHome, src: netease.ID}
+	a.library.home = &music.Browse{Sections: []music.Section{{
+		Title: T("Discover"),
+		Links: []music.Link{{Title: T("Daily Picks"), Page: "daily"}},
+	}}}
+	a.library.likedPaged.loaded = true
+	a.library.likedList = []music.Track{song("liked", "Liked First", "Mira")}
+	a.library.likedList[0].Album.ImageURL = "cover:liked"
+	tt := newTester(t, a.view, 1180, 780)
+	settled(tt)
+	before := tt.Image()
+	giveCover(a, "cover:liked", coverImage(style.RGB(20, 60, 200), style.RGB(60, 120, 220)))
+	settled(tt)
+	after := tt.Image()
+	b := after.Bounds()
+	changed := 0
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := max(b.Min.X, int(sidebarWidth+shellInset)); x < b.Max.X; x++ {
+			if before.RGBAAt(x, y) != after.RGBAAt(x, y) {
+				changed++
+			}
+		}
+	}
+	if changed < 2000 {
+		t.Fatalf("喜欢卡片没有显示已加载的封面，变化像素=%d", changed)
+	}
+}
+
+// 两张发现入口平分整行并保持 16:9 大封面，右侧不再空出两列。
+func TestArcNetEaseDiscoverCardsFillWidth(t *testing.T) {
+	a := newTestApp()
+	a.library.id = netease.ID
+	a.route = route{page: pageHome, src: netease.ID}
+	a.library.home = &music.Browse{Sections: []music.Section{{
+		Title: T("Discover"),
+		Links: []music.Link{{Title: T("Daily Picks"), Page: "daily"}},
+	}}}
+	a.library.likedPaged.loaded = true
+	a.library.likedList = []music.Track{song("liked", "Liked First", "Mira")}
+	tt := newTester(t, a.view, 1180, 780)
+	settled(tt)
+	panel, ok := tt.Find(T("Music Library"))
+	if !ok {
+		t.Fatal("main panel missing")
+	}
+	cards := map[string]ui.Rect{}
+	for _, info := range tt.AccessAll() {
+		if info.Role != ui.RoleButton {
+			continue
+		}
+		if info.Name != T("Daily Picks") && info.Name != T("Liked Songs") {
+			continue
+		}
+		if info.Bounds.X < mainContentLeft() {
+			continue // 侧栏同名导航
+		}
+		cards[info.Name] = info.Bounds
+	}
+	daily, okDaily := cards[T("Daily Picks")]
+	liked, okLiked := cards[T("Liked Songs")]
+	if !okDaily || !okLiked {
+		t.Fatalf("发现卡片缺失：%+v", cards)
+	}
+	if math.Abs(float64(daily.W-liked.W)) > 1 {
+		t.Fatalf("两张发现卡不等宽：daily=%+v liked=%+v", daily, liked)
+	}
+	if gap := liked.X - (daily.X + daily.W); math.Abs(float64(gap-20)) > 1 {
+		t.Fatalf("发现卡间距应为 20：%v", gap)
+	}
+	if right := panel.X + panel.W - 24; math.Abs(float64(liked.X+liked.W-right)) > 2 {
+		t.Fatalf("发现卡未铺满行宽：right=%v want=%v liked=%+v panel=%+v", liked.X+liked.W, right, liked, panel)
+	}
+	if daily.H >= daily.W*0.8 {
+		t.Fatalf("发现卡未使用横向 16:9 比例：%+v", daily)
+	}
+}
+
+// 网易云已登录时进入首页会预取喜欢列表，供喜欢卡片显示歌曲数与首曲封面。
+func TestArcNetEaseHomePrefetchesLikedSongs(t *testing.T) {
+	a := newTestApp()
+	a.library.id = netease.ID
+	a.library.account = &music.Account{ID: "7", Name: "Alex"}
+	ch := posts(a)
+	fake(a).liked = func(offset int) (*music.Page, error) {
+		tracks := arcHomeTracks(false)
+		return &music.Page{Tracks: tracks}, nil
+	}
+	a.prefetchLiked(a.library)
+	until(t, ch, func() bool { return a.library.likedPaged.loaded })
+	if len(a.library.likedList) != 3 {
+		t.Fatalf("喜欢列表未预取：%d", len(a.library.likedList))
+	}
+	// 未登录时不请求喜欢列表，避免把错误留在喜欢页。
+	b := newTestApp()
+	b.library.id = netease.ID
+	b.prefetchLiked(b.library)
+	if b.library.likedPaged.loading || b.library.likedPaged.loaded || b.library.likedPaged.err != "" {
+		t.Fatal("未登录时不应预取喜欢列表")
 	}
 }
 

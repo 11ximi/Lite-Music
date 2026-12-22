@@ -92,6 +92,30 @@ func TestWallpaperChooseAndRemove(t *testing.T) {
 	}
 }
 
+// 默认可见度下壁纸也应让外壳明显带上照片色相，而不是被玻璃染色洗成主题纯色。
+func TestWallpaperShowsThroughShellByDefault(t *testing.T) {
+	windowMaterialOn(t)
+	glassFallbackOn(t)
+	a := newTestApp()
+	a.settings.WindowMaterial = "glass"
+	tt := newTester(t, a.view, 880, 580)
+	settled(tt)
+	before := tt.Image().RGBAAt(100, 400)
+	a.wallpaper.bmp = ui.NewBitmap(coverImage(s.RGB(20, 60, 200), s.RGB(20, 60, 200)))
+	a.settings.Wallpaper = "preview.jpg"
+	a.modelChanged()
+	settled(tt)
+	after := tt.Image().RGBAAt(100, 400)
+	if after.A != 255 {
+		t.Fatalf("壁纸外壳未覆盖窗口：alpha=%d", after.A)
+	}
+	beforeBlue := int(before.B) - int(before.R)
+	afterBlue := int(after.B) - int(after.R)
+	if afterBlue < beforeBlue+12 {
+		t.Fatalf("壁纸色相未透出外壳：before=%v after=%v", before, after)
+	}
+}
+
 // 调整壁纸可见度会更新并保存设置，键盘操作也受可见度上限约束。
 func TestWallpaperVisibilityInput(t *testing.T) {
 	a := newTestApp()

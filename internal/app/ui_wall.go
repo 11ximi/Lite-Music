@@ -144,9 +144,14 @@ func (a *app) wallSong(l npLayout, p palette) {
 		s.Width(s.Fill), s.Height(l.wallHeaderH), s.NoShrink(true), s.MinWidth(0),
 		s.Padding(8, 0), s.Gap(16), s.Align(s.Center),
 	).Children(func() {
-		ui.DynamicOn(func() uint64 {
-			return a.watchModel() ^ (a.watchPlay() << 1)
-		}, func(uint64) {
+		ui.DynamicOn(func() npTrackKey {
+			a.watchModel()
+			a.watchPlay()
+			return a.currentTrackKey()
+		}, func(k npTrackKey) {
+			if !k.has {
+				return
+			}
 			tr := pl.Current()
 			if tr == nil {
 				return
@@ -284,18 +289,23 @@ func (a *app) wall(w, h float32, _ func() float32, p palette) {
 		hoverSig := ui.NewSignal(-1)
 
 		hitTile := func(px, py float32) int {
-			if px < 0 || py < 0 || px > w || py > h {
+			// 指针回调拿到的是 wall-plane 局部坐标，可以用整面墙的尺寸，
+			// 不能拿视口宽高提前拒绝滚动后的列/行。
+			if px < 0 || py < 0 {
 				return -1
 			}
-			r := int(py / wallPitch)
-			if py-float32(r)*wallPitch >= wallTile {
-				return -1
-			}
-			col := int(math.Floor(float64(px / wallPitch)))
 			queue := pl.Queue()
 			l := layWall(len(queue), w, h, 0, 0)
+			col := int(math.Floor(float64(px / wallPitch)))
+			r := int(py / wallPitch)
+			if col < 0 || col >= l.cols || r < 0 || r >= l.rows {
+				return -1
+			}
+			if px-float32(col)*wallPitch >= wallTile || py-float32(r)*wallPitch >= wallTile {
+				return -1
+			}
 			i := r*l.cols + col
-			if col >= l.cols || i >= len(queue) || px-float32(col)*wallPitch >= wallTile {
+			if i >= len(queue) {
 				return -1
 			}
 			return i

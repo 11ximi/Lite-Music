@@ -16,35 +16,37 @@ const (
 // settingsActionButton is the single settings action face: 28 DIP high,
 // optional leading icon, asymmetric hover colors and 0.97 press feedback.
 func (a *app) settingsActionButton(pal *ui.Signal[palette], kind settingsButtonKind, key, label string, icon *ui.SVG, disabled func() bool, onClick func()) ui.Element {
-	p := pal.Peek()
 	b := ui.ButtonBase().Key(key).Label(label).Style(
 		style.MinHeight(28), style.Height(style.Auto), style.Padding(4, 10), style.Gap(6),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
 		style.NoShrink(true),
 		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
-		style.FocusVisible(style.BorderColor(p.focus)),
+		style.Dynamic(func() style.Attr {
+			p := pal.Get()
+			focus := style.FocusVisible(style.BorderColor(p.focus))
+			switch kind {
+			case settingsButtonPrimary:
+				return style.Of(focus,
+					style.Background(p.accent), style.TextColor(p.onAccent),
+					style.Hover(style.Background(p.accent.Mix(style.RGB(255, 255, 255), 0.12))),
+					style.Pressed(style.Background(p.accent.Mix(style.RGB(0, 0, 0), 0.12)), style.Scale(0.97)),
+				)
+			case settingsButtonGhost:
+				return style.Of(focus,
+					style.Background(style.Transparent), style.TextColor(p.muted),
+					style.Hover(style.Background(p.hover), style.TextColor(p.text)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+				)
+			default:
+				return style.Of(focus,
+					style.Background(p.surface), style.TextColor(p.text),
+					style.BorderWidth(1), style.BorderColor(p.hairline),
+					style.Hover(style.Background(p.hover)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+				)
+			}
+		}),
 	)
-	switch kind {
-	case settingsButtonPrimary:
-		b.Style(
-			style.Background(p.accent), style.TextColor(p.onAccent),
-			style.Hover(style.Background(p.accent.Mix(style.RGB(255, 255, 255), 0.12))),
-			style.Pressed(style.Background(p.accent.Mix(style.RGB(0, 0, 0), 0.12)), style.Scale(0.97)),
-		)
-	case settingsButtonGhost:
-		b.Style(
-			style.Background(style.Transparent), style.TextColor(p.muted),
-			style.Hover(style.Background(p.hover), style.TextColor(p.text)),
-			style.Pressed(style.Background(p.press), style.Scale(0.97)),
-		)
-	default:
-		b.Style(
-			style.Background(p.surface), style.TextColor(p.text),
-			style.BorderWidth(1), style.BorderColor(p.hairline),
-			style.Hover(style.Background(p.hover)),
-			style.Pressed(style.Background(p.press), style.Scale(0.97)),
-		)
-	}
 	if disabled != nil {
 		b.Disabled(disabled).AccessDisabled(disabled)
 	}
