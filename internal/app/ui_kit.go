@@ -402,8 +402,8 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 
 // actionIconButton is the compact square icon action shared by main-window
 // headers and toolbars, matching the settings page icon buttons.
-func actionIconButton(icon *ui.SVG, color style.Color, label string) ui.Element {
-	b := ui.ButtonBase().Label(label).Style(
+func actionSquareButton(color style.Color, label string) ui.Element {
+	return ui.ButtonBase().Label(label).Style(
 		style.Width(28), style.Height(28), style.NoShrink(true),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(uiControlRadius), style.TextColor(color),
@@ -412,6 +412,10 @@ func actionIconButton(icon *ui.SVG, color style.Color, label string) ui.Element 
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.Pressed(style.Scale(0.97)),
 	)
+}
+
+func actionIconButton(icon *ui.SVG, color style.Color, label string) ui.Element {
+	b := actionSquareButton(color, label)
 	b.Children(func() { ui.Icon(icon).Style(style.Width(15), style.Height(15)) })
 	return b
 }
