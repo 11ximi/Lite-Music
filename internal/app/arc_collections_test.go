@@ -364,7 +364,15 @@ func TestArcCollectionsPaginationStateAndToast(t *testing.T) {
 			break
 		}
 		if !requested {
-			t.Fatal("no pagination request was triggered after reaching footer")
+			// 分页请求在后台 goroutine 中调用音源，等待调度后再断言。
+			select {
+			case offset := <-asked:
+				if offset != 100 {
+					t.Fatalf("next page offset=%d", offset)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatalf("no pagination request was triggered after reaching footer: y=%g maxY=%g loading=%v err=%q", a.trackListScroll.Y(), a.trackListScroll.MaxY(), a.searches[r].page.loading, a.searches[r].page.err)
+			}
 		}
 		// 加载中继续滚动/绘制也不会重入请求。
 		for range 5 {
@@ -437,7 +445,12 @@ func TestArcCollectionsPaginationStateAndToast(t *testing.T) {
 			default:
 			}
 		}
-		t.Fatal("pagination request not triggered")
+		// 分页请求在后台 goroutine 中调用音源，等待调度后再断言。
+		select {
+		case <-asked:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("pagination request not triggered: y=%g maxY=%g loading=%v err=%q", a.trackListScroll.Y(), a.trackListScroll.MaxY(), a.searches[r].page.loading, a.searches[r].page.err)
+		}
 	askedOnce:
 		// 请求在途时用户回到顶部，错误到达时 footer 已不在视口。
 		for range 6 {
