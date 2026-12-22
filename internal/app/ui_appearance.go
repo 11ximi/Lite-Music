@@ -66,11 +66,12 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 
 	fontDesc := T("Choose an installed font or type a family name. Leave empty to use the system interface font.")
 	fontWidth := func(_ *ui.Context, scale float32) float32 {
-		// 两个操作按钮会占去大部分控制区；为字体名保留可读宽度，
-		// 标准设置面板里无法并排时整行改为上下布局。
-		w := 180*scale + 8 + settingsActionWidth(T("Apply"), 12.5, scale)
+		// 两个操作按钮会占去大部分控制区；按含图标与内边距的实际宽度
+		// 为字体名保留可读宽度，标准设置面板里无法并排时整行改为上下布局。
+		button := func(label string) float32 { return settingsActionWidth(label, 12.5, scale) + 12 }
+		w := 200*scale + 8 + button(T("Apply"))
 		if s.InterfaceFont != "" {
-			w += 8 + settingsActionWidth(T("Restore Defaults"), 12.5, scale)
+			w += 8 + button(T("Restore Defaults"))
 		}
 		return max(220*scale, w)
 	}
@@ -102,7 +103,7 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 				var fontField ui.Element
 				fontField = ui.Row().Key("interface-font-field").Ref(&fontField).Style(
 					style.Grow(1), style.MinWidth(0), style.Height(28), style.Radius(uiControlRadius),
-					style.Align(style.Center), style.Padding(0, 6, 0, 10), style.Gap(4),
+					style.Align(style.Center), style.Padding(0, 6, 0, 0), style.Gap(4),
 					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 					style.Dynamic(func() style.Attr {
 						p := pal.Get()
@@ -132,13 +133,41 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 						return errText.Get()
 					}).Style(
 						style.Grow(1), style.MinWidth(0), style.Height(26), style.MinHeight(0),
-						style.Padding(0), style.Radius(0), style.Background(style.Transparent),
+						style.Padding(0, 0, 0, 10), style.Radius(0), style.Background(style.Transparent),
 						style.BorderWidth(0), style.FontSize(libraryTextSize(13)),
 					)
 					ui.Icon(iconDown).Style(
 						style.Width(13), style.Height(13), style.NoShrink(true),
 						style.TextColor(func() style.Color { return pal.Get().muted }),
 					).IgnoreInput(true)
+				})
+				// 字体列表展开时保证字段下方在设置面板内留有足够空间，
+				// 避免浮层越过模态底边覆盖播放栏；滚动受页面内容限制时再由动态高度兜底。
+				makeRoom := func() {
+					if !fontField.Valid() {
+						return
+					}
+					b := fontField.Bounds()
+					if b.H <= 0 {
+						return
+					}
+					size := c.Size().Get()
+					bottom := size.Height - 8
+					if a.settingsOpen {
+						h := a.settingsPanelHeight(c)
+						bottom = max(0, (size.Height-h)/2) + h - 8
+					}
+					// 保持约五行可见即可，避免默认页面因聚焦输入框发生明显跳动。
+					overflow := b.Y + b.H + 4 + 150 - bottom
+					if overflow > 0 {
+						scroll := ensureScroll(&a.settingsScroll)
+						scroll.ScrollTo(0, scroll.Y()+overflow)
+					}
+				}
+				input.OnFocus(func(on bool) {
+					if on {
+						makeRoom()
+					}
 				})
 				ui.Watch(func() bool {
 					f := cb.Filter()
@@ -149,10 +178,34 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 						cb.SetOpen(false)
 					}
 				})
+				ui.Watch(cb.Open, func(open, prev bool) {
+					if open && !prev {
+						makeRoom()
+					}
+				})
 				popupScroll := ui.NewScrollState()
 				cb.Popup(func(panel ui.Element) {
 					panel.TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
-						style.MaxHeight(240), style.Overflow(style.Scroll), style.Padding(4), style.Gap(1), style.Radius(10),
+						style.MinWidth(func() float32 {
+							if b := fontField.Bounds(); b.W > 0 {
+								return b.W
+							}
+							return 0
+						}),
+						style.MaxHeight(func() float32 {
+							size := c.Size().Get()
+							bottom := size.Height - 8
+							if a.settingsOpen {
+								h := a.settingsPanelHeight(c)
+								bottom = max(0, (size.Height-h)/2) + h - 8
+							}
+							b := fontField.Bounds()
+							if b.H <= 0 {
+								return 240
+							}
+							return min(float32(240), max(float32(0), bottom-(b.Y+b.H)-4))
+						}),
+						style.Overflow(style.Scroll), style.Padding(4), style.Gap(1), style.Radius(10),
 						style.Dynamic(func() style.Attr {
 							p := pal.Get()
 							return style.Of(
