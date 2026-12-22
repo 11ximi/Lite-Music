@@ -66,7 +66,9 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 
 	fontDesc := T("Choose an installed font or type a family name. Leave empty to use the system interface font.")
 	fontWidth := func(_ *ui.Context, scale float32) float32 {
-		w := 150*scale + 8 + settingsActionWidth(T("Apply"), 12.5, scale)
+		// 两个操作按钮会占去大部分控制区；为字体名保留可读宽度，
+		// 标准设置面板里无法并排时整行改为上下布局。
+		w := 180*scale + 8 + settingsActionWidth(T("Apply"), 12.5, scale)
 		if s.InterfaceFont != "" {
 			w += 8 + settingsActionWidth(T("Restore Defaults"), 12.5, scale)
 		}
@@ -150,7 +152,7 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 				popupScroll := ui.NewScrollState()
 				cb.Popup(func(panel ui.Element) {
 					panel.TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
-						style.MaxHeight(240), style.Padding(4), style.Gap(1), style.Radius(10),
+						style.MaxHeight(240), style.Overflow(style.Scroll), style.Padding(4), style.Gap(1), style.Radius(10),
 						style.Dynamic(func() style.Attr {
 							p := pal.Get()
 							return style.Of(

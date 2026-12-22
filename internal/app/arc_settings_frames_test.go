@@ -362,9 +362,15 @@ func TestArcSettingsFontDropdownFrames(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := newTestApp()
 		a.settingsPage = "appearance"
+		a.settings.InterfaceFont = "0xProto Nerd Font"
 		a.fontChoicesLoaded = true
-		a.fontChoices = []string{"Inter", "Noto Sans", "Segoe UI", "Source Sans"}
-		tt := settingsFrameTester(t, a, 780, 640, dark, 0)
+		a.fontChoices = []string{
+			"0xProto Nerd Font", "Arial", "Bahnschrift", "Calibri", "Cambria",
+			"Cascadia Code", "Inter", "Noto Sans", "Segoe UI", "Source Sans",
+		}
+		a.openSettings()
+		tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+		settled(tt)
 		field, ok := tt.AccessByRole(ui.RoleComboBox, T("Interface Font"))
 		if !ok {
 			t.Fatal("interface font combobox missing")
@@ -375,6 +381,6 @@ func TestArcSettingsFontDropdownFrames(t *testing.T) {
 		if dark {
 			theme = "dark"
 		}
-		saveFrame(t, dir, "arc-settings-font-dropdown-780x640-"+theme+".png", tt.Image())
+		saveFrame(t, dir, "arc-settings-modal-font-dropdown-"+theme+".png", tt.Image())
 	}
 }
