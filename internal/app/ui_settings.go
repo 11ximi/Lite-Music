@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,10 +19,7 @@ import (
 // openSettings 在主窗口内打开居中设置弹窗；重复调用只刷新缓存与当前页状态。
 func (a *app) openSettings() {
 	a.measureCache()
-	if a.win != nil {
-		a.win.Show()
-		a.win.Focus()
-	}
+	a.showMain()
 	if a.settingsOpen {
 		a.dialogsChanged()
 		a.redraw()
@@ -44,6 +40,7 @@ func (a *app) closeSettings() {
 		return
 	}
 	a.settingsOpen = false
+	a.settingsToastH = 0
 	if a.settingsQuery != "" {
 		a.settingsQuery = ""
 		if a.settingsQuerySig != nil && a.settingsQuerySig.Peek() != "" {
@@ -80,9 +77,8 @@ func (a *app) changed() {
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
 	}
-	if a.settings.WindowMaterial != a.material {
-		a.applyWindowMaterial()
-	}
+	// 主题预设的 Opaque 标记也会改变窗口材质，设置变化时统一重新应用。
+	a.applyWindowMaterial()
 	if a.lyricsWin != nil {
 		// 置顶和全屏避让在歌词窗口打开时立即生效。
 		a.desktopApplyTop()
@@ -104,7 +100,7 @@ func (a *app) settingsFooterStatus() string {
 		}
 		return Tf("%d shortcuts not applied", n)
 	}
-	return T("All changes saved")
+	return ""
 }
 
 // systemLanguages 可由测试替换。
@@ -193,7 +189,7 @@ func (a *app) settingsSelectBase(c *ui.Context, key, label string, names []strin
 			)
 			item.Children(func() {
 				ui.Text(func() string {
-					if chosen.Peek() == name {
+					if chosen.Get() == name {
 						return "✓"
 					}
 					return ""
@@ -259,7 +255,7 @@ func (a *app) settingsSwitch(pal *ui.Signal[palette], key, label string, get fun
 			p := pal.Get()
 			track := p.controlBorder
 			border := p.hairline
-			if on.Peek() {
+			if on.Get() {
 				track = p.accent
 				border = p.accent
 			} else if p.dark {
@@ -287,7 +283,7 @@ func (a *app) settingsSwitch(pal *ui.Signal[palette], key, label string, get fun
 			style.Background(style.RGB(255, 255, 255)),
 			style.Shadow(style.BoxShadow{X: 0, Y: 1, Blur: 3, Spread: 0, Color: style.RGBA(0, 0, 0, 0.25)}),
 			style.X(func() float32 {
-				if on.Peek() {
+				if on.Get() {
 					return 16
 				}
 				return 2
@@ -433,7 +429,7 @@ func settingsMatch(query string, texts ...string) bool {
 }
 
 func (a *app) settingsView() {
-	a.settingsBody()
+	a.settingsBody(true)
 }
 
 // settingsModal 把设置面板作为主窗口内的居中模态打开；遮罩、圆角与阴影
@@ -482,6 +478,12 @@ func (a *app) settingsModal() {
 			return
 		}
 		if a.settingsOpen {
+			if a.shortcutRecording() {
+				a.endShortcutRecording(true)
+				a.modelChanged()
+				open.Set(true)
+				return
+			}
 			a.closeSettings()
 		}
 	})
@@ -492,7 +494,10 @@ func (a *app) settingsModal() {
 			return style.Background(dialogScrim(a.pal))
 		}))
 		backdrop.Style(attrs...)
-		panel.Key("settings-modal").Label(T("Settings"))
+		panel.Key("settings-modal").Label(func() string {
+			a.watchModel()
+			return T("Settings")
+		})
 		panelAttrs := append([]style.Attr{}, modalAttrs()...)
 		panelAttrs = append(panelAttrs,
 			style.Width(func() style.Length {
@@ -514,13 +519,14 @@ func (a *app) settingsModal() {
 		)
 		panel.Style(panelAttrs...)
 		panel.MaterialFunc(func() ui.Material {
+			a.watchModel()
 			if !a.settingsModalGlass(c) {
 				return nil
 			}
 			return glass.Blur{Radius: 20}
 		})
 		panel.Children(func() {
-			a.settingsBody()
+			a.settingsBody(false)
 		})
 	})
 }
@@ -528,7 +534,7 @@ func (a *app) settingsModal() {
 // settingsBody 绘制 lite-wsl 风格的双栏设置面板：左侧为设置标题、搜索、
 // 导航与版本脚注，右侧为固定页头、滚动内容和吸底状态条。真实窗口通过
 // 居中模态调用它，测试可直接把同一套面板铺满画布进行交互验证。
-func (a *app) settingsBody() {
+func (a *app) settingsBody(standalone bool) {
 	c := ui.Current()
 	type themePair struct {
 		t *ui.Theme
@@ -540,7 +546,6 @@ func (a *app) settingsBody() {
 	})
 	chrome := ui.NewSignalFunc(initPair.t, func(x, y *ui.Theme) bool { return reflect.DeepEqual(x, y) })
 	palSig := ui.NewSignal(initPair.p)
-	toastH := ui.NewSignal[float32](0)
 	qSig := a.settingsQuerySignal()
 
 	if a.win == nil {
@@ -682,13 +687,19 @@ func (a *app) settingsBody() {
 					return p.sidebar.Alpha(0.92)
 				}),
 			).Children(func() {
-				ui.Text(T("Settings")).Style(
+				ui.Text(func() string {
+					a.watchModel()
+					return T("Settings")
+				}).Style(
 					style.FontSize(libraryTextSize(14)), style.FontWeight(600),
 					style.Padding(2, 6), style.SingleLine(true),
 				)
 				a.settingsSearch(palSig)
 				navScroll := ensureScroll(&a.settingsNavScroll)
-				ui.ScrollView().Key("settings-nav").Role(ui.RoleNavigation).Label(T("Settings")).TrackScroll(navScroll).Style(
+				ui.ScrollView().Key("settings-nav").Role(ui.RoleNavigation).Label(func() string {
+					a.watchModel()
+					return T("Settings")
+				}).TrackScroll(navScroll).Style(
 					style.Grow(1), style.Width(style.Fill), style.Padding(2, 4), style.Gap(4),
 				).Children(func() {
 					type navKey struct {
@@ -732,15 +743,6 @@ func (a *app) settingsBody() {
 						}
 					})
 				})
-				ui.Column().Style(style.Width(style.Fill), style.Shrink(0), style.Gap(0)).Children(func() {
-					ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(func() style.Color { return palSig.Get().hairline }))
-					ui.Row().Style(style.Width(style.Fill), style.Height(34), style.Padding(0, 4), style.Align(style.Center)).Children(func() {
-						ui.Text(settingsVersionTag()).Style(
-							style.FontSize(libraryTextSize(10)), style.TextColor(func() style.Color { return palSig.Get().muted }),
-							style.SingleLine(true),
-						)
-					})
-				})
 			})
 			ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(func() style.Color { return palSig.Get().hairline }))
 			ui.Column().Key("settings-panel").Style(
@@ -768,7 +770,10 @@ func (a *app) settingsBody() {
 						style.FontSize(libraryTextSize(15)), style.FontWeight(600),
 						style.LineHeight(1.25), style.SingleLine(true), style.Grow(1), style.MinWidth(0),
 					)
-					closeBtn := ui.ButtonBase().Key("settings-close").Label(T("Close")).Style(
+					closeBtn := ui.ButtonBase().Key("settings-close").Label(func() string {
+						a.watchModel()
+						return T("Close")
+					}).Style(
 						style.Width(30), style.Height(30), style.Radius(uiControlRadius),
 						style.Align(style.Center), style.Justify(style.Center),
 						ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
@@ -847,7 +852,8 @@ func (a *app) settingsBody() {
 						// 滚到底时最后一张卡片要留在提示上方；长错误会折成多行，
 						// 因此至少为当前提示的可见高度让出空间。
 						bottom := float32(24)
-						if h := toastH.Get(); h > 0 {
+						a.watchModel()
+						if h := a.settingsToastH; h > 0 {
 							// Leave the final card's bottom padding and
 							// rounded border clear of the toast too.
 							bottom = max(bottom, h+16)
@@ -885,6 +891,7 @@ func (a *app) settingsBody() {
 								hasComments   bool
 								hasMaterial   bool
 								dark          bool
+								contrast      bool
 								shortcutState string
 								cacheUsed     int64
 								rev           uint64
@@ -906,6 +913,7 @@ func (a *app) settingsBody() {
 									hasComments: a.anyCan("comments"),
 									hasMaterial: windowMaterialAvailable,
 									dark:        p.dark,
+									contrast:    c.Preferences().HighContrast,
 								}
 								if q != "" || a.settingsPage == "shortcuts" {
 									k.shortcutState = a.shortcutsStateKey()
@@ -961,20 +969,25 @@ func (a *app) settingsBody() {
 						return p.sidebar.Alpha(0.92)
 					}),
 				).Children(func() {
-					ui.Text(a.settingsFooterStatus).Role(ui.RoleStatus).Description(func() string {
+					ui.Show(func() bool {
 						a.watchModel()
-						return a.settingsSaveErr
-					}).Style(
-						style.FontSize(libraryTextSize(12)),
-						style.TextColor(func() style.Color {
+						return a.settingsFooterStatus() != ""
+					}, func() {
+						ui.Text(a.settingsFooterStatus).Role(ui.RoleStatus).Description(func() string {
 							a.watchModel()
-							if a.settingsSaveErr != "" {
-								return palSig.Get().accent
-							}
-							return palSig.Get().muted
-						}),
-						style.SingleLine(true),
-					)
+							return a.settingsSaveErr
+						}).Style(
+							style.FontSize(libraryTextSize(12)),
+							style.TextColor(func() style.Color {
+								a.watchModel()
+								if a.settingsSaveErr != "" {
+									return palSig.Get().accent
+								}
+								return palSig.Get().muted
+							}),
+							style.SingleLine(true),
+						)
+					})
 				})
 			})
 		})
@@ -985,25 +998,26 @@ func (a *app) settingsBody() {
 		}
 		ui.DynamicOn(func() signInKey {
 			a.watchDialogs()
-			return signInKey{inSettings: a.signIn.inSettings, p: palSig.Peek()}
+			return signInKey{inSettings: a.signIn.inSettings, p: palSig.Get()}
 		}, func(k signInKey) {
 			if k.inSettings {
 				a.signInDialog(k.p)
 			}
 		})
 
-		appToastViewport(
-			func() palette { return palSig.Peek() },
-			func() float32 { left, _, _ := a.settingsToastAnchors(c); return left },
-			func() float32 { _, right, _ := a.settingsToastAnchors(c); return right },
-			func() float32 { _, _, bottom := a.settingsToastAnchors(c); return bottom },
-			420,
-			func(h float32) {
-				if math.Abs(float64(toastH.Peek()-h)) > 0.5 {
-					toastH.Set(h)
-				}
-			},
-		)
+		if standalone {
+			appToastViewport(
+				func() palette { return palSig.Get() },
+				func() float32 { left, _, _ := a.settingsToastAnchors(c); return left },
+				func() float32 { _, right, _ := a.settingsToastAnchors(c); return right },
+				func() float32 { _, _, bottom := a.settingsToastAnchors(c); return bottom },
+				420,
+				func(h float32) {
+					a.settingsToastH = h
+					a.modelChanged()
+				},
+			)
+		}
 	})
 }
 
@@ -1013,14 +1027,6 @@ const (
 	settingsSidebarWidth        float32 = 192
 	settingsSidebarCompactWidth float32 = 160
 )
-
-func settingsVersionTag() string {
-	base := "settings.json"
-	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
-		return "v" + strings.TrimPrefix(v, "v") + " · " + base
-	}
-	return "Lite · " + base
-}
 
 // settingsSearch 跨全部设置页面搜索。
 func (a *app) settingsSearch(pal *ui.Signal[palette]) {
@@ -1036,7 +1042,7 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 				return style.Of(
 					style.Background(p.raised),
 					style.BorderWidth(1),
-					style.BorderColor(p.focus),
+					style.BorderColor(p.controlBorder),
 				)
 			}
 			return style.Of(
@@ -1286,18 +1292,24 @@ func (a *app) settingsContent(pal *ui.Signal[palette], sec settingsSection, head
 					style.TextColor(func() style.Color { return pal.Get().muted }),
 				)
 			}
-			p := pal.Peek()
 			ui.Column().Key(groupKey+"-card").Style(
 				style.Radius(uiPanelRadius),
 				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 				style.Background(func() style.Color { return pal.Get().surface }),
 				style.BorderWidth(1),
 				style.BorderColor(func() style.Color { return pal.Get().hairline }),
-			).Dividers(style.Rule{Width: 1, Color: p.hairline}).Children(func() {
+			).Children(func() {
+				first := true
 				for i, item := range part.items {
-					if visible[i] {
-						a.drawSettingsItem(pal, item)
+					if !visible[i] {
+						continue
 					}
+					if !first {
+						ui.Box().Style(style.Width(style.Fill), style.Height(1), style.NoShrink(true),
+							style.Background(func() style.Color { return pal.Get().hairline }))
+					}
+					first = false
+					a.drawSettingsItem(pal, item)
 				}
 			})
 		})

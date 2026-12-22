@@ -44,23 +44,37 @@ func initialVibrancy() mygo.Vibrancy {
 	return mygo.VibrancyNone
 }
 
+func (s settings) materialMode() string {
+	if s.WindowMaterial == "" {
+		return "opaque"
+	}
+	return s.WindowMaterial
+}
+
 func (s settings) windowVibrancy() mygo.Vibrancy {
-	if s.WindowMaterial == "glass" && systemVibrancy() {
+	if s.materialMode() == "glass" && systemVibrancy() {
 		return mygo.VibrancyGlass
 	}
 	return mygo.VibrancyNone
 }
 
 func (a *app) applyWindowMaterial() {
+	vib := a.settings.windowVibrancy()
+	mode := a.settings.materialMode()
+	if a.opaqueTheme() {
+		vib, mode = mygo.VibrancyNone, "opaque"
+	}
 	if a.win != nil {
-		a.win.SetVibrancy(a.settings.windowVibrancy())
+		a.win.SetVibrancy(vib)
 		bg := materialBackground
-		if a.settings.WindowMaterial == "transparent" || a.settings.WindowMaterial == "glass" {
+		// 只有真正启用了原生透明材质时才设透明底色；Linux 与 Win10 等
+		// 没有系统材质的平台保持不透明，避免首帧/缩放闪烁。
+		if windowMaterialAvailable && !a.opaqueTheme() && (mode == "transparent" || mode == "glass" && systemVibrancy()) {
 			bg = "#00000000"
 		}
 		a.win.SetBackgroundColor(bg)
 	}
-	a.material = a.settings.WindowMaterial
+	a.material = mode
 }
 
 // materialOpacityValue 返回限制在可读范围内的材质不透明度；
@@ -82,7 +96,8 @@ func (s settings) materialStrength() float32 {
 
 // materialAdjustable 报告当前选择的材质是否支持调节不透明度。
 func (s settings) materialAdjustable() bool {
-	return s.WindowMaterial == "glass" || s.WindowMaterial == "transparent"
+	mode := s.materialMode()
+	return mode == "glass" || mode == "transparent"
 }
 
 // materialOpacity 返回内容纸面与外壳的不透明度。
@@ -97,7 +112,7 @@ func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (paper, sideb
 // glassBlurAvailable 报告玻璃材质后面是否有可透出的模糊底：系统材质、
 // Windows 自绘玻璃兜底，或窗口内壁纸（外壳自绘玻璃会模糊它）。
 func (s settings) glassBlurAvailable(c *ui.Context, wallpaper bool) bool {
-	if s.WindowMaterial != "glass" {
+	if s.materialMode() != "glass" {
 		return false
 	}
 	return c.Vibrancy().Get() || glassFallback || wallpaper
@@ -126,7 +141,7 @@ func (s settings) shellOpacityOf(c *ui.Context, wallpaper bool) float32 {
 		return 1
 	}
 	v := float32(s.materialOpacityValue())
-	switch s.WindowMaterial {
+	switch s.materialMode() {
 	case "glass":
 		if wallpaper && glassFallback {
 			return 1
@@ -168,7 +183,7 @@ func (s settings) translucentOf(c *ui.Context) bool {
 	if prefs.ReduceTransparency || prefs.HighContrast {
 		return false
 	}
-	switch s.WindowMaterial {
+	switch s.materialMode() {
 	case "glass":
 		return c.Vibrancy().Get()
 	case "transparent":
@@ -182,6 +197,11 @@ func (s settings) materialPalette(p palette, wallpaper bool) palette {
 }
 
 func (s settings) materialPaletteOf(c *ui.Context, p palette, wallpaper bool) palette {
+	if p.opaque {
+		p.bg = p.paper()
+		p.sidebar = p.solidShell()
+		return p
+	}
 	p.bg = p.bg.Alpha(s.paperOpacityOf(c, p.dark, wallpaper))
 	p.sidebar = p.sidebar.Alpha(s.shellOpacityOf(c, wallpaper))
 	return p

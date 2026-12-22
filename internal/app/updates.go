@@ -15,7 +15,10 @@ import (
 const (
 	updateFirstCheck = 15 * time.Second
 	updateInterval   = 6 * time.Hour
-	updateTimeout    = 2 * time.Minute
+	// 检查只需覆盖元数据请求与重试；下载可能要经过慢速代理，不能与检查共用短超时。
+	// MyGo 更新器自身会对响应头和传输停滞设超时并重试，这里只留足够宽的总预算。
+	updateCheckTimeout   = 90 * time.Second
+	updateInstallTimeout = 30 * time.Minute
 )
 
 // updateState 是自动更新的界面状态；只在主线程读写。
@@ -55,19 +58,20 @@ func (a *app) startUpdates() {
 }
 
 // updateLoop 在首次检查后按固定间隔检查；自动更新被关闭时跳过本轮。
+// 定时器回调不在主线程，必须通过 post 回到主线程读写 updateState 与设置。
 func (a *app) updateLoop() {
 	timer := time.NewTimer(updateFirstCheck)
 	defer timer.Stop()
 	for {
 		<-timer.C
-		a.backgroundCheck()
+		a.post(a.backgroundCheck)
 		timer.Reset(updateInterval)
 	}
 }
 
-// backgroundCheck 在用户允许时做一次后台检查。
+// backgroundCheck 在主线程响应一次后台检查；自动更新关闭或应用退出时跳过。
 func (a *app) backgroundCheck() {
-	if a.settings.NoAutoUpdate {
+	if a.quitting || a.settings.NoAutoUpdate {
 		return
 	}
 	a.checkUpdates(false)
@@ -86,17 +90,17 @@ func (a *app) checkUpdates(manual bool) {
 	a.bumpUpdate()
 	a.updateMenu()
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
 		defer cancel()
 		up, err := updateCheck(ctx)
 		a.post(func() {
 			a.upd.checking = false
 			if err != nil {
 				log.Printf("checking for updates: %v", err)
-				a.upd.err = T("Couldn't check for updates.")
 				a.bumpUpdate()
 				a.updateMenu()
 				if manual {
+					a.upd.err = T("Couldn't check for updates.")
 					a.updateToast(a.upd.err, true)
 				}
 				return
@@ -120,7 +124,7 @@ func (a *app) checkUpdates(manual bool) {
 
 // installUpdate 下载并安装 up；进度回到主线程刷新，等待用户重启后生效。
 func (a *app) installUpdate(up *mygo.Update, manual bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), updateInstallTimeout)
 	defer cancel()
 	var lastPost time.Time
 	err := updateInstall(ctx, up, func(done, total int64) {

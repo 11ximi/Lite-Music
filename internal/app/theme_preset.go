@@ -50,13 +50,19 @@ func buildThemePresets() []themePreset {
 	return presets
 }
 
-func presetByID(id string) themePreset {
+func presetByID(id string) (themePreset, bool) {
 	for _, p := range themePresets {
 		if p.id == id {
-			return p
+			return p, true
 		}
 	}
-	return themePresets[0]
+	return themePreset{}, false
+}
+
+// opaqueTheme 报告当前主题是否要求忽略窗口透明材质。
+func (a *app) opaqueTheme() bool {
+	p, ok := presetByID(a.settings.ThemePreset)
+	return ok && p.theme.Opaque
 }
 
 func normalizeAccentHex(raw string) (string, bool) {
@@ -89,9 +95,13 @@ func themePalette(p palette, id string) palette {
 	if id == "" || id == "arc" {
 		return p
 	}
-	preset := presetByID(id)
+	preset, ok := presetByID(id)
+	if !ok {
+		return p
+	}
 	t := preset.theme
 	p.dark = t.Appearance == "dark"
+	p.opaque = t.Opaque
 	p.bg = style.Hex(t.Page)
 	p.sidebar = style.Hex(t.Sidebar)
 	p.surface = style.Hex(t.Surface)
@@ -107,14 +117,21 @@ func themePalette(p palette, id string) palette {
 	p.warning = style.Hex(t.Warning)
 	p.danger = style.Hex(t.Danger)
 	p.focus = p.accent
+	if contrastRatio(style.Hex("#ffffff"), p.accent) >= 4.5 {
+		p.onAccent = style.Hex("#ffffff")
+	} else {
+		p.onAccent = style.Hex("#1b1e1e")
+	}
 	if p.dark {
 		p.hover = p.surface.Mix(style.Hex("#ffffff"), 0.08)
 		p.press = p.surface.Mix(style.Hex("#ffffff"), 0.14)
+		p.cardShade = style.RGBA(0, 0, 0, 0.42)
 	} else {
 		p.hover = p.surface.Mix(style.Hex("#000000"), 0.04)
 		p.press = p.surface.Mix(style.Hex("#000000"), 0.08)
+		p.cardShade = style.RGBA(20, 32, 34, 0.14)
 	}
-	return applyAccentPalette(p, p.accent)
+	return p
 }
 
 func accentPalette(p palette, raw string) palette {

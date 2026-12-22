@@ -147,8 +147,8 @@ func npLayoutFor(c *ui.Context, w, h float32) npLayout {
 	// Stage and wall bottom bars: scrubber plus one row of info, transport and clock.
 	bottomTitle := float32(math.Ceil(float64(17 * scale)))
 	bottomMeta := float32(math.Ceil(float64(15 * scale)))
-	l.bottomBarH = 28 + 8 + max(float32(36), bottomTitle+1+bottomMeta)
-	l.wallHeaderH = max(96, l.titleRowH+6+l.metaRowH+8+float32(math.Ceil(float64(16*scale*1.4)))+float32(math.Ceil(float64(13*scale*1.3))))
+	l.bottomBarH = 28 + 8 + max(float32(40), bottomTitle+1+bottomMeta)
+	l.wallHeaderH = max(112, l.titleRowH+6+l.metaRowH+8+float32(math.Ceil(float64(16*scale*1.4)))+float32(math.Ceil(float64(13*scale*1.3)))+16)
 	// 很矮的窗口保留底部当前曲目栏与可操作的封面网格；放不下完整头部和一行封面时收起头部。
 	if bodyH-l.tabH-1-l.bottomBarH-l.wallHeaderH < wallTile {
 		l.wallHeaderH = 0

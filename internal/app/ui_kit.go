@@ -20,27 +20,27 @@ const (
 	// 原生窗口启动与材质回退也使用同一内容底色，避免首帧显示旧主题。
 	materialBackground = "light-dark(" + contentBackgroundLight + ", " + contentBackgroundDark + ")"
 
-	pagePad            = 24
-	pageGap            = 8
-	uiTitleSize        = 15
-	uiSectionSize      = 13
-	uiBodySize         = 13
-	uiCaptionSize      = 12
-	uiControlHeight    = 28
-	uiControlRadius    = 8
-	uiPanelRadius      = 14
-	pagePaperRadius    = 14
-	uiGroupGap         = 16
-	shellInset         = 8
-	shellGap           = 8
-	shellBorder        = 1
-	listToolsHeight    = 32
-	playerClockWidth   = 52
-	shellWallpaperTint = 0.8
+	pagePad          = 24
+	pageGap          = 8
+	uiTitleSize      = 15
+	uiSectionSize    = 13
+	uiBodySize       = 13
+	uiCaptionSize    = 12
+	uiControlHeight  = 28
+	uiControlRadius  = 8
+	uiPanelRadius    = 14
+	pagePaperRadius  = 14
+	uiGroupGap       = 16
+	shellInset       = 8
+	shellGap         = 8
+	shellBorder      = 1
+	listToolsHeight  = 32
+	playerClockWidth = 52
 )
 
 type palette struct {
 	dark          bool
+	opaque        bool        // 经典主题要求忽略窗口透明材质
 	bg            style.Color // 内容纸面；旧页面暂保留 bg 命名。
 	sidebar       style.Color // 主题外壳；完整外壳布局在阶段 2 迁移。
 	raised        style.Color // 设置卡片与浮层承载面。
@@ -313,9 +313,12 @@ func (a *app) styleMenu(m *ui.Menu) {
 }
 
 func popoverColors(dark bool) popover {
-	p := paletteFor(&ui.Theme{Dark: dark})
+	return popoverColorsFrom(paletteFor(&ui.Theme{Dark: dark}))
+}
+
+func popoverColorsFrom(p palette) popover {
 	knob := p.text
-	if !dark {
+	if !p.dark {
 		knob = p.raised
 	}
 	return popover{fill: p.raised, edge: p.controlBorder, track: p.controlBorder, knob: knob}
@@ -439,27 +442,32 @@ func pillButton(icon *ui.SVG, label string, bg, fg style.Color, font ...func() f
 	return b
 }
 
-// cover 加载时保留同尺寸占位。
+// cover 加载时保留同尺寸占位；封面异步到达后随模型更新原地替换占位。
 func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 	p := a.pal
 	sizedURL := sized(url, px)
-	bmp := bitmap(a.art.get(sizedURL, false))
 	box := ui.Box().Style(
 		style.Width(size), style.Height(size), style.Radius(radius),
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Dynamic(func() style.Attr {
-			if bmp != nil {
+			a.watchModel()
+			if bitmap(a.art.get(sizedURL, false)) != nil {
 				return style.Attr{}
 			}
 			return style.Background(p.hover)
 		}),
 	)
 	box.Children(func() {
-		if bmp == nil {
-			ui.Icon(iconNote).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
-		} else {
-			artImage(bmp, radius, 1)
-		}
+		ui.DynamicOn(func() *ui.Bitmap {
+			a.watchModel()
+			return bitmap(a.art.get(sizedURL, false))
+		}, func(bmp *ui.Bitmap) {
+			if bmp == nil {
+				ui.Icon(iconNote).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
+			} else {
+				artImage(bmp, radius, 1)
+			}
+		})
 	})
 	return box
 }

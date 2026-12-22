@@ -137,15 +137,13 @@ func dialogScrollKey(k ui.KeyEvent, scroll *ui.ScrollState, body ui.Element) boo
 	page := max(line, view-line)
 	next := scroll.Y()
 	switch {
-	case k.Key == ui.KeySpace && k.Mods == ui.Shift:
-		next -= page
 	case k.Mods != 0:
 		return false
 	case k.Key == ui.KeyDown:
 		next += line
 	case k.Key == ui.KeyUp:
 		next -= line
-	case k.Key == ui.KeyPageDown || k.Key == ui.KeySpace:
+	case k.Key == ui.KeyPageDown:
 		next += page
 	case k.Key == ui.KeyPageUp:
 		next -= page

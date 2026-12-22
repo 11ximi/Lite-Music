@@ -61,8 +61,13 @@ func TestSettingsUpgradeTurnsOffNormalize(t *testing.T) {
 	}
 	v1 := settings{Version: 1, WindowMaterial: "opaque", MaterialOpacity: 0.78}
 	v1.upgrade()
-	if v1.WindowMaterial != "glass" || v1.MaterialOpacity != materialDefaultOpacity {
-		t.Fatalf("v1 opaque defaults did not migrate to glass: %+v", v1)
+	if v1.WindowMaterial != "opaque" || v1.MaterialOpacity != 0.78 {
+		t.Fatalf("explicit v1 opaque preference was overwritten: %+v", v1)
+	}
+	unset := settings{Version: 1, MaterialOpacity: 0.78}
+	unset.upgrade()
+	if unset.WindowMaterial != "glass" || unset.MaterialOpacity != materialDefaultOpacity {
+		t.Fatalf("unset v1 material did not adopt glass default: %+v", unset)
 	}
 	chosen := settings{Normalize: true, Version: settingsVersion}
 	chosen.upgrade()

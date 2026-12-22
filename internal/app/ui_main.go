@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"reflect"
 	"runtime"
 	"runtime/debug"
@@ -95,9 +96,13 @@ func (a *app) view() {
 		a.pal = p
 		a.glass = glassPanesOf(c, wallpaper)
 		chrome.Set(nextTheme)
-		if a.settings.translucentOf(c) && !wallpaper {
+		switch {
+		case a.settings.translucentOf(c) && !wallpaper && !p.opaque:
 			c.Root().Style(s.Background(s.Transparent))
-		} else {
+		case wallpaper || p.opaque:
+			// 壁纸是窗口内内容，底层必须不透明，避免外壳模糊后仍透出桌面。
+			c.Root().Style(s.Background(p.solidShell()))
+		default:
 			c.Root().Style(s.Background(p.sidebar))
 		}
 		if a.toast != "" {
@@ -135,9 +140,12 @@ func (a *app) view() {
 	})
 
 	// 初始背景色。
-	if ui.Untrack(func() bool { return a.settings.translucent() && !initWall }) {
+	switch {
+	case ui.Untrack(func() bool { return a.settings.translucent() && !initWall && !initPal.opaque }):
 		c.Root().Style(s.Background(s.Transparent))
-	} else {
+	case initWall || initPal.opaque:
+		c.Root().Style(s.Background(initPal.solidShell()))
+	default:
 		c.Root().Style(s.Background(initPal.sidebar))
 	}
 
@@ -216,10 +224,18 @@ func (a *app) view() {
 			func() palette {
 				a.watchModel()
 				c.Theme()
+				if a.settingsOpen {
+					_, p := a.computeThemeOf(c, c.Theme(), false)
+					return p
+				}
 				return a.pal
 			},
 			func() float32 {
 				a.watchModel()
+				if a.settingsOpen {
+					left, _, _ := a.settingsToastAnchors(c)
+					return left
+				}
 				if a.nowPlaying {
 					return 0
 				}
@@ -227,6 +243,10 @@ func (a *app) view() {
 			},
 			func() float32 {
 				a.watchModel()
+				if a.settingsOpen {
+					_, right, _ := a.settingsToastAnchors(c)
+					return right
+				}
 				if a.nowPlaying {
 					return 0
 				}
@@ -234,13 +254,29 @@ func (a *app) view() {
 			},
 			func() float32 {
 				a.watchModel()
+				if a.settingsOpen {
+					_, _, bottom := a.settingsToastAnchors(c)
+					return bottom
+				}
 				if a.nowPlaying {
 					return nowPlayingToastBottom(c, a)
 				}
 				return playerBarHeightOf(c) + playerBarFloatBottom + shellInset + shellBorder + 14
 			},
 			420,
-			nil,
+			func(h float32) {
+				if !a.settingsOpen {
+					if a.settingsToastH != 0 {
+						a.settingsToastH = 0
+						a.modelChanged()
+					}
+					return
+				}
+				if math.Abs(float64(a.settingsToastH-h)) > 0.5 {
+					a.settingsToastH = h
+					a.modelChanged()
+				}
+			},
 		)
 	})
 }
@@ -269,7 +305,7 @@ func (a *app) shortcuts() {
 			if b := a.settings.shortcut(actID); b.Key != "" {
 				if key, ok := shortcutKeys[b.Key]; ok {
 					ui.Shortcut(b.Mods, key, func() {
-						if a.settingsOpen && actID != "settings" {
+						if a.shortcutRecording() || a.settingsOpen && actID != "settings" {
 							return
 						}
 						a.shortcutRun(actID)
@@ -315,6 +351,16 @@ func (a *app) restoreEntry(e historyEntry) {
 	a.showRoute(e.route)
 }
 
+const maxHistory = 100
+
+// dropAnchors 在历史条目被丢弃时移除它持有的滚动状态锚点，避免长期运行后碎片滞留。
+func (a *app) dropAnchors(e historyEntry) {
+	delete(a.homeAnchors, e.page)
+	delete(a.homeAnchors, e.list)
+	delete(a.collectionAnchors, e.page)
+	delete(a.collectionAnchors, e.list)
+}
+
 // open 保存后退历史并打开页面，即使目标已打开也关闭播放页；跨音源页面同时激活该音源。
 func (a *app) open(r route) {
 	a.nowPlaying = false
@@ -326,6 +372,13 @@ func (a *app) open(r route) {
 		return
 	}
 	a.history = append(a.history, a.entryOfCurrent())
+	if len(a.history) > maxHistory {
+		a.dropAnchors(a.history[0])
+		a.history = a.history[1:]
+	}
+	for _, e := range a.forward {
+		a.dropAnchors(e)
+	}
 	a.forward = nil
 	a.freshScroll()
 	a.showRoute(r)
@@ -533,6 +586,7 @@ func (a *app) sidebar() {
 				canEditPl bool
 				navSig    uint64
 				plSig     uint64
+				pal       palette
 			}
 			ui.DynamicOn(func() navKey {
 				a.watchModel()
@@ -587,6 +641,7 @@ func (a *app) sidebar() {
 					canEditPl: a.can("renamePlaylist") || a.can("deletePlaylist"),
 					navSig:    navSig,
 					plSig:     sig,
+					pal:       a.pal,
 				}
 			}, func(navKey) {
 				for _, n := range a.sidebarItems() {
@@ -602,11 +657,27 @@ func (a *app) sidebar() {
 			})
 		})
 
-		ui.DynamicOn(func() uint64 {
+		type accountKey struct {
+			pal    palette
+			name   string
+			avatar string
+			signed bool
+			known  bool
+		}
+		ui.DynamicOn(func() accountKey {
 			a.watchModel()
 			c.Theme()
-			return a.ensureModelRev().Peek()
-		}, func(uint64) {
+			lib := a.library
+			k := accountKey{pal: a.pal}
+			if lib == nil {
+				return k
+			}
+			k.known = !lib.accountUnknown()
+			if lib.account != nil {
+				k.name, k.avatar, k.signed = lib.account.Name, lib.account.ImageURL, true
+			}
+			return k
+		}, func(accountKey) {
 			a.accountRow()
 		})
 	})
@@ -821,16 +892,18 @@ func (a *app) pageTop() {
 			back, forward bool
 			source, title string
 			bar           ui.TitleBar
-			dark          bool
+			pal           palette
+			lang          string
 			contrast      bool
 		}
 		ui.DynamicOn(func() topKey {
 			a.watchModel()
+			c.Theme()
 			source, title := a.mainPageTitle()
 			return topKey{
 				back: len(a.history) > 0, forward: len(a.forward) > 0,
 				source: source, title: title, bar: c.TitleBar().Get(),
-				dark: c.Theme().Dark, contrast: c.Preferences().HighContrast,
+				pal: a.pal, lang: a.settings.Language, contrast: c.Preferences().HighContrast,
 			}
 		}, func(k topKey) {
 			left := max(float32(16), k.bar.Left+8-mainContentLeft())
@@ -858,16 +931,16 @@ func (a *app) pageTop() {
 				titlebarButton(iconBack, T("Back"), !k.back, a.back).Key("back")
 				titlebarButton(iconForward, T("Forward"), !k.forward, a.goForward).Key("forward")
 				ui.Box().Style(s.Width(8), s.NoShrink(true))
-				ui.Text(k.source).TooltipTruncated().PassThrough(true).Style(
+				ui.Text(k.source).TooltipTruncated().Style(
 					s.FontSize(libraryTextSize(12)), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true),
-					s.TextColor(a.pal.muted),
+					s.TextColor(k.pal.muted),
 				)
-				ui.Text("/").PassThrough(true).Style(
-					s.FontSize(libraryTextSize(12)), s.SingleLine(true), s.NoShrink(true), s.TextColor(a.pal.hairline),
+				ui.Text("/").Style(
+					s.FontSize(libraryTextSize(12)), s.SingleLine(true), s.NoShrink(true), s.TextColor(k.pal.hairline),
 				)
-				ui.Text(k.title).TooltipTruncated().PassThrough(true).Label(k.title).Style(
+				ui.Text(k.title).TooltipTruncated().Label(k.title).Style(
 					s.Grow(1), s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(13.5)), s.FontWeight(600),
-					s.SingleLine(true), s.TextColor(a.pal.text),
+					s.SingleLine(true), s.TextColor(k.pal.text),
 				)
 			})
 		})
@@ -972,6 +1045,7 @@ func (a *app) loadHome(lib *library) {
 					a.toast = T("Recommendations updated")
 				}
 			}
+			a.prefetchLiked(lib)
 		})
 	}()
 }

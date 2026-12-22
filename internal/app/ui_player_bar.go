@@ -78,11 +78,31 @@ func (a *app) barIconButton(icon *ui.SVG, label string, iconSize, target float32
 	return b
 }
 
-func (a *app) barTransport() {
+func (a *app) barTransport() { a.barTransportWith(nil) }
+
+func (a *app) barTransportWith(full func() bool) {
 	p := a.pal
 	hasTrack := func() bool { a.watchPlay(); return a.pl.Current() != nil }
-	ui.Row().Key("bar-transport").Style(style.Width(160), style.NoShrink(true), style.Gap(2), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		a.barIconButton(iconShuffle, T("Shuffle"), 13, 28, func() bool { a.watchPlay(); return a.pl.Shuffle() }).Key("shuffle").Disabled(func() bool { return !hasTrack() }).OnClick(func() { a.pl.ToggleShuffle(); a.playChanged() })
+	width := style.Width(float32(160))
+	if full != nil {
+		width = style.Width(func() style.Length {
+			if full() {
+				return style.Px(160)
+			}
+			return style.Px(92)
+		})
+	}
+	show := func(print func()) {
+		if full == nil {
+			print()
+			return
+		}
+		ui.Show(full, print)
+	}
+	ui.Row().Key("bar-transport").Style(width, style.NoShrink(true), style.Gap(2), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+		show(func() {
+			a.barIconButton(iconShuffle, T("Shuffle"), 13, 28, func() bool { a.watchPlay(); return a.pl.Shuffle() }).Key("shuffle").Disabled(func() bool { return !hasTrack() }).OnClick(func() { a.pl.ToggleShuffle(); a.playChanged() })
+		})
 		a.barButton(nil, T("Previous"), 28, nil).Key("prev").Disabled(func() bool { return !hasTrack() }).Children(func() { ui.Icon(iconPrev).Style(style.Width(14), style.Height(14), style.TextColor(p.text)) }).OnClick(func() { a.pl.Prev(); a.playChanged() })
 		a.barButton(nil, T("Play/Pause"), 32, nil).Key("play-pause").Disabled(func() bool { return !hasTrack() }).Children(func() {
 			ui.DynamicOn(func() bool { a.watchPlay(); return a.pl.Playing() }, func(playing bool) {
@@ -94,15 +114,17 @@ func (a *app) barTransport() {
 			})
 		}).OnClick(func() { a.pl.TogglePlay(); a.playChanged() })
 		a.barButton(nil, T("Next"), 28, nil).Key("next").Disabled(func() bool { return !hasTrack() }).Children(func() { ui.Icon(iconNext).Style(style.Width(14), style.Height(14), style.TextColor(p.text)) }).OnClick(func() { a.pl.Next(); a.playChanged() })
-		a.barButton(nil, T("Repeat"), 28, func() bool { a.watchPlay(); return a.pl.Repeat() != player.RepeatOff }).Key("repeat").Disabled(func() bool { return !hasTrack() }).Children(func() {
-			ui.DynamicOn(func() int { a.watchPlay(); return int(a.pl.Repeat()) }, func(repeat int) {
-				icon := iconRepeat
-				if repeat == int(player.RepeatOne) {
-					icon = iconRepeat1
-				}
-				ui.Icon(icon).Style(style.Width(13), style.Height(13))
-			})
-		}).OnClick(func() { a.pl.CycleRepeat(); a.playChanged() })
+		show(func() {
+			a.barButton(nil, T("Repeat"), 28, func() bool { a.watchPlay(); return a.pl.Repeat() != player.RepeatOff }).Key("repeat").Disabled(func() bool { return !hasTrack() }).Children(func() {
+				ui.DynamicOn(func() int { a.watchPlay(); return int(a.pl.Repeat()) }, func(repeat int) {
+					icon := iconRepeat
+					if repeat == int(player.RepeatOne) {
+						icon = iconRepeat1
+					}
+					ui.Icon(icon).Style(style.Width(13), style.Height(13))
+				})
+			}).OnClick(func() { a.pl.CycleRepeat(); a.playChanged() })
+		})
 	})
 }
 
@@ -280,13 +302,24 @@ func barInnerWidthFor(width float32) float32 {
 	return content - 2*playerBarFloatX - 2*shellBorder - 2*playerBarPadX
 }
 
+// barShowTools 在窄窗隐藏右侧工具组，把宽度留给曲目信息和传输键。
+func barShowTools(inner float32) bool {
+	return inner >= 96+164+140+16
+}
+
 func barCenterWidthFor(width float32) float32 {
 	inner := barInnerWidthFor(width)
-	return max(72, min(float32(440), inner-188-140-16))
+	if !barShowTools(inner) {
+		return max(96, min(160, inner-208))
+	}
+	return max(164, min(float32(440), inner-188-140-16))
 }
 
 func barRightWidthFor(width float32) float32 {
 	inner, center := barInnerWidthFor(width), barCenterWidthFor(width)
+	if !barShowTools(inner) {
+		return 0
+	}
 	side := max(0, (inner-center-16)/2)
 	if side < 180 {
 		return 140
@@ -305,11 +338,11 @@ func (a *app) playerBarBody(p palette) {
 		}
 	}
 	centerStyle := []style.Attr{
-		style.Width(func() style.Length { return style.Px(barCenterWidthFor(c.Size().Peek().Width)) }),
+		style.Width(func() style.Length { return style.Px(barCenterWidthFor(c.Size().Get().Width)) }),
 		style.NoShrink(true), style.Align(style.Stretch), style.Justify(style.Center),
 	}
 	showClocks := func() bool {
-		return barCenterWidthFor(c.Size().Peek().Width) >= 2*playerClockWidth*textScaleNow(c)+92
+		return barCenterWidthFor(c.Size().Get().Width) >= 2*playerClockWidth*textScaleNow(c)+92
 	}
 	ui.Column().Key("player-bar").Role(ui.RoleRegion).Label(T("Playback")).Style(
 		style.Position(style.Absolute),
@@ -320,6 +353,7 @@ func (a *app) playerBarBody(p palette) {
 		style.Background(p.raised),
 		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: p.cardShade}),
 	).Children(func() {
+		showTools := func() bool { return barShowTools(barInnerWidthFor(c.Size().Get().Width)) }
 		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(84), style.MinHeight(0)).Children(a.barInfo)
 			ui.Column().Key("bar-center").Style(centerStyle...).Children(func() {
@@ -327,7 +361,7 @@ func (a *app) playerBarBody(p palette) {
 					style.Width(style.Fill),
 					style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).top }),
 					style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center),
-				).Children(func() { a.barTransport() })
+				).Children(func() { a.barTransportWith(showTools) })
 				ui.Row().Style(
 					style.Width(style.Fill),
 					style.Height(func() float32 { return barLayoutAt(textScaleNow(c)).bottom }),
@@ -346,11 +380,13 @@ func (a *app) playerBarBody(p palette) {
 					})
 				})
 			})
-			ui.Row().Style(
-				style.Width(func() style.Length { return style.Px(barRightWidthFor(c.Size().Get().Width)) }),
-				style.NoShrink(true), style.Align(style.Center), style.Justify(style.End),
-			).Children(func() {
-				a.barTools()
+			ui.Show(showTools, func() {
+				ui.Row().Style(
+					style.Width(func() style.Length { return style.Px(barRightWidthFor(c.Size().Get().Width)) }),
+					style.NoShrink(true), style.Align(style.Center), style.Justify(style.End),
+				).Children(func() {
+					a.barTools()
+				})
 			})
 		})
 	})

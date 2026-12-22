@@ -124,6 +124,7 @@ func (a *app) desktopLyricsToolbar(look *ui.Signal[desktopLyricsLook], modeOpen,
 			})
 			colorTrigger.OnClick(func() {
 				modeOpen.Set(false)
+				host.Focus(ui.FocusOptions{FocusVisible: true})
 				a.desktop.colors = true
 				colors.Set(true)
 			})

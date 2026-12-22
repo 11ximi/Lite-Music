@@ -67,7 +67,8 @@ func TestArcShellGeometryAndSafeArea(t *testing.T) {
 				}
 			}
 			sideDrag := tt.DragRegionAt(ui.Point{X: 120, Y: size[1] - shellInset - 4})
-			headerPoint := ui.Point{X: mainContentLeft() + 140, Y: 20}
+			// 标题文字现在承载截断 Tooltip，不再是窗口拖动区域；空页头仍可拖动窗口。
+			headerPoint := ui.Point{X: mainContentLeft() + 8, Y: 20}
 			drags := tt.WindowDrags()
 			tt.Press(headerPoint, 0)
 			tt.Release(headerPoint)
