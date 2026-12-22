@@ -4,12 +4,12 @@
 
 记录当前工作、待验证事项与已完成摘要；除明确标注的 Arc 2.0 主线外，排列顺序不表示优先级或发布时间。维护规则见 [AGENTS.md 的 TODO 维护规范](AGENTS.md#todo-维护规范)。详细设计与验证记录放在对应文档，历史验收不自动覆盖 MyGo 1.0 或 Arc 新界面。
 
-## Arc 风格 2.0（已集成，待真机验收与发布）
+## Arc 风格 2.0（已集成并发布，待真机验收）
 
-Arc 风格改造实现已随总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 合入 `main`（2026-12-22，merge commit `79cf354`），并进入 `0.4.0` 发布准备。设计、兼容性与分期记录统一见 [Arc 2.0 开发计划](docs/arc-2.0.md)。
+Arc 风格改造实现已随总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 合入 `main`（2026-12-22，merge commit `79cf354`），已随 `0.4.0` 发布并在 `0.4.1` 完成发布后审计修复（[#51](https://github.com/11ximi/Lite-Music/pull/51)、[#52](https://github.com/11ximi/Lite-Music/pull/52)、[#53](https://github.com/11ximi/Lite-Music/pull/53)）。设计、兼容性与分期记录统一见 [Arc 2.0 开发计划](docs/arc-2.0.md)。
 
 - [x] 阶段 0–6 实现与集成：完成 MyGo 1.0 保留式 UI、主题外壳/侧栏/纸面、浏览与详情页、播放栏/播放页/桌面歌词、设置/弹窗/菜单/Toast 统一、自动更新接入与跨平台 CI；后续修复见 [#46](https://github.com/11ximi/Lite-Music/pull/46)、[#47](https://github.com/11ximi/Lite-Music/pull/47)。已通过 Linux/Windows 原生无窗口测试、六平台 CI 与默认窗口截图验收（[实施记录](docs/arc-2.0.md)）；这些结果不代表 Windows 真机验收。
-- [ ] 阶段 7 真机与发布验收：`0.4.0` 已完成 Windows 安装包静默安装到 `D:\Lite`、可执行文件哈希核对与启动响应冒烟（2026-12-22）；Windows 11 基本播放/托盘/快捷键/桌面歌词、设置 v2 迁移、材质/壁纸以及自动更新检查→下载→验签→安装→重启的真实路径仍待完成；Windows arm64、macOS、Linux 实机范围按实际结果标注。
+- [ ] 阶段 7 真机与发布验收：`0.4.0` 与 `0.4.1` 已完成 Windows 安装包静默安装到 `D:\Lite`、可执行文件哈希核对与启动响应冒烟（2026-12-22）；`0.4.1` Draft 产物已核对 `SHA256SUMS.txt` 与六个平台更新归档/增量补丁的 Ed25519 签名。Windows 11 基本播放/托盘/快捷键/桌面歌词、设置 v2 迁移、材质/壁纸以及自动更新检查→下载→验签→安装→重启的真实路径仍待完成；Windows arm64、macOS、Linux 实机范围按实际结果标注。
 
 ## 待验证与后续工作
 
