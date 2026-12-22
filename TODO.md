@@ -1,23 +1,15 @@
 # 功能 TODO
 
-更新日期：2026年12月20日。
+更新日期：2026年12月22日。
 
 记录当前工作、待验证事项与已完成摘要；除明确标注的 Arc 2.0 主线外，排列顺序不表示优先级或发布时间。维护规则见 [AGENTS.md 的 TODO 维护规范](AGENTS.md#todo-维护规范)。详细设计与验证记录放在对应文档，历史验收不自动覆盖 MyGo 1.0 或 Arc 新界面。
 
-## Arc 风格 2.0（当前改造主线）
+## Arc 风格 2.0（已集成，待真机验收与发布）
 
-集成分支为 `dev/2.0`，功能 PR 合入该分支，最终通过总 PR 回到 `main`。设计、候选规格与验收统一见 [Arc 2.0 开发计划](docs/arc-2.0.md)。
+Arc 风格改造实现已随总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 合入 `main`（2026-12-22，merge commit `79cf354`），并进入 `0.4.0` 发布准备。设计、兼容性与分期记录统一见 [Arc 2.0 开发计划](docs/arc-2.0.md)。
 
-- [ ] 阶段 0：分支保护、CI、开发约定与设计路线通过基建 PR 合入（[#23](https://github.com/11ximi/Lite-Music/pull/23)）。
-- [ ] 阶段 1：新视觉基线与 token 的实现、本地检查及截图验收已完成，待 [#24](https://github.com/11ximi/Lite-Music/pull/24) 的 CI 与合入；范围、临时映射和限制见[实施记录](docs/arc-2.0.md#阶段-1-实施记录)。
-- [ ] 阶段 2：主题外壳、内嵌内容、安全区与最小窗口播放栏适配已实现并完成本地检查及截图验收，待 [#25](https://github.com/11ximi/Lite-Music/pull/25) 的 CI 与合入；范围、截图与限制见[实施记录](docs/arc-2.0.md#阶段-2-实施记录)。
-- [ ] 阶段 3：音源与侧栏导航已实现并完成本地检查及截图验收，保留能力差异、键盘焦点与历史滚动上下文，待 [#26](https://github.com/11ximi/Lite-Music/pull/26) 的 CI 与合入；范围、截图与限制见[实施记录](docs/arc-2.0.md#阶段-3-实施记录)。
-- [ ] 阶段 4：详情与列表定位 [#27](https://github.com/11ximi/Lite-Music/pull/27)、首页 [#28](https://github.com/11ximi/Lite-Music/pull/28)、搜索/专辑/播客/电台集合 [#29](https://github.com/11ximi/Lite-Music/pull/29) 与共享媒体卡片 [#30](https://github.com/11ximi/Lite-Music/pull/30) 均已通过本地检查与截图验收，待对应 PR 的 CI 与集成；第三批与第四批范围及限制见[第三批实施记录](docs/arc-2.0.md#阶段-4-第三批实施记录)、[第四批实施记录](docs/arc-2.0.md#阶段-4-第四批实施记录)，第五批歌曲/单集行 [#31](https://github.com/11ximi/Lite-Music/pull/31) 与第六批页面空态/错误/恢复状态 [#32](https://github.com/11ximi/Lite-Music/pull/32) 均已实现并通过本地检查、Windows 原生测试与最终截图验收，范围与限制见[第五批实施记录](docs/arc-2.0.md#阶段-4-第五批实施记录)、[第六批实施记录](docs/arc-2.0.md#阶段-4-第六批实施记录)；阶段 4 页面改造已完成，待各 PR 集成与 Windows 真机验收后整体判断完成。
-- [ ] 阶段 5：首批底部播放栏、进度与音量 [#33](https://github.com/11ximi/Lite-Music/pull/33) 与第二批播放页（歌词、队列、评论、节目/字幕、舞台与封面墙）[#34](https://github.com/11ximi/Lite-Music/pull/34) 均已通过本地检查、Windows 原生测试、产品经理截图验收与 CI，待集成；范围与限制见[首批实施记录](docs/arc-2.0.md#阶段-5-首批实施记录)、[第二批实施记录](docs/arc-2.0.md#阶段-5-第二批实施记录)。第三批桌面歌词 [#35](https://github.com/11ximi/Lite-Music/pull/35) 已通过本地检查、Windows 原生测试、截图验收与 CI（[记录](docs/arc-2.0.md#阶段-5-第三批实施记录)）。阶段 5 整体仍待集成与 Windows 真机验收后判断完成。
-- [ ] 阶段 6：设置、菜单、弹窗与 Toast，覆盖最小设置窗口和焦点返回。第一批设置窗口与设置页 [#36](https://github.com/11ximi/Lite-Music/pull/36) 已完成实现、本地检查、Windows 原生无窗口测试与产品经理前后截图验收（首轮发现的 Appearance 缩放问题修复后复验通过），范围与限制见[第一批实施记录](docs/arc-2.0.md#阶段-6-第一批实施记录)。第二批登录、关闭、歌单命名/删除模态弹窗 [#37](https://github.com/11ximi/Lite-Music/pull/37) 已完成实现、本地/Windows 原生无窗口测试与前后截图验收，含共享模态壳、滚动正文、固定动作栏、初始/返回焦点、登录 250ms 等待与托盘错误槽，范围与限制见[第二批实施记录](docs/arc-2.0.md#阶段-6-第二批实施记录)。第三批共享菜单与浮层 [#38](https://github.com/11ximi/Lite-Music/pull/38) 已完成实现、本地/Windows 原生无窗口测试与前后截图验收，统一音源/账号/搜索 popover 与原生菜单表面、行规格、动态主题、滚动与焦点，范围与限制见[第三批实施记录](docs/arc-2.0.md#阶段-6-第三批实施记录)。第四批 Toast 收口 [#39](https://github.com/11ximi/Lite-Music/pull/39) 已完成实现、本地/Windows 原生无窗口测试与前后截图验收，统一主窗/设置 Toast 表面、主题与缩放、滚动、Action 焦点与计时，修正播放页底部控制条避让并保证设置滚到底卡片完整可见，范围与限制见[第四批实施记录](docs/arc-2.0.md#阶段-6-第四批实施记录)；Tooltip 留阶段 7，阶段 6 尚未整体完成。
-- [ ] 阶段 7：Windows 材质、DPI、系统交互与性能验收；同步稳定分支后总 PR 合入 `main`。
-
-阶段进展附对应 PR 与验证链接；最终安装包记录提交、SHA256、Windows 版本/DPI/材质及实际通过范围。
+- [x] 阶段 0–6 实现与集成：完成 MyGo 1.0 保留式 UI、主题外壳/侧栏/纸面、浏览与详情页、播放栏/播放页/桌面歌词、设置/弹窗/菜单/Toast 统一、自动更新接入与跨平台 CI；后续修复见 [#46](https://github.com/11ximi/Lite-Music/pull/46)、[#47](https://github.com/11ximi/Lite-Music/pull/47)。已通过 Linux/Windows 原生无窗口测试、六平台 CI 与默认窗口截图验收（[实施记录](docs/arc-2.0.md)）；这些结果不代表 Windows 真机验收。
+- [ ] 阶段 7 真机与发布验收：用 `0.4.0` Draft 安装包完成 Windows 11 基本播放/托盘/快捷键/桌面歌词、设置 v2 迁移、材质/壁纸与自动更新检查→下载→验签→安装→重启验收；Windows arm64、macOS、Linux 实机范围按实际结果标注。
 
 ## 待验证与后续工作
 
