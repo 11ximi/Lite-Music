@@ -324,14 +324,13 @@ jobs:
             echo 'Missing release notes in CHANGELOG.md.' >&2
             exit 1
           fi
-          if [[ "${{ needs.check.outputs.macos_signed }}" != true || "${{ needs.check.outputs.updates_signed }}" != true ]]; then
-            printf '\n### Build notice\n\n' >> release-notes.md
-            if [[ "${{ needs.check.outputs.macos_signed }}" != true ]]; then
-              printf -- '- macOS 安装包为 ad-hoc 签名且未公证，首次打开需手动放行。\n' >> release-notes.md
-            fi
-            if [[ "${{ needs.check.outputs.updates_signed }}" != true ]]; then
-              printf -- '- 本次发布未包含自动更新清单，已安装版本不会自动更新。\n' >> release-notes.md
-            fi
+          printf '\n### Build notice\n\n' >> release-notes.md
+          printf -- '- Windows 安装包暂未配置代码签名，首次运行时可能看到 SmartScreen 提示。\n' >> release-notes.md
+          if [[ "${{ needs.check.outputs.macos_signed }}" != true ]]; then
+            printf -- '- macOS 安装包为 ad-hoc 签名且未公证，首次打开需手动放行。\n' >> release-notes.md
+          fi
+          if [[ "${{ needs.check.outputs.updates_signed }}" != true ]]; then
+            printf -- '- 本次发布未包含自动更新清单，已安装版本不会自动更新。\n' >> release-notes.md
           fi
           create_flags=()
           if [[ "$RELEASE_TAG" == *-* ]]; then

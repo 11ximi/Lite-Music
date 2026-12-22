@@ -25,7 +25,7 @@ Lite 是一个原生桌面音乐播放器，使用 Go 与 [MyGo](https://github.
 
 ## Arc 风格 2.0 开发
 
-Arc-inspired 界面改造在 [`dev/2.0`](https://github.com/11ximi/Lite-Music/tree/dev/2.0) 集成；每项功能通过独立 PR 合入该分支，完成验收后再通过总 PR 合入 `main`。设计基准、分期和回归要求见 [Arc 2.0 开发计划](docs/arc-2.0.md)。当前处于开发基建阶段，“2.0”是改造代号，不表示已发布 `2.0.0`。
+Arc-inspired 界面改造已在 [`dev/2.0`](https://github.com/11ximi/Lite-Music/tree/dev/2.0) 集成，并通过总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 合入 `main`，进入 `0.4.0` 发布准备；设计基准、分期和回归要求见 [Arc 2.0 开发计划](docs/arc-2.0.md)。“2.0”是改造代号，不表示已发布 `2.0.0`。
 
 ## 构建
 
