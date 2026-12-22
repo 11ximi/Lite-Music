@@ -51,6 +51,10 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 					return
 				}
 				s.Appearance = appearanceModes[next]
+				// 经典主题预设自带固定明暗，选择 System/Light/Dark 时回到 Arc 中性色。
+				if s.ThemePreset != "" && s.ThemePreset != "arc" {
+					s.ThemePreset = ""
+				}
 				a.changed()
 			})
 	}, settingsRowPreferred(settingsSegmentedWidthFn(appearanceLabels)))
@@ -89,138 +93,147 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 			}
 			return append(starts, matches...)
 		}
-		ui.Row().Style(a.settingsControlWidthAttr(c, settingsRowRegular, fontWidth), style.Gap(8), style.Align(style.Center)).Children(func() {
-			var input *ui.TextInputElement
-			var cb *ui.ComboboxParts
-			var fontField ui.Element
-			fontField = ui.Row().Key("interface-font-field").Ref(&fontField).Style(
-				style.Grow(1), style.MinWidth(0), style.Height(28), style.Radius(uiControlRadius),
-				style.Align(style.Center), style.Padding(0, 6, 0, 10), style.Gap(4),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
-				style.Dynamic(func() style.Attr {
-					p := pal.Get()
-					switch {
-					case errText.Get() != "":
-						return style.Of(
-							style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.accent),
-						)
-					case fontField.Valid() && fontField.FocusWithin():
-						return style.Of(
-							style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.focus),
-						)
-					}
-					return style.Of(
-						style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.hairline),
-						style.Hover(style.BorderColor(p.controlBorder)),
-					)
-				}),
-			)
-			fontField.Children(func() {
-				cb = ui.ComboboxBase(value)
-				input = cb.Input
-				input.Placeholder(T("System default"))
-				input.Key("interface-font").Label(T("Interface Font")).Invalid(func() bool {
-					return errText.Get() != ""
-				}).Description(func() string {
-					return errText.Get()
-				}).Style(
-					style.Grow(1), style.MinWidth(0), style.Height(26), style.MinHeight(0),
-					style.Padding(0), style.Radius(0), style.Background(style.Transparent),
-					style.BorderWidth(0), style.FontSize(libraryTextSize(13)),
-				)
-				ui.Icon(iconDown).Style(
-					style.Width(13), style.Height(13), style.NoShrink(true),
-					style.TextColor(func() style.Color { return pal.Get().muted }),
-				).IgnoreInput(true)
-			})
-			ui.Watch(func() bool {
-				f := cb.Filter()
-				return cb.Open() && strings.TrimSpace(f) != "" && len(fontMatches(f)) == 0
-			}, func(noMatch, _ bool) {
-				if noMatch {
-					// 自由输入没有补全项时直接收起，避免遮住旁边的 Apply。
-					cb.SetOpen(false)
-				}
-			})
-			popupScroll := ui.NewScrollState()
-			cb.Popup(func(panel ui.Element) {
-				panel.TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
-					style.MaxHeight(240), style.Padding(4), style.Gap(1), style.Radius(10),
+		ui.Column().Style(a.settingsControlWidthAttr(c, settingsRowRegular, fontWidth), style.Gap(4)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				var input *ui.TextInputElement
+				var cb *ui.ComboboxParts
+				var fontField ui.Element
+				fontField = ui.Row().Key("interface-font-field").Ref(&fontField).Style(
+					style.Grow(1), style.MinWidth(0), style.Height(28), style.Radius(uiControlRadius),
+					style.Align(style.Center), style.Padding(0, 6, 0, 10), style.Gap(4),
+					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 					style.Dynamic(func() style.Attr {
 						p := pal.Get()
+						switch {
+						case errText.Get() != "":
+							return style.Of(
+								style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.accent),
+							)
+						case fontField.Valid() && fontField.FocusWithin():
+							return style.Of(
+								style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.focus),
+							)
+						}
 						return style.Of(
-							style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.controlBorder),
-							style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: p.cardShade}),
+							style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.hairline),
+							style.Hover(style.BorderColor(p.controlBorder)),
 						)
 					}),
 				)
-				panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return pal.Get() }))
-				ui.Dynamic(func() {
-					p := pal.Get()
-					matches := fontMatches(cb.Filter())
-					for _, name := range matches {
-						name := name
-						row := cb.Item(name).Key("font-option-"+name).Label(name).FocusRing(false).Style(
-							style.MinHeight(28), style.Padding(0, 8), style.Radius(6),
-							style.Dynamic(func() style.Attr {
-								p := pal.Get()
-								return style.Of(
-									style.Background(p.raised),
-									style.Hover(style.Background(p.hover)),
-									style.Pressed(style.Background(p.press)),
-									style.Focused(style.Background(p.selected)),
-									style.Checked(style.Background(p.selected)),
-									style.FocusVisible(style.Background(p.selected)),
-									style.TextColor(p.text),
-								)
-							}),
-						)
-						row.Children(func() {
-							ui.Text(name).Style(
-								style.FontSize(libraryTextSize(13)), style.SingleLine(true),
-								style.MinWidth(0), style.Shrink(1),
-							)
-						})
-					}
-					if len(matches) == 0 {
-						cb.Empty(func() {
-							ui.Text(T("No matching fonts")).Style(
-								style.Padding(6, 8), style.FontSize(libraryTextSize(12)),
-								style.TextColor(p.muted),
-							)
-						})
+				fontField.Children(func() {
+					cb = ui.ComboboxBase(value)
+					input = cb.Input
+					input.Placeholder(T("System default"))
+					input.Key("interface-font").Label(T("Interface Font")).Invalid(func() bool {
+						return errText.Get() != ""
+					}).Description(func() string {
+						return errText.Get()
+					}).Style(
+						style.Grow(1), style.MinWidth(0), style.Height(26), style.MinHeight(0),
+						style.Padding(0), style.Radius(0), style.Background(style.Transparent),
+						style.BorderWidth(0), style.FontSize(libraryTextSize(13)),
+					)
+					ui.Icon(iconDown).Style(
+						style.Width(13), style.Height(13), style.NoShrink(true),
+						style.TextColor(func() style.Color { return pal.Get().muted }),
+					).IgnoreInput(true)
+				})
+				ui.Watch(func() bool {
+					f := cb.Filter()
+					return cb.Open() && strings.TrimSpace(f) != "" && len(fontMatches(f)) == 0
+				}, func(noMatch, _ bool) {
+					if noMatch {
+						// 自由输入没有补全项时直接收起，避免遮住旁边的 Apply。
+						cb.SetOpen(false)
 					}
 				})
-			}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 4, EdgeMargin: 8})
-			apply := func() {
-				font := strings.TrimSpace(value.Peek())
-				if !validInterfaceFont(font) {
-					errText.Set(T("Invalid font family"))
-					a.showSettingsToast(T("Invalid font family"), true)
-					return
-				}
-				errText.Set("")
-				s.InterfaceFont = font
-				a.changed()
-			}
-			input.OnSubmit(apply)
-			a.settingsActionButton(pal, settingsButtonSecondary, "apply-font", T("Apply"), iconCheck, nil, apply).
-				Label(T("Apply") + " " + T("Interface Font"))
-			if s.InterfaceFont != "" {
-				a.settingsActionButton(pal, settingsButtonGhost, "reset-font", T("Restore Defaults"), iconRefresh, nil, func() {
-					value.Set("")
+				popupScroll := ui.NewScrollState()
+				cb.Popup(func(panel ui.Element) {
+					panel.TrackScroll(popupScroll).KeepScrollbars(true).ScrollbarAxes(false, true).Style(
+						style.MaxHeight(240), style.Padding(4), style.Gap(1), style.Radius(10),
+						style.Dynamic(func() style.Attr {
+							p := pal.Get()
+							return style.Of(
+								style.Background(p.raised), style.BorderWidth(1), style.BorderColor(p.controlBorder),
+								style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: -4, Color: p.cardShade}),
+							)
+						}),
+					)
+					panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return pal.Get() }))
+					ui.Dynamic(func() {
+						p := pal.Get()
+						matches := fontMatches(cb.Filter())
+						for _, name := range matches {
+							name := name
+							row := cb.Item(name).Key("font-option-"+name).Label(name).FocusRing(false).Style(
+								style.MinHeight(28), style.Padding(0, 8), style.Radius(6),
+								style.Dynamic(func() style.Attr {
+									p := pal.Get()
+									return style.Of(
+										style.Background(p.raised),
+										style.Hover(style.Background(p.hover)),
+										style.Pressed(style.Background(p.press)),
+										style.Focused(style.Background(p.selected)),
+										style.Checked(style.Background(p.selected)),
+										style.FocusVisible(style.Background(p.selected)),
+										style.TextColor(p.text),
+									)
+								}),
+							)
+							row.Children(func() {
+								ui.Text(name).Style(
+									style.FontSize(libraryTextSize(13)), style.SingleLine(true),
+									style.MinWidth(0), style.Shrink(1),
+								)
+							})
+						}
+						if len(matches) == 0 {
+							cb.Empty(func() {
+								ui.Text(T("No matching fonts")).Style(
+									style.Padding(6, 8), style.FontSize(libraryTextSize(12)),
+									style.TextColor(p.muted),
+								)
+							})
+						}
+					})
+				}, ui.Placement{Side: ui.SideBottom, Align: style.Start, Offset: 4, EdgeMargin: 8})
+				apply := func() {
+					font := strings.TrimSpace(value.Peek())
+					if !validInterfaceFont(font) {
+						errText.Set(T("Invalid font family"))
+						a.showSettingsToast(T("Invalid font family"), true)
+						return
+					}
 					errText.Set("")
-					s.InterfaceFont = ""
+					s.InterfaceFont = font
 					a.changed()
-				}).Label(T("Restore Defaults") + " " + T("Interface Font"))
-			}
+				}
+				input.OnSubmit(apply)
+				a.settingsActionButton(pal, settingsButtonSecondary, "apply-font", T("Apply"), iconCheck, nil, apply).
+					Label(T("Apply") + " " + T("Interface Font"))
+				if s.InterfaceFont != "" {
+					a.settingsActionButton(pal, settingsButtonGhost, "reset-font", T("Restore Defaults"), iconRefresh, nil, func() {
+						value.Set("")
+						errText.Set("")
+						s.InterfaceFont = ""
+						a.changed()
+					}).Label(T("Restore Defaults") + " " + T("Interface Font"))
+				}
+			})
+			ui.Box().Key("interface-font-error-slot").Style(
+				style.Height(func() style.Length { return style.Px(17 * textScaleNow(c)) }), style.Width(style.Fill),
+			).Children(func() {
+				ui.Text(errText).Key("interface-font-error").Style(
+					style.FontSize(libraryTextSize(uiCaptionSize)), style.LineHeight(1.4), style.MaxLines(2),
+					style.TextColor(func() style.Color { return pal.Get().accent }),
+				)
+			})
 		})
-		ui.Text(errText).Style(style.FontSize(libraryTextSize(uiCaptionSize)), style.TextColor(func() style.Color { return pal.Get().accent }))
 	}, settingsRowPreferred(fontWidth))
 
 	themeNames := make([]string, len(themePresets))
 	for i, preset := range themePresets {
-		themeNames[i] = preset.label
+		themeNames[i] = T(preset.label)
 	}
 	themeDesc := T("Choose a complete surface and accent preset. Your custom accent color stays active until you restore defaults.")
 	g.block(T("Classic Themes")+" "+themeDesc+" "+strings.Join(themeNames, " "), func() {
@@ -229,12 +242,11 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 }
 
 func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
-	p := pal.Peek()
 	c := ui.Current()
 	ui.Column().Key("appearance-accent").Style(style.Padding(10, 14), style.Gap(8), style.Align(style.Start)).Children(func() {
 		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
 			ui.Text(T("Accent Color")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
-			ui.Text(desc).Style(style.FontSize(libraryTextSize(12)), style.LineHeight(1.4), style.TextColor(p.muted))
+			ui.Text(desc).Style(style.FontSize(libraryTextSize(12)), style.LineHeight(1.4), style.TextColor(func() style.Color { return pal.Get().muted }))
 		})
 		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
 			for i, value := range accentChoices {
@@ -255,7 +267,10 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 						}
 						return p.raised
 					}),
-					style.Hover(style.BorderColor(p.focus)), style.FocusVisible(style.BorderColor(p.focus)),
+					style.Dynamic(func() style.Attr {
+						p := pal.Get()
+						return style.Of(style.Hover(style.BorderColor(p.focus)), style.FocusVisible(style.BorderColor(p.focus)))
+					}),
 				)
 				b.Children(func() {
 					ui.Show(func() bool { return strings.EqualFold(a.settings.AccentColor, value) }, func() {
@@ -318,7 +333,7 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 }
 
 func (a *app) drawThemePresets(pal *ui.Signal[palette], desc string) {
-	dark := pal.Peek().dark
+	dark := ui.Untrack(func() bool { return pal.Peek().dark })
 	ui.Column().Key("appearance-themes").Style(style.Padding(10, 14), style.Gap(8), style.Align(style.Start)).Children(func() {
 		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
 			ui.Text(T("Classic Themes")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
@@ -342,7 +357,7 @@ func (a *app) drawThemeCard(pal *ui.Signal[palette], preset themePreset, dark bo
 	if selected {
 		titleWeight = style.Weight(600)
 	}
-	b := ui.ButtonBase().Key("theme-"+preset.id).Label(preset.label).Tooltip(preset.label).AccessSelected(selectedFn).Style(
+	b := ui.ButtonBase().Key("theme-"+preset.id).Label(T(preset.label)).Tooltip(T(preset.label)).AccessSelected(selectedFn).Style(
 		style.MinHeight(54), style.Height(style.Auto), style.Padding(8, 9), style.Gap(6),
 		style.Radius(10), style.Align(style.Start), style.Justify(style.Start),
 		style.Background(thumb.bg),
@@ -366,7 +381,7 @@ func (a *app) drawThemeCard(pal *ui.Signal[palette], preset themePreset, dark bo
 	b.Children(func() {
 		ui.Column().Style(style.Gap(6), style.MinWidth(0), style.Align(style.Start), style.Width(style.Fill)).Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
-				ui.Text(preset.label).Style(
+				ui.Text(T(preset.label)).Style(
 					style.FontSize(libraryTextSize(12)), style.FontWeight(titleWeight), style.TextColor(thumb.text),
 					style.SingleLine(true), style.Grow(1), style.MinWidth(0),
 				)

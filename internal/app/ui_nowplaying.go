@@ -503,6 +503,7 @@ func (a *app) nowPlayingBody() {
 	})
 
 	ui.DynamicOn(func() npBodyKey {
+		a.watchModel()
 		sz := c.Size().Get()
 		c.TitleBar().Get()
 		c.Theme()
@@ -618,17 +619,17 @@ func (a *app) npStagePane(l npLayout, p palette) {
 			style.Width(style.Fill), style.Height(stageH), style.NoShrink(true), style.MinWidth(0), style.Overflow(style.Clip),
 		).Children(func() {
 			type stageKey struct {
-				rev   uint64
-				scale float32
+				hasTrack bool
+				scale    float32
 			}
 			ui.DynamicOn(func() stageKey {
-				return stageKey{rev: a.watchModel() ^ (a.watchPlay() << 1), scale: textScaleNow(c)}
+				a.watchPlay()
+				return stageKey{hasTrack: a.pl.Current() != nil, scale: textScaleNow(c)}
 			}, func(k stageKey) {
-				tr := a.pl.Current()
-				if tr == nil {
+				if !k.hasTrack {
 					return
 				}
-				a.stage(tr, p, k.scale)
+				a.stage(p, k.scale, l.contentW, stageH)
 			})
 		})
 		a.npBottomBar(l, p)
@@ -678,6 +679,28 @@ func (a *app) npSingleInfo(l npLayout, p palette) {
 	})
 }
 
+// npTrackKey 只标识当前曲目及影响操作按钮的能力；状态变化由内部 signal 订阅，
+// 避免每次后台 modelChanged 都重建按钮并打断菜单/焦点。
+type npTrackKey struct {
+	has     bool
+	id      string
+	source  string
+	name    string
+	cover   string
+	canLike bool
+}
+
+func (a *app) currentTrackKey() npTrackKey {
+	tr := a.pl.Current()
+	if tr == nil {
+		return npTrackKey{}
+	}
+	return npTrackKey{
+		has: true, id: tr.ID, source: tr.Source, name: tr.Name,
+		cover: tr.Album.ImageURL, canLike: a.trackLib(tr).canLike(tr),
+	}
+}
+
 func (a *app) npTitleRow(rowH, font float32, buttonSize float32, p palette) {
 	ui.Row().Style(style.Width(style.Fill), style.Height(rowH), style.MinWidth(0), style.Align(style.Center), style.Gap(4)).Children(func() {
 		ui.Text(func() string {
@@ -692,9 +715,14 @@ func (a *app) npTitleRow(rowH, font float32, buttonSize float32, p palette) {
 			style.FixedLineHeight(func() float32 { return rowH }),
 			style.SingleLine(true), style.TextColor(p.text),
 		)
-		ui.DynamicOn(func() uint64 {
-			return a.watchModel() ^ (a.watchPlay() << 1)
-		}, func(uint64) {
+		ui.DynamicOn(func() npTrackKey {
+			a.watchModel()
+			a.watchPlay()
+			return a.currentTrackKey()
+		}, func(k npTrackKey) {
+			if !k.has {
+				return
+			}
 			tr := a.pl.Current()
 			if tr == nil {
 				return
@@ -827,12 +855,14 @@ func (a *app) npControls(l npLayout, p palette) {
 				style.SingleLine(true),
 			)
 			ui.Spacer()
-			ui.DynamicOn(func() *music.Stream {
-				a.watchPlay()
-				return a.pl.Stream()
-			}, func(st *music.Stream) {
-				a.qualityBadge(st)
-			})
+			if l.leftW >= 320 || l.scale <= 1.5 {
+				ui.DynamicOn(func() *music.Stream {
+					a.watchPlay()
+					return a.pl.Stream()
+				}, func(st *music.Stream) {
+					a.qualityBadge(st)
+				})
+			}
 			ui.Spacer()
 			ui.Text(func() string {
 				a.watchPlay()
@@ -1089,11 +1119,20 @@ func (a *app) npPaneTools(l npLayout, p palette, pane int, queueList **ui.ListEl
 		})
 	case paneQueue:
 		ui.Row().Style(style.Height(l.tabH), style.NoShrink(true), style.Align(style.Center), style.Gap(4)).Children(func() {
-			ui.DynamicOn(func() uint64 {
-				return a.watchModel() ^ (a.watchPlay() << 1)
-			}, func(uint64) {
+			type queueToolsKey struct {
+				count   int
+				at      int
+				radio   string
+				hasList bool
+			}
+			ui.DynamicOn(func() queueToolsKey {
+				a.watchModel()
+				a.watchPlay()
 				order, at := a.pl.PlayOrder()
-				if a.pl.Radio() == "" && at+1 < len(order) {
+				return queueToolsKey{count: len(order), at: at, radio: a.pl.Radio(), hasList: queueList != nil}
+			}, func(k queueToolsKey) {
+				order, at := k.count, k.at
+				if k.radio == "" && at+1 < order {
 					b := a.barButton(iconTrash, T("Clear Upcoming Songs"), 32, nil).Key("clear")
 					b.Menu(func(m *ui.Menu) {
 						a.styleMenu(m)
@@ -1178,9 +1217,14 @@ func (a *app) npBottomBar(l npLayout, p palette) {
 		rowH := l.bottomBarH - 36
 		ui.Row().Style(style.Height(rowH), style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
 			ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.DynamicOn(func() uint64 {
-					return a.watchModel() ^ (a.watchPlay() << 1)
-				}, func(uint64) {
+				ui.DynamicOn(func() npTrackKey {
+					a.watchModel()
+					a.watchPlay()
+					return a.currentTrackKey()
+				}, func(k npTrackKey) {
+					if !k.has {
+						return
+					}
 					tr := pl.Current()
 					if tr == nil {
 						return
@@ -1207,7 +1251,14 @@ func (a *app) npBottomBar(l npLayout, p palette) {
 								)
 								return
 							}
-							ui.DynamicOn(func() uint64 { return a.watchModel() ^ (a.watchPlay() << 1) }, func(uint64) {
+							ui.DynamicOn(func() npTrackKey {
+								a.watchModel()
+								a.watchPlay()
+								return a.currentTrackKey()
+							}, func(k npTrackKey) {
+								if !k.has {
+									return
+								}
 								if tr := pl.Current(); tr != nil {
 									a.artistLinks(tr, p.muted, p.text).TooltipTruncated().Style(
 										style.Width(style.Fill), style.MinWidth(0), style.FontSize(libraryTextSize(11.5)),

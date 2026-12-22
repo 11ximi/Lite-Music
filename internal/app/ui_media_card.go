@@ -20,6 +20,7 @@ type mediaCardSpec struct {
 	title, cover, meta string
 	icon               *ui.SVG
 	round              bool
+	aspect             float32 // 封面宽高比；零值保持方形
 	onOpen, onPlay     func()
 }
 
@@ -40,17 +41,25 @@ func (a *app) mediaCard(spec mediaCardSpec) {
 		).OnClick(spec.onOpen)
 		ui.Column().PassThrough(true).Style(style.Gap(8), style.MinWidth(0), style.Align(style.Stretch)).Children(func() {
 			radius := float32(10)
+			aspect := spec.aspect
+			if aspect <= 0 {
+				aspect = 1
+			}
 			if spec.round {
 				radius = 999
 			}
-			ui.Box().Key("art").PassThrough(true).Style(style.AspectRatio(1), style.Radius(radius), style.MinWidth(0)).Children(func() {
-				a.coverFill(spec.cover, 400, radius)
+			coverPx, iconSize := 400, float32(40)
+			if aspect >= 1.5 {
+				coverPx, iconSize = 600, 48
+			}
+			ui.Box().Key("art").PassThrough(true).Style(style.AspectRatio(aspect), style.Radius(radius), style.MinWidth(0)).Children(func() {
+				a.coverFill(spec.cover, coverPx, radius)
 				if spec.cover == "" && spec.icon != nil {
 					ui.Box().PassThrough(true).Style(
 						style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 						style.Align(style.Center), style.Justify(style.Center),
 					).Children(func() {
-						ui.Icon(spec.icon).PassThrough(true).Style(style.Width(40), style.Height(40), style.TextColor(p.faint))
+						ui.Icon(spec.icon).PassThrough(true).Style(style.Width(iconSize), style.Height(iconSize), style.TextColor(p.faint))
 					})
 				}
 				if spec.onPlay != nil {

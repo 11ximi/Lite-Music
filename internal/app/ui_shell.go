@@ -1,7 +1,6 @@
 package app
 
 import (
-	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -38,7 +37,7 @@ func (a *app) libraryShell(c *ui.Context) {
 			c.Theme()
 			c.Vibrancy().Get()
 			prefs := c.Preferences()
-			if prefs.ReduceTransparency || prefs.HighContrast {
+			if prefs.ReduceTransparency || prefs.HighContrast || a.pal.opaque {
 				return a.pal.solidShell()
 			}
 			if a.wallpaper.bmp != nil && !a.glass {
@@ -52,16 +51,14 @@ func (a *app) libraryShell(c *ui.Context) {
 		c.Theme()
 		c.Vibrancy().Get()
 		prefs := c.Preferences()
+		npOpen, npSettled := a.npState()
 		switch {
-		case prefs.ReduceTransparency || prefs.HighContrast:
+		case prefs.ReduceTransparency || prefs.HighContrast || a.pal.opaque || npOpen && npSettled:
 			shell.Material(nil)
 		case a.wallpaper.bmp != nil:
-			// 壁纸属于窗口内内容，使用官方材质统一柔化所有平台的外壳，避免条纹直接干扰文字。
-			material := sidebarGlass(a.pal, true, a.settings).(glass.Glass)
-			// 高反差壁纸仍需统一主题染色，保证小号次级文字不依赖图片明暗。
-			material.Tint = a.pal.wallpaperWash().Alpha(shellWallpaperTint).Over(material.Tint)
-			shell.Material(material)
-		case a.settings.WindowMaterial == "glass" && glassPanesOf(c, false):
+			// 壁纸模式下先模糊壁纸再叠主题染色，保持照片色相且保证文字对比度。
+			shell.Material(wallpaperShell(a.pal, a.settings, a.settings.WallpaperOpacity))
+		case a.settings.materialMode() == "glass" && glassPanesOf(c, false):
 			// 没有系统材质（Windows 10/早期 Windows 11）时由窗口内自绘玻璃
 			// 兜底，让 Glass 材质仍然呈现磨砂外壳而不是退化成不透明。
 			shell.Material(sidebarGlass(a.pal, false, a.settings))

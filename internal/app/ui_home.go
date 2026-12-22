@@ -71,35 +71,47 @@ func (a *app) neteaseHomePage(now time.Time) {
 		top, _ := a.insets()
 		ui.ScrollView().Key("netease-discover-scroll").TrackScroll(ensureScroll(&a.trackListScroll)).Style(
 			style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
-			style.Padding(func() style.Edges { return style.Pad(top+pageGap, pagePaddingPeek(c)-12, 32, pagePaddingPeek(c)-12) }),
+			style.Padding(func() style.Edges { return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12) }),
 		).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(0)).Children(func() {
 				ui.Box().Style(style.Padding(0, 12)).Children(func() { a.homeHello(now) })
 				ui.Text(T("Discover")).Role(ui.RoleHeading).Level(2).Style(
 					style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Margin(8, 12, 12, 12),
 				)
-				ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
-					ui.Box().Style(
-						style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.Margin(0, 12, 28, 12),
-					).Children(func() {
-						a.mediaCard(mediaCardSpec{
-							key: mediaCardKey{"discover", "daily"}, title: T("Daily Picks"), cover: daily.ImageURL,
-							meta: T("Recommendations for your taste"), icon: iconCalendar,
-							onOpen: func() { a.open(route{page: pageBrowse, id: "daily"}) },
-						})
-						a.mediaCard(mediaCardSpec{
-							key: mediaCardKey{"discover", "liked"}, title: T("Liked Songs"), meta: likedMeta, icon: iconHeartFill,
-							onOpen: func() { a.open(route{page: pageLiked}) },
-						})
+				// 两张发现入口平分整行并使用 16:9 大封面，避免右侧空出列位；
+				// 半行宽度与下方推荐歌单网格的左右边缘保持一致。
+				ui.Box().Style(
+					style.Columns(style.Repeat(2, style.Fr(1))), style.GapX(20), style.Margin(0, 12, 28, 12),
+				).Children(func() {
+					a.mediaCard(mediaCardSpec{
+						key: mediaCardKey{"discover", "daily"}, title: T("Daily Picks"), cover: daily.ImageURL,
+						meta: T("Recommendations for your taste"), icon: iconCalendar, aspect: 16.0 / 9.0,
+						onOpen: func() { a.open(route{page: pageBrowse, id: "daily"}) },
+					})
+					a.mediaCard(mediaCardSpec{
+						key: mediaCardKey{"discover", "liked"}, title: T("Liked Songs"), cover: likedCover(lib),
+						meta: likedMeta, icon: iconHeartFill, aspect: 16.0 / 9.0,
+						onOpen: func() { a.open(route{page: pageLiked}) },
 					})
 				})
-				ui.Row().Style(style.Margin(0, 12, 12, 12), style.Align(style.Center)).Children(func() {
+				ui.Row().Style(style.Margin(0, 12, 4, 12), style.Align(style.Baseline)).Children(func() {
 					ui.Text(T("Recommended Playlists")).Role(ui.RoleHeading).Level(2).Style(
 						style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Grow(1),
 					)
-					if lib.homeLoading {
-						ui.Spinner().Style(style.Width(16), style.Height(16))
-					}
+					loading := lib.homeLoading
+					refresh := actionIconButton(iconRefresh, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
+					refresh.Children(func() {
+						if loading {
+							ui.Spinner().Style(style.Width(13), style.Height(13))
+							return
+						}
+						ui.Icon(iconRefresh).Style(style.Width(15), style.Height(15))
+					})
+					refresh.OnClick(func() {
+						a.homeToast = true
+						a.loadHome(lib)
+						a.modelChanged()
+					})
 				})
 				ui.DynamicOn(func() int { return a.columns(156) }, func(cols int) {
 					ui.Box().Style(
@@ -114,6 +126,26 @@ func (a *app) neteaseHomePage(now time.Time) {
 			})
 		})
 	})
+}
+
+// likedCover 返回喜欢列表中第一张可用专辑封面；列表未加载或为空时
+// 由媒体卡的图标占位兜底。
+func likedCover(lib *library) string {
+	for i := range lib.likedList {
+		if url := lib.likedList[i].Album.ImageURL; url != "" {
+			return url
+		}
+	}
+	return ""
+}
+
+// prefetchLiked 让网易云首页的喜欢卡片在打开首页时就有歌曲数与封面。
+func (a *app) prefetchLiked(lib *library) {
+	if lib.id != netease.ID || lib.account == nil || !lib.can("liked") ||
+		lib.likedPaged.loaded || lib.likedPaged.loading || lib.likedPaged.err != "" {
+		return
+	}
+	a.loadLikedPage(lib)
 }
 
 type homeRowKind uint8

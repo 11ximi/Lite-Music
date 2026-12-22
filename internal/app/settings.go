@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 
@@ -43,7 +44,7 @@ type settings struct {
 	AccentColor string `json:"accentColor,omitempty"`
 	// InterfaceFont 是应用界面字体族名；空值使用系统界面字体。
 	InterfaceFont string `json:"interfaceFont,omitempty"`
-	// WindowMaterial 是玻璃、透明或不透明；空为玻璃（新默认）。
+	// WindowMaterial 是玻璃、透明或不透明；空按历史不透明语义处理。
 	WindowMaterial string `json:"windowMaterial,omitempty"`
 	// MaterialOpacity 控制透明玻璃与透明材质的背景不透明度（0.50 到 0.95）。
 	MaterialOpacity float64 `json:"materialOpacity,omitempty"`
@@ -111,7 +112,8 @@ type settings struct {
 	// NoAutoUpdate 关闭后台检查并下载更新；默认开启。
 	NoAutoUpdate bool `json:"noAutoUpdate,omitempty"`
 
-	path string // 设置加载和保存的位置
+	path    string // 设置加载和保存的位置
+	blocked string // 损坏或未来版本文件禁止覆写的原因，不序列化
 }
 
 // settingsVersion 是设置文件的版本；字段含义变化时加一，加载旧文件时据此升级。
@@ -129,18 +131,37 @@ func settingsPath() (string, error) {
 	return filepath.Join(dir, "settings.json"), nil
 }
 
-// loadSettings 读取设置，失败时返回默认值。
+// loadSettings 读取设置，失败时返回默认值；损坏或更高版本的文件只读保护，不静默覆盖。
 func loadSettings() settings {
-	s := defaultSettings()
-	if path, err := settingsPath(); err == nil {
-		if b, err := os.ReadFile(path); err == nil {
-			// 先读出文件里的版本：直接解析进带默认值的设置会把版本填成当前版本。
-			s.Version = fileVersion(b)
-			json.Unmarshal(b, &s)
-			s.upgrade()
-		}
-		s.path = path
+	path, err := settingsPath()
+	if err != nil {
+		return defaultSettings()
 	}
+	return loadSettingsAt(path)
+}
+
+func loadSettingsAt(path string) settings {
+	s := defaultSettings()
+	s.path = path
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return s
+	}
+	// 先读出文件里的版本：直接解析进带默认值的设置会把版本填成当前版本。
+	version := fileVersion(b)
+	if version > settingsVersion {
+		s.path = path
+		s.blocked = Tf("Settings file version %d is newer than this app supports", version)
+		return s
+	}
+	s.Version = version
+	if err := json.Unmarshal(b, &s); err != nil {
+		s = defaultSettings()
+		s.path = path
+		s.blocked = T("Settings file couldn't be read; saving is disabled to protect it")
+		return s
+	}
+	s.upgrade()
 	return s
 }
 
@@ -160,9 +181,8 @@ func (s *settings) upgrade() {
 	if s.Version < 1 {
 		s.Normalize = false
 	}
-	if s.Version < 2 && (s.WindowMaterial == "" || s.WindowMaterial == "opaque") {
-		// 旧版本默认不透明材质；升级到新基线后启用系统玻璃，
-		// 用户自定义的不透明度保留，仅把旧默认值换成新的较低不透明度。
+	if s.Version < 2 && s.WindowMaterial == "" {
+		// 只有未记录材质的旧配置才采用新默认；显式保存的 opaque 可能是用户主动选择，保留不动。
 		if s.MaterialOpacity == 0 || s.MaterialOpacity == 0.78 {
 			s.MaterialOpacity = materialDefaultOpacity
 		}
@@ -178,6 +198,9 @@ var renameSettings = os.Rename
 // save 把设置写回加载位置；测试中没有路径时不写。
 // 先写同目录的临时文件，关掉后再重命名，失败时旧设置保持完整。
 func (s settings) save() error {
+	if s.blocked != "" {
+		return errors.New(s.blocked)
+	}
 	path := s.path
 	if path == "" {
 		return nil

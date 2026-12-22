@@ -227,7 +227,7 @@ func (a *app) desktopLyricsView() {
 		}
 		theme := *base
 		applyTheme(&theme, look.pal)
-		theme.Font = uiFont
+		theme.Font = interfaceFontStack(a.settings.InterfaceFont)
 		return &theme
 	}
 	initLook := a.desktopLyricsLook()
@@ -272,7 +272,10 @@ func (a *app) desktopLyricsView() {
 		// 指针移入歌词窗口时显示样式工具栏；焦点仍在工具栏里时保持显示，
 		// 以免输入十六进制颜色时移开指针就把它藏起来。锁定时窗口不接收指针，从托盘或快捷键恢复。
 		hoverFn := func() bool {
-			return hoveredSig.Get() || (root.Valid() && root.FocusWithin()) || modeMenuSig.Get() || colorsSig.Get()
+			if !c.WindowActive().Get() {
+				return false
+			}
+			return hoveredSig.Get() || (root.Valid() && root.FocusWithin()) || modeMenuSig.Get()
 		}
 		ui.Watch(hoverFn, func(hover, _ bool) {
 			if !hover && colorsSig.Peek() {

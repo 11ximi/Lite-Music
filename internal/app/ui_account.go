@@ -67,6 +67,7 @@ func (a *app) loadAccount(lib *library) {
 			case (was == nil) != (acc == nil) || was != nil && acc != nil && was.ID != acc.ID:
 				a.afterAccount(lib)
 			}
+			a.prefetchLiked(lib)
 		})
 	}()
 }
@@ -530,18 +531,23 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			style.Grow(1), style.Height(24), style.Padding(0, 4, 0, 4), style.Gap(6), style.Radius(6),
 			style.Align(style.Center), style.Justify(style.Start),
 			style.Hover(style.Background(p.shellHover())),
-		).Role(ui.RoleDisclosure).Label(title).Tooltip(title).Expanded(!*collapsed)
+		).Role(ui.RoleDisclosure).Label(title).Tooltip(title).Expanded(func() bool { a.watchModel(); return !*collapsed })
 		b.OnClick(func() {
 			*collapsed = !*collapsed
 			a.modelChanged()
 		})
 		b.Children(func() {
 			ui.Text(title).Style(style.FontSize(10.5), style.FontWeight(600), style.TextColor(p.muted), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
-			arrow := iconDown
-			if *collapsed {
-				arrow = iconForward
-			}
-			ui.Icon(arrow).Style(style.Width(11), style.Height(11), style.NoShrink(true), style.TextColor(p.muted))
+			ui.DynamicOn(func() bool {
+				a.watchModel()
+				return *collapsed
+			}, func(collapsed bool) {
+				arrow := iconDown
+				if collapsed {
+					arrow = iconForward
+				}
+				ui.Icon(arrow).Style(style.Width(11), style.Height(11), style.NoShrink(true), style.TextColor(p.muted))
+			})
 		})
 		if canCreate {
 			iconButton(iconPlus, 11, p.muted, T("New Playlist")).Key("new-playlist").Tooltip(T("New Playlist")).Style(style.Width(24), style.Height(24), style.Radius(6)).OnClick(func() {

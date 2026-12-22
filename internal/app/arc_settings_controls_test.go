@@ -48,8 +48,8 @@ func TestArcSettingsSaveFailureIsSurfacedAndCleared(t *testing.T) {
 	if a.settingsSaveErr != "" {
 		t.Fatalf("successful save did not clear the error: %q", a.settingsSaveErr)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, T("All changes saved")); !ok {
-		t.Fatalf("footer did not return to saved state: %q", tt.Texts())
+	if tt.HasText("All changes saved") {
+		t.Fatalf("healthy footer should stay quiet: %q", tt.Texts())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleStatus, T("Couldn't save settings")); ok {
 		t.Fatal("save error footer remained after a successful save")

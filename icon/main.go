@@ -1,5 +1,5 @@
-// Command icon 生成正式版与开发版图标：macOS Icon Composer 图层、Windows/Linux 透明底异形 PNG，
-// 以及 Windows/Linux 通知区域使用的彩色托盘 PNG。
+// Command icon 生成正式版与开发版图标：macOS Icon Composer 图层、
+// Windows/Linux 三端统一超椭圆底板 PNG，以及通知区域使用的彩色托盘 PNG。
 //
 // 从仓库根目录执行（需安装 rsvg-convert）：
 //
@@ -16,71 +16,111 @@ import (
 	"strings"
 )
 
-type bladePalette struct {
+type iconPalette struct {
+	plateTop, plateMid, plateBot string
+	plateRimTop, plateRimMid     string
+	plateRimBot                  string
+	plateOuterStroke             string
+	plateOuterOpacity            string
+	ambientTopColor              string
+	ambientTopOpacity            string
+	ambientAccentColor           string
+	ambientAccentOpacity         string
+	plateShadowColor             string
+	plateShadowOpacity           string
+
 	vertTop, vertMid, vertBot string
 	footLow, footMid, footHi  string
 	beamTop, beamMid, beamBot string
-	rimStroke                 string
-	rimOpacity                string
-	shadowColor               string
+
+	vertHiOpacity   string
+	beamHiOpacity   string
+	footShadowColor string
+	vertShadowColor string
+	beamGlowColor   string
+	markShadowAlpha string
 }
 
 type iconSpec struct {
 	document   string
 	output     string
 	trayOutput string
-	plate      string
-	mark       bladePalette
-	macMark    bladePalette
+	palette    iconPalette
 }
 
 var (
-	// 正式版：拉丝钛银锐角 L + 朱红悬浮光刃，在深浅 Windows 任务栏均清晰锐利。
-	prodPalette = bladePalette{
-		vertTop:     "#F4F7FB",
-		vertMid:     "#D2DAE6",
-		vertBot:     "#94A3B8",
-		footLow:     "#5D6C82",
-		footMid:     "#94A3B8",
-		footHi:      "#E2E8F0",
-		beamTop:     "#FF6E4A",
-		beamMid:     "#F03D2E",
-		beamBot:     "#C81E2B",
-		rimStroke:   "#334155",
-		rimOpacity:  "0.22",
-		shadowColor: "#090D16",
+	// 正式版（方案 C · 柔折 L 播放）：Arc Neutral 深青墨超椭圆底板 + 暖白柔润折带 L + 暖珊瑚播放臂。
+	prodPalette = iconPalette{
+		plateTop:             "#293A40",
+		plateMid:             "#1B262B",
+		plateBot:             "#12181B",
+		plateRimTop:          "#F2FFFE",
+		plateRimMid:          "#FFFFFF",
+		plateRimBot:          "#FFFFFF",
+		plateOuterStroke:     "#000000",
+		plateOuterOpacity:    "0",
+		ambientTopColor:      "#98DDD7",
+		ambientTopOpacity:    "0.14",
+		ambientAccentColor:   "#F26652",
+		ambientAccentOpacity: "0.24",
+		plateShadowColor:     "#070B0D",
+		plateShadowOpacity:   "0.36",
+
+		vertTop: "#FFFFFF",
+		vertMid: "#F1EEE8",
+		vertBot: "#D4D1CB",
+
+		footLow: "#B9C0C2",
+		footMid: "#DFE3E2",
+		footHi:  "#F8F6F2",
+
+		beamTop: "#FF8C6E",
+		beamMid: "#F05142",
+		beamBot: "#C82D2B",
+
+		vertHiOpacity:   "0.72",
+		beamHiOpacity:   "0.46",
+		footShadowColor: "#05090B",
+		vertShadowColor: "#091114",
+		beamGlowColor:   "#8C1D1B",
+		markShadowAlpha: "0.46",
 	}
 
-	// 正式版 macOS 图标内层（落在深曜石底板上）：更明亮的纯白钛银。
-	prodMacPalette = bladePalette{
-		vertTop:     "#FFFFFF",
-		vertMid:     "#DCE3EE",
-		vertBot:     "#94A3B8",
-		footLow:     "#64748B",
-		footMid:     "#9AA8BC",
-		footHi:      "#EDF2F7",
-		beamTop:     "#FF734F",
-		beamMid:     "#F23E2F",
-		beamBot:     "#C81E2B",
-		rimStroke:   "#FFFFFF",
-		rimOpacity:  "0.16",
-		shadowColor: "#000000",
-	}
+	// 开发版：Arc 暖纸陶瓷超椭圆底板 + 深青炭折带 L + 琥珀橙播放臂，在任务栏与 Dock 一眼区分正式版。
+	devPalette = iconPalette{
+		plateTop:             "#FAF7F1",
+		plateMid:             "#EFE9DF",
+		plateBot:             "#E2D9CC",
+		plateRimTop:          "#FFFFFF",
+		plateRimMid:          "#D9CFC1",
+		plateRimBot:          "#C4B6A4",
+		plateOuterStroke:     "#000000",
+		plateOuterOpacity:    "0.08",
+		ambientTopColor:      "#FFFFFF",
+		ambientTopOpacity:    "0.72",
+		ambientAccentColor:   "#F59E0B",
+		ambientAccentOpacity: "0.14",
+		plateShadowColor:     "#1A1512",
+		plateShadowOpacity:   "0.22",
 
-	// 开发版：深炭曜石 L + 琥珀橙光刃，与正式版在任务栏一眼区分。
-	devPalette = bladePalette{
-		vertTop:     "#475569",
-		vertMid:     "#27303F",
-		vertBot:     "#141923",
-		footLow:     "#0F131B",
-		footMid:     "#283244",
-		footHi:      "#4B5A72",
-		beamTop:     "#FBBF24",
-		beamMid:     "#F97316",
-		beamBot:     "#EA580C",
-		rimStroke:   "#CBD5E1",
-		rimOpacity:  "0.30",
-		shadowColor: "#090D16",
+		vertTop: "#3A4752",
+		vertMid: "#242D36",
+		vertBot: "#151B22",
+
+		footLow: "#1D252E",
+		footMid: "#364350",
+		footHi:  "#516070",
+
+		beamTop: "#FBBF24",
+		beamMid: "#F97316",
+		beamBot: "#DC4C0E",
+
+		vertHiOpacity:   "0.24",
+		beamHiOpacity:   "0.46",
+		footShadowColor: "#141A20",
+		vertShadowColor: "#0B1015",
+		beamGlowColor:   "#B45309",
+		markShadowAlpha: "0.22",
 	}
 )
 
@@ -89,22 +129,18 @@ var icons = []iconSpec{
 		document:   "icon/AppIcon.icon",
 		output:     "resources/icon.png",
 		trayOutput: "internal/app/tray/tray.png",
-		plate:      "#161A22",
-		mark:       prodPalette,
-		macMark:    prodMacPalette,
+		palette:    prodPalette,
 	},
 	{
 		document: "icon/AppIcon-dev.icon",
 		output:   "resources/icon-dev.png",
-		plate:    "#EAEFF5",
-		mark:     devPalette,
-		macMark:  devPalette,
+		palette:  devPalette,
 	},
 }
 
 const (
 	canvasSize = 1024
-	squircleN  = 4.2
+	squircleN  = 4.6
 )
 
 func main() {
@@ -113,12 +149,13 @@ func main() {
 		if err := os.MkdirAll(assetsDir, 0o755); err != nil {
 			log.Fatal(err)
 		}
-		// 清理旧版三竖线图层，避免 Icon Composer 包残留无用文件。
+		// 清理历史版本遗留的无用图层文件。
 		_ = os.Remove(filepath.Join(assetsDir, "bars.svg"))
 
+		// macOS Icon Composer 分层：全画布底板（无投影，由系统裁切）+ 玻璃前景标记层。
 		layers := map[string]string{
-			"plate.svg": plateSVG(ic.plate),
-			"mark.svg":  bladeSVG(ic.macMark, 0.74, 22, false),
+			"plate.svg": plateSVG(ic.palette),
+			"mark.svg":  macMarkSVG(ic.palette),
 		}
 		for name, s := range layers {
 			if err := os.WriteFile(filepath.Join(assetsDir, name), []byte(s), 0o644); err != nil {
@@ -126,132 +163,246 @@ func main() {
 			}
 		}
 
-		// Windows / Linux 主图标：无方框异形轮廓，约占画布 84% 高度，与系统原生应用体量一致。
-		if err := renderSVGToPNG(bladeSVG(ic.mark, 1.0, 0, true), ic.output, 1024); err != nil {
+		// Windows / Linux 主图标：1024×1024 三端统一超椭圆底板，留出 68px 柔和投影安全区。
+		if err := renderSVGToPNG(desktopIconSVG(ic.palette, 68, 1.0, true), ic.output, 1024); err != nil {
 			log.Fatal(err)
 		}
 
-		// Windows / Linux 通知区域托盘图标：64x64，去掉模糊阴影并微放大主体，确保 16px 依然锐利。
+		// Windows / Linux 通知区域托盘图标：64×64 紧凑超椭圆徽章（去掉外投影、微放大主体），
+		// 在深浅任务栏 16px/24px 均保持清晰边界与高辨识度。
 		if ic.trayOutput != "" {
-			if err := renderSVGToPNG(bladeSVG(ic.mark, 1.09, 0, false), ic.trayOutput, 64); err != nil {
+			if err := renderSVGToPNG(desktopIconSVG(ic.palette, 20, 1.12, false), ic.trayOutput, 64); err != nil {
 				log.Fatal(err)
 			}
 		}
 	}
 }
 
-// bladeSVG 绘制 M2（钛金刃播放 L）：左竖与左下斜刃拼成锐利 L，右上悬浮朱红光刃补全播放三角。
-// scale 控制主体在 1024 画布上的缩放比例；dx 做光学水平微调；withShadow 为主程序图标添加柔和投影。
-func bladeSVG(p bladePalette, scale, dx float64, withShadow bool) string {
-	// 严格共线的 30° 等边播放三角基准（A=(168,86), B=(168,938), C=(906,512)）：
-	//   上外缘 y = 86  + (x - 168) * tan(30°)
-	//   下外缘 y = 938 - (x - 168) * tan(30°)
-	// 左竖刃（x=168..324）与下斜刃在底角 B(168,938)→(324,691) 做 60° 精准折缝；
-	// 右上朱红光刃严格沿上外缘共线延伸（x=394..898），与左竖刃留出 70px 锐利间隙，
-	// 并在右尖与下斜刃无缝收口，无凸点、无外溢阴影、无双描边。
-	filterAttr := ""
-	filterDef := ""
-	if withShadow {
-		filterAttr = ` filter="url(#drop)"`
-		filterDef = fmt.Sprintf(`
-<filter id="drop" x="-12%%" y="-12%%" width="124%%" height="124%%">
-  <feDropShadow dx="0" dy="14" stdDeviation="16" flood-color="%s" flood-opacity="0.24"/>
-</filter>`, p.shadowColor)
+// desktopIconSVG 生成完整桌面应用图标（超椭圆底板 + 柔折 L 播放前景）。
+func desktopIconSVG(p iconPalette, margin, markScale float64, withPlateShadow bool) string {
+	plate := squirclePath(canvasSize, margin)
+	plateInner := squirclePath(canvasSize, margin+3)
+
+	plateFilterAttr := ""
+	plateFilterDef := ""
+	if withPlateShadow {
+		plateFilterAttr = ` filter="url(#plateShadow)"`
+		plateFilterDef = fmt.Sprintf(`
+  <filter id="plateShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feDropShadow dx="0" dy="22" stdDeviation="24" flood-color="%s" flood-opacity="%s"/>
+    <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="%s" flood-opacity="0.16"/>
+  </filter>`, p.plateShadowColor, p.plateShadowOpacity, p.plateShadowColor)
 	}
 
-	cx, cy := 512.0, 512.0
-	tx := cx*(1-scale) + dx
-	ty := cy * (1 - scale)
-	transform := fmt.Sprintf(` transform="translate(%s,%s) scale(%s)"`, n(tx), n(ty), n(scale))
+	outerStroke := ""
+	if p.plateOuterOpacity != "0" {
+		outerStroke = fmt.Sprintf("\n<path d=\"%s\" fill=\"none\" stroke=\"%s\" stroke-opacity=\"%s\" stroke-width=\"2\"/>",
+			plate, p.plateOuterStroke, p.plateOuterOpacity)
+	}
 
-	// 下斜刃路径（复用为 clipPath，确保折缝阴影与右尖接触阴影严丝合缝不外溢）。
-	footPath := `M 184 934 L 892 525 C 906 517, 906 497, 892 489 L 792 431 L 324 691 L 168 914 C 168 930, 175 939, 184 934 Z`
-	// 左竖刃路径（顶缘严格沿 y = 86 + (x-168)*tan(30°) 斜切）。
-	vertPath := `M 168 106 C 168 90, 184 80, 198 88 L 324 161 L 324 691 L 184 934 C 174 934, 168 924, 168 910 Z`
-	// 完整外轮廓 L 路径（仅用于浅色背景下的极细外描边，不在内部折缝产生双线）。
-	lOutlinePath := `M 168 106 C 168 90, 184 80, 198 88 L 324 161 L 324 691 L 792 431 L 892 489 C 906 497, 906 517, 892 525 L 184 934 C 174 934, 168 924, 168 910 Z`
-	// 右上悬浮朱红光刃（上缘与左竖刃顶缘严格共线，左端干净斜切收口，右端与右尖平顺契合）。
-	beamPath := `M 396 234 C 396 220, 411 211, 423 218 L 892 489 C 906 497, 906 517, 892 525 L 860 543 C 844 552, 825 552, 809 543 L 407 311 C 400 307, 396 299, 396 291 Z`
+	markDefs, markBody := foldedMarkParts(p, markScale, 0, true)
 
 	body := fmt.Sprintf(`<defs>
-<linearGradient id="vert" x1="168" y1="86" x2="340" y2="938" gradientUnits="userSpaceOnUse">
-  <stop offset="0%%" stop-color="%s"/>
-  <stop offset="55%%" stop-color="%s"/>
-  <stop offset="100%%" stop-color="%s"/>
-</linearGradient>
-<linearGradient id="foot" x1="168" y1="938" x2="906" y2="512" gradientUnits="userSpaceOnUse">
-  <stop offset="0%%" stop-color="%s"/>
-  <stop offset="50%%" stop-color="%s"/>
-  <stop offset="100%%" stop-color="%s"/>
-</linearGradient>
-<linearGradient id="beam" x1="396" y1="215" x2="906" y2="525" gradientUnits="userSpaceOnUse">
-  <stop offset="0%%" stop-color="%s"/>
-  <stop offset="58%%" stop-color="%s"/>
-  <stop offset="100%%" stop-color="%s"/>
-</linearGradient>
-<linearGradient id="crease" x1="324" y1="736" x2="452" y2="736" gradientUnits="userSpaceOnUse">
-  <stop offset="0%%" stop-color="#0B1120" stop-opacity="0.34"/>
-  <stop offset="100%%" stop-color="#0B1120" stop-opacity="0"/>
-</linearGradient>
-<linearGradient id="apexShadow" x1="816" y1="538" x2="732" y2="594" gradientUnits="userSpaceOnUse">
-  <stop offset="0%%" stop-color="#0B1120" stop-opacity="0.28"/>
-  <stop offset="100%%" stop-color="#0B1120" stop-opacity="0"/>
-</linearGradient>
-<linearGradient id="beamHi" x1="416" y1="224" x2="884" y2="494" gradientUnits="userSpaceOnUse">
-  <stop offset="0%%" stop-color="#FFFFFF" stop-opacity="0.32"/>
-  <stop offset="100%%" stop-color="#FFFFFF" stop-opacity="0"/>
-</linearGradient>
-<clipPath id="footClip">
-  <path d="%s"/>
-</clipPath>%s
+  <linearGradient id="plate" x1="160" y1="%s" x2="864" y2="%s" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s"/>
+    <stop offset="48%%" stop-color="%s"/>
+    <stop offset="100%%" stop-color="%s"/>
+  </linearGradient>
+  <radialGradient id="topGlow" cx="270" cy="200" r="540" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s" stop-opacity="%s"/>
+    <stop offset="100%%" stop-color="%s" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="accentGlow" cx="650" cy="465" r="350" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s" stop-opacity="%s"/>
+    <stop offset="56%%" stop-color="%s" stop-opacity="0.06"/>
+    <stop offset="100%%" stop-color="%s" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="plateRim" x1="160" y1="%s" x2="864" y2="%s" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s" stop-opacity="0.28"/>
+    <stop offset="40%%" stop-color="%s" stop-opacity="0.10"/>
+    <stop offset="100%%" stop-color="%s" stop-opacity="0.06"/>
+  </linearGradient>
+  <clipPath id="plateClip"><path d="%s"/></clipPath>%s
+%s
 </defs>
-<g%s%s>
-  <!-- 1) Lower ascending L-blade + clipped fold/contact shadows -->
-  <path d="%s" fill="url(#foot)"/>
-  <g clip-path="url(#footClip)">
-    <rect x="324" y="620" width="136" height="280" fill="url(#crease)"/>
-    <polygon points="710,456 910,456 910,610 660,610" fill="url(#apexShadow)"/>
-  </g>
 
-  <!-- 2) Tall vertical L-blade -->
-  <path d="%s" fill="url(#vert)"/>
-  <path d="M 178 112 L 178 902" stroke="#FFFFFF" stroke-opacity="0.36" stroke-width="6" stroke-linecap="round"/>
+<g%s>
+  <path d="%s" fill="url(#plate)"/>
+</g>
+<g clip-path="url(#plateClip)">
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#topGlow)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#accentGlow)"/>
+  <path d="%s" fill="none" stroke="url(#plateRim)" stroke-width="4"/>
+</g>%s
 
-  <!-- Single clean outer rim around the unified L (zero internal seam stroke) -->
-  <path d="%s" fill="none" stroke="%s" stroke-opacity="%s" stroke-width="3.5" stroke-linejoin="round"/>
-
-  <!-- 3) Floating vermilion-coral Play light-blade (collinear with top edge, flush apex) -->
-  <path d="%s" fill="url(#beam)"/>
-  <path d="M 424 226 L 882 490" stroke="url(#beamHi)" stroke-width="6" stroke-linecap="round"/>
-</g>`,
-		p.vertTop, p.vertMid, p.vertBot,
-		p.footLow, p.footMid, p.footHi,
-		p.beamTop, p.beamMid, p.beamBot,
-		footPath,
-		filterDef,
-		filterAttr, transform,
-		footPath,
-		vertPath,
-		lOutlinePath, p.rimStroke, p.rimOpacity,
-		beamPath,
+%s`,
+		n(margin), n(canvasSize-margin),
+		p.plateTop, p.plateMid, p.plateBot,
+		p.ambientTopColor, p.ambientTopOpacity, p.ambientTopColor,
+		p.ambientAccentColor, p.ambientAccentOpacity, p.ambientAccentColor, p.ambientAccentColor,
+		n(margin), n(canvasSize-margin),
+		p.plateRimTop, p.plateRimMid, p.plateRimBot,
+		plate, plateFilterDef,
+		markDefs,
+		plateFilterAttr, plate,
+		plateInner,
+		outerStroke,
+		markBody,
 	)
 	return svg(body)
 }
 
-// plateSVG 是一块铺满画布的超椭圆底板，供 macOS Icon Composer 使用。
-func plateSVG(fill string) string {
-	d := squirclePath(canvasSize, 0)
-	return svg(fmt.Sprintf(`<defs>
-<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
-  <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.09"/>
-  <stop offset="0.55" stop-color="#FFFFFF" stop-opacity="0"/>
-</linearGradient>
+// plateSVG 是铺满 1024 画布的超椭圆底板，供 macOS Icon Composer 使用。
+func plateSVG(p iconPalette) string {
+	plate := squirclePath(canvasSize, 0)
+	body := fmt.Sprintf(`<defs>
+  <linearGradient id="plate" x1="160" y1="0" x2="864" y2="1024" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s"/>
+    <stop offset="48%%" stop-color="%s"/>
+    <stop offset="100%%" stop-color="%s"/>
+  </linearGradient>
+  <radialGradient id="topGlow" cx="270" cy="200" r="560" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s" stop-opacity="%s"/>
+    <stop offset="100%%" stop-color="%s" stop-opacity="0"/>
+  </radialGradient>
+  <radialGradient id="accentGlow" cx="650" cy="465" r="370" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s" stop-opacity="%s"/>
+    <stop offset="56%%" stop-color="%s" stop-opacity="0.06"/>
+    <stop offset="100%%" stop-color="%s" stop-opacity="0"/>
+  </radialGradient>
+  <clipPath id="plateClip"><path d="%s"/></clipPath>
 </defs>
-<path d="%s" fill="%s"/>
-<path d="%s" fill="url(#sheen)"/>`, d, fill, d))
+<g clip-path="url(#plateClip)">
+  <path d="%s" fill="url(#plate)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#topGlow)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#accentGlow)"/>
+</g>`,
+		p.plateTop, p.plateMid, p.plateBot,
+		p.ambientTopColor, p.ambientTopOpacity, p.ambientTopColor,
+		p.ambientAccentColor, p.ambientAccentOpacity, p.ambientAccentColor, p.ambientAccentColor,
+		plate, plate,
+	)
+	return svg(body)
 }
 
-// squirclePath 画超椭圆；指数 4.2 比普通圆角方更柔和，缩到 16px 也不发尖。
+// macMarkSVG 生成 macOS Icon Composer 前景图形层（不含底板，由系统叠加玻璃折射与层级阴影）。
+func macMarkSVG(p iconPalette) string {
+	markDefs, markBody := foldedMarkParts(p, 0.94, 0, false)
+	return svg(fmt.Sprintf("<defs>\n%s\n</defs>\n%s", markDefs, markBody))
+}
+
+// foldedMarkParts 构建「柔折 L 播放」的三段闭合圆胶囊路径（闭合路径保证 CoreSVG 与 librsvg 渲染一致）：
+//   - 左竖胶囊 (330,280)→(330,744) 与左下斜胶囊 (330,744)→(734,512) 拼成柔润折带 L；
+//   - 右上悬浮珊瑚胶囊 (484,368)→(734,512) 沿 30° 上斜边共线延伸，与右尖平顺收口补全等边播放三角。
+func foldedMarkParts(p iconPalette, scale, dx float64, withShadows bool) (defs, body string) {
+	const r = 58.0
+	footPath := capsulePath(330, 744, 734, 512, r)
+	vertPath := capsulePath(330, 280, 330, 744, r)
+	beamPath := capsulePath(484, 368, 734, 512, r)
+
+	cx, cy := 512.0, 512.0
+	tx := cx*(1-scale) + dx
+	ty := cy * (1 - scale)
+	transform := ""
+	if scale != 1.0 || dx != 0 {
+		transform = fmt.Sprintf(` transform="translate(%s,%s) scale(%s)"`, n(tx), n(ty), n(scale))
+	}
+
+	footFilterAttr, vertFilterAttr, beamFilterAttr := "", "", ""
+	shadowDefs := ""
+	if withShadows {
+		footFilterAttr = ` filter="url(#footShadow)"`
+		vertFilterAttr = ` filter="url(#vertShadow)"`
+		beamFilterAttr = ` filter="url(#beamShadow)"`
+		shadowDefs = fmt.Sprintf(`
+  <filter id="footShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="%s" flood-opacity="%s"/>
+  </filter>
+  <filter id="vertShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feDropShadow dx="14" dy="8" stdDeviation="14" flood-color="%s" flood-opacity="0.30"/>
+  </filter>
+  <filter id="beamShadow" filterUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+    <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="%s" flood-opacity="0.34"/>
+    <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#060A0C" flood-opacity="0.20"/>
+  </filter>`, p.footShadowColor, p.markShadowAlpha, p.vertShadowColor, p.beamGlowColor)
+	}
+
+	defs = fmt.Sprintf(`  <linearGradient id="foot" x1="300" y1="760" x2="760" y2="495" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s"/>
+    <stop offset="45%%" stop-color="%s"/>
+    <stop offset="100%%" stop-color="%s"/>
+  </linearGradient>
+  <linearGradient id="vert" x1="270" y1="220" x2="390" y2="800" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s"/>
+    <stop offset="55%%" stop-color="%s"/>
+    <stop offset="100%%" stop-color="%s"/>
+  </linearGradient>
+  <linearGradient id="beam" x1="450" y1="330" x2="770" y2="545" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="%s"/>
+    <stop offset="50%%" stop-color="%s"/>
+    <stop offset="100%%" stop-color="%s"/>
+  </linearGradient>
+  <linearGradient id="vertHi" x1="302" y1="255" x2="302" y2="730" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="#FFFFFF" stop-opacity="%s"/>
+    <stop offset="100%%" stop-color="#FFFFFF" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="beamHi" x1="485" y1="348" x2="732" y2="490" gradientUnits="userSpaceOnUse">
+    <stop offset="0%%" stop-color="#FFFFFF" stop-opacity="%s"/>
+    <stop offset="100%%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+  </linearGradient>%s`,
+		p.footLow, p.footMid, p.footHi,
+		p.vertTop, p.vertMid, p.vertBot,
+		p.beamTop, p.beamMid, p.beamBot,
+		p.vertHiOpacity, p.beamHiOpacity,
+		shadowDefs,
+	)
+
+	body = fmt.Sprintf(`<g%s>
+  <!-- 1) Lower ascending arm of the folded L -->
+  <g%s>
+    <path d="%s" fill="url(#foot)"/>
+  </g>
+
+  <!-- 2) Vertical L-pillar casting soft dimensional fold shadow -->
+  <g%s>
+    <path d="%s" fill="url(#vert)"/>
+  </g>
+  <line x1="304" y1="274" x2="304" y2="720" stroke="url(#vertHi)" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- 3) Floating coral/amber Play arm completing the equilateral Play mark -->
+  <g%s>
+    <path d="%s" fill="url(#beam)"/>
+  </g>
+  <line x1="490" y1="344" x2="726" y2="480" stroke="url(#beamHi)" stroke-width="10" stroke-linecap="round"/>
+</g>`,
+		transform,
+		footFilterAttr, footPath,
+		vertFilterAttr, vertPath,
+		beamFilterAttr, beamPath,
+	)
+	return defs, body
+}
+
+// capsulePath 生成以 (x1,y1) 到 (x2,y2) 为中轴、半径 r 的闭合圆胶囊路径。
+func capsulePath(x1, y1, x2, y2, r float64) string {
+	dx, dy := x2-x1, y2-y1
+	length := math.Hypot(dx, dy)
+	// 在 SVG y 轴向下的坐标系里，顺时针法向量 (dy/L, -dx/L) 对应 sweep=1 的外圆帽。
+	nx, ny := dy/length, -dx/length
+	s1x, s1y := x1+r*nx, y1+r*ny
+	e1x, e1y := x2+r*nx, y2+r*ny
+	e2x, e2y := x2-r*nx, y2-r*ny
+	s2x, s2y := x1-r*nx, y1-r*ny
+	return fmt.Sprintf("M %s %s L %s %s A %s %s 0 0 1 %s %s L %s %s A %s %s 0 0 1 %s %s Z",
+		n(s1x), n(s1y),
+		n(e1x), n(e1y),
+		n(r), n(r), n(e2x), n(e2y),
+		n(s2x), n(s2y),
+		n(r), n(r), n(s1x), n(s1y),
+	)
+}
+
+// squirclePath 画超椭圆；指数 4.6 贴合现代 macOS/Windows 圆润曲率，缩到 16px 也不发尖。
 func squirclePath(size, margin float64) string {
 	a := (size - 2*margin) / 2
 	c := size / 2
@@ -276,7 +427,11 @@ func svg(body string) string {
 }
 
 func n(v float64) string {
-	return strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", v), "0"), ".")
+	s := strings.TrimSuffix(strings.TrimRight(fmt.Sprintf("%.2f", v), "0"), ".")
+	if s == "-0" {
+		return "0"
+	}
+	return s
 }
 
 func renderSVGToPNG(svgContent, output string, size int) error {

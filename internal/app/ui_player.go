@@ -392,7 +392,7 @@ func (a *app) volumeButton(color style.Color) {
 	b.OnScroll(func(ev ui.ScrollEvent) bool { return a.scrollVolume(ev) })
 
 	ui.PopoverBase(b, openSig, func(panel ui.Element) {
-		pop := popoverColors(a.pal.dark)
+		pop := popoverColorsFrom(a.pal)
 		panel.Key("volume-popover").Style(
 			style.Direction(style.Vertical),
 			style.Width(func() float32 { return max(64, float32(math.Ceil(float64(40*textScaleNow(c))))+24) }),

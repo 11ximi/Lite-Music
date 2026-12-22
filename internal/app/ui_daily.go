@@ -74,8 +74,19 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 		}
 		picks := k.width >= featureWideWidth
 		picksWidth := featurePicksWidth * k.scale
+		noPlayable := true
+		for i := range songs {
+			if !songs[i].Unavailable {
+				noPlayable = false
+				break
+			}
+		}
 		minWidth := float32(104)
-		for _, label := range []string{T("Play"), T("Pause"), T("Playing"), T("Resume"), T("This song isn't available")} {
+		labels := []string{T("Play"), T("Pause"), T("Playing"), T("Resume")}
+		if noPlayable {
+			labels = append(labels, T("This song isn't available"))
+		}
+		for _, label := range labels {
 			minWidth = max(minWidth, measureTextWidth(label, 12.5*k.scale)+40)
 		}
 		morePage := sec.MorePage
@@ -108,13 +119,6 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 					)
 					ui.Text(dailyArtists(songs)).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.MaxLines(1))
 					ui.Row().Style(style.Margin(8, 0, 0, 0), style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
-						noPlayable := true
-						for i := range songs {
-							if !songs[i].Unavailable {
-								noPlayable = false
-								break
-							}
-						}
 						a.dailyPlayButton(songs, minWidth, noPlayable)
 						if a.library.signedOut() {
 							a.heroAction(iconUser, T("Sign In"), p.raised, p.text, false).Key("sign-in").OnClick(func() {

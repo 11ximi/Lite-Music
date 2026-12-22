@@ -386,7 +386,6 @@ func (a *app) playlistNameDialog() {
 				open.Set(false)
 				a.dialogsChanged()
 			})
-			empty := func() bool { return strings.TrimSpace(nameSig.Get()) == "" }
 			action := func() string {
 				a.watchDialogs()
 				if d.busy {
@@ -397,7 +396,10 @@ func (a *app) playlistNameDialog() {
 				}
 				return T("Create")
 			}
-			dialogButton(p, "playlist-name-submit", action, true, empty, func() {
+			dialogButton(p, "playlist-name-submit", action, true, func() bool {
+				a.watchDialogs()
+				return strings.TrimSpace(nameSig.Get()) == "" || d.busy
+			}, func() {
 				a.submitName()
 			})
 		})

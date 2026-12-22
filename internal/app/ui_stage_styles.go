@@ -402,7 +402,7 @@ func (a *app) tiltPartView(words []lyrics.Word, part tiltPart, pos time.Duration
 				s := 1 + swell*pulse
 				shown := ease((since - float32(k)*stagger) / 0.5)
 				attrs := []style.Attr{
-					style.FontSize(size), style.FontWeight(style.Weight(weight)),
+					style.Font(brandFont), style.FontSize(size), style.FontWeight(style.Weight(weight)),
 					style.NoWrap(true), style.TextColor(color),
 					style.MarginEnd(size * spacing), style.Opacity(shown),
 				}

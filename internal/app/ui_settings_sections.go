@@ -144,7 +144,8 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 						opSig.Set(v)
 					}
 				})
-				ui.Slider(opSig, 0, 0.5).Key("wallpaper-opacity").Step(0.05).Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth)).
+				ui.Slider(opSig, 0, 0.5).Key("wallpaper-opacity").Step(0.05).
+					Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth), style.Disabled(style.Opacity(1))).
 					Label(T("Adjust Wallpaper Visibility")).
 					Disabled(func() bool {
 						a.watchModel()
@@ -617,14 +618,6 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 					return s.Smoke
 				}, nil, func(on bool) {
 					s.Smoke = on
-					a.changed()
-				})
-			}, settingsRowToggleOption())
-			g.row(T("Fog Backdrop"), T("Now Playing's backdrop turns into fog in the cover's colors, rising with the bass. Still being polished; uses a little more power."), func() {
-				a.settingsSwitch(pal, "fog", T("Fog Backdrop"), func() bool {
-					return s.Fog
-				}, nil, func(on bool) {
-					s.Fog = on
 					a.changed()
 				})
 			}, settingsRowToggleOption())

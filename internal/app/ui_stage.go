@@ -38,6 +38,9 @@ func stageNextFrame(lines []lyrics.Line, cur int, pos, lead time.Duration) (anim
 			}
 		}
 	}
+	if !drifting && next <= 0 {
+		return false, 0
+	}
 	wait = 100 * time.Millisecond // 漂移与间奏呼吸
 	if !drifting && next > 0 {
 		wait = min(next, 250*time.Millisecond)
@@ -45,7 +48,7 @@ func stageNextFrame(lines []lyrics.Line, cur int, pos, lead time.Duration) (anim
 	return false, wait
 }
 
-func (a *app) stage(tr *music.Track, p palette, scale float32) {
+func (a *app) stage(p palette, scale, width, height float32) {
 	c := ui.Current()
 	pl := a.pl
 	box := ui.Box().Key("stage").Style(
@@ -82,7 +85,7 @@ func (a *app) stage(tr *music.Track, p palette, scale float32) {
 			timerCancel = nil
 		}
 		lines, _ := pl.Lyrics()
-		if len(lines) == 0 || !pl.Playing() || hidden {
+		if !c.WindowActive().Get() || len(lines) == 0 || !pl.Playing() || hidden {
 			nextFrame.Stop()
 			return
 		}
@@ -111,7 +114,7 @@ func (a *app) stage(tr *music.Track, p palette, scale float32) {
 		ui.DynamicOn(func() stageViewKey {
 			return stageViewKey{
 				frame: frameTick.Get(), tick: tick.Get(),
-				model: a.watchModel(), play: a.watchPlay(), sz: c.Size().Get(),
+				model: a.watchModel(), play: a.watchPlay(), sz: ui.Size{Width: width, Height: height},
 			}
 		}, func(sk stageViewKey) {
 			sz := sk.sz
@@ -310,7 +313,7 @@ func (a *app) stageWord(word lyrics.Word, s wordShape, pos time.Duration, f floa
 
 	box := ui.Box().Style(style.MarginEnd(s.margin), style.Opacity(opacity), style.X(x), style.Y(y), style.Rotate(rotate), style.Scale(fadeScale))
 	box.Children(func() {
-		ui.Text(word.Text).Key("body").Style(style.FontSize(f), style.FontWeight(800), style.NoWrap(true), style.TextColor(color))
+		ui.Text(word.Text).Key("body").Style(style.Font(brandFont), style.FontSize(f), style.FontWeight(800), style.NoWrap(true), style.TextColor(color))
 	})
 	if a.settings.StageSparks {
 		wordSparks(box, since, float64(word.Start/time.Millisecond), s.last, p)
