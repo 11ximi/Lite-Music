@@ -625,26 +625,10 @@ func (a *app) pageFoot(pg *paged, next func(), empty ...string) {
 		wh  float32
 	}
 	checkMore := func() {
-		if !pg.more || pg.loading || pg.err != "" {
-			return
-		}
 		h := c.Size().Peek().Height
-		if b := foot.Bounds(); b.W > 0 && b.Y < 2*h {
-			next()
-			return
-		}
-		// 虚拟列表首次进入底部时，页脚行与尺寸信号可能尚未在同一帧完成布局；
-		// 到达滚动末端时直接续载，避免错过首帧后停在底部不再触发。
-		if maxY := tScroll.MaxY(); maxY > 0 && maxY-tScroll.Y() <= 120 {
+		if b := foot.Bounds(); pg.more && !pg.loading && pg.err == "" && b.W > 0 && b.Y < 2*h {
 			next()
 		}
-	}
-	var cancelCheck func()
-	scheduleCheck := func() {
-		if cancelCheck != nil {
-			cancelCheck()
-		}
-		cancelCheck = c.After(0, checkMore)
 	}
 	ui.Watch(func() footKey {
 		return footKey{
@@ -657,15 +641,11 @@ func (a *app) pageFoot(pg *paged, next func(), empty ...string) {
 			wh:  c.Size().Get().Height,
 		}
 	}, func(_, _ footKey) {
-		scheduleCheck()
+		checkMore()
 	})
 	// 首帧布局完成后若底部已在视口附近，主动触发一次检查。
-	scheduleCheck()
-	ui.OnCleanup(func() {
-		if cancelCheck != nil {
-			cancelCheck()
-		}
-	})
+	cancel := c.After(0, checkMore)
+	ui.OnCleanup(cancel)
 }
 
 const (

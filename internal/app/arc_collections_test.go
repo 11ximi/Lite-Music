@@ -349,11 +349,9 @@ func TestArcCollectionsPaginationStateAndToast(t *testing.T) {
 		panel, _ := tt.Find("Music Library")
 		point := ui.Point{X: panel.X + panel.W*0.6, Y: panel.Y + panel.H*0.45}
 		requested := false
-		var ys []float32
 		for range 40 {
 			tt.Scroll(point, 0, 12000)
 			settled(tt)
-			ys = append(ys, a.trackListScroll.Y())
 			select {
 			case offset := <-asked:
 				requested = true
@@ -366,7 +364,15 @@ func TestArcCollectionsPaginationStateAndToast(t *testing.T) {
 			break
 		}
 		if !requested {
-			t.Fatalf("no pagination request was triggered after reaching footer: y=%v maxY=%g point=%+v panel=%+v more=%v loading=%v err=%q", ys, a.trackListScroll.MaxY(), point, panel, a.searches[r].page.more, a.searches[r].page.loading, a.searches[r].page.err)
+			// 分页请求在后台 goroutine 中调用音源，等待调度后再断言。
+			select {
+			case offset := <-asked:
+				if offset != 100 {
+					t.Fatalf("next page offset=%d", offset)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatalf("no pagination request was triggered after reaching footer: y=%g maxY=%g loading=%v err=%q", a.trackListScroll.Y(), a.trackListScroll.MaxY(), a.searches[r].page.loading, a.searches[r].page.err)
+			}
 		}
 		// 加载中继续滚动/绘制也不会重入请求。
 		for range 5 {
@@ -430,18 +436,21 @@ func TestArcCollectionsPaginationStateAndToast(t *testing.T) {
 		settled(tt)
 		panel, _ := tt.Find("Music Library")
 		point := ui.Point{X: panel.X + panel.W*0.6, Y: panel.Y + panel.H*0.45}
-		var ys []float32
 		for range 40 {
 			tt.Scroll(point, 0, 12000)
 			settled(tt)
-			ys = append(ys, a.trackListScroll.Y())
 			select {
 			case <-asked:
 				goto askedOnce
 			default:
 			}
 		}
-		t.Fatalf("pagination request not triggered: y=%v maxY=%g point=%+v panel=%+v more=%v loading=%v err=%q", ys, a.trackListScroll.MaxY(), point, panel, a.searches[r].page.more, a.searches[r].page.loading, a.searches[r].page.err)
+		// 分页请求在后台 goroutine 中调用音源，等待调度后再断言。
+		select {
+		case <-asked:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("pagination request not triggered: y=%g maxY=%g loading=%v err=%q", a.trackListScroll.Y(), a.trackListScroll.MaxY(), a.searches[r].page.loading, a.searches[r].page.err)
+		}
 	askedOnce:
 		// 请求在途时用户回到顶部，错误到达时 footer 已不在视口。
 		for range 6 {
