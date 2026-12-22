@@ -99,7 +99,7 @@ func (a *app) neteaseHomePage(now time.Time) {
 						style.FontSize(libraryTextSize(uiSectionSize)), style.FontWeight(600), style.Grow(1),
 					)
 					loading := lib.homeLoading
-					refresh := actionIconButton(iconRefresh, a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
+					refresh := actionSquareButton(a.pal.muted, T("Refresh Recommended Playlists")).Key("refresh").Disabled(loading)
 					refresh.Children(func() {
 						if loading {
 							ui.Spinner().Style(style.Width(13), style.Height(13))
