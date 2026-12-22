@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/YisuCoder/Lite-Music/internal/i18n"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
 	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
@@ -359,22 +360,33 @@ func TestArcSettingsSaveErrorFrames(t *testing.T) {
 
 func TestArcSettingsFontDropdownFrames(t *testing.T) {
 	dir := framesDir(t)
-	for _, dark := range []bool{false, true} {
-		a := newTestApp()
-		a.settingsPage = "appearance"
-		a.fontChoicesLoaded = true
-		a.fontChoices = []string{"Inter", "Noto Sans", "Segoe UI", "Source Sans"}
-		tt := settingsFrameTester(t, a, 780, 640, dark, 0)
-		field, ok := tt.AccessByRole(ui.RoleComboBox, T("Interface Font"))
-		if !ok {
-			t.Fatal("interface font combobox missing")
+	oldLang := i18n.Language()
+	defer i18n.SetLanguage(oldLang)
+	for _, lang := range []string{i18n.English, i18n.Chinese} {
+		i18n.SetLanguage(lang)
+		for _, dark := range []bool{false, true} {
+			a := newTestApp()
+			a.settingsPage = "appearance"
+			a.settings.InterfaceFont = "0xProto Nerd Font"
+			a.fontChoicesLoaded = true
+			a.fontChoices = []string{
+				"0xProto Nerd Font", "Arial", "Bahnschrift", "Calibri", "Cambria",
+				"Cascadia Code", "Inter", "Noto Sans", "Segoe UI", "Source Sans",
+			}
+			a.openSettings()
+			tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+			settled(tt)
+			field, ok := tt.AccessByRole(ui.RoleComboBox, T("Interface Font"))
+			if !ok {
+				t.Fatal("interface font combobox missing")
+			}
+			tt.ClickAt(field.Bounds.Center())
+			settled(tt)
+			theme := "light"
+			if dark {
+				theme = "dark"
+			}
+			saveFrame(t, dir, "arc-settings-modal-font-dropdown-"+lang+"-"+theme+".png", tt.Image())
 		}
-		tt.ClickAt(field.Bounds.Center())
-		settled(tt)
-		theme := "light"
-		if dark {
-			theme = "dark"
-		}
-		saveFrame(t, dir, "arc-settings-font-dropdown-780x640-"+theme+".png", tt.Image())
 	}
 }
