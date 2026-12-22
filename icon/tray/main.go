@@ -1,5 +1,5 @@
-// Command tray 生成 macOS 菜单栏模板图标：透明底黑色「钛金刃播放 L」剪影，供系统着色。
-// 使用有向距离与 16×16 超采样，输出 18 点菜单栏尺寸的两倍像素（36×36）。
+// Command tray 生成 macOS 菜单栏模板图标：透明底黑色「柔折 L 播放」圆胶囊剪影，供系统着色。
+// 使用精确线段胶囊有向距离与 16×16 超采样，输出 18 点菜单栏尺寸的两倍像素（36×36）。
 //
 // 从仓库根目录执行：
 //
@@ -21,62 +21,58 @@ import (
 
 type pt struct{ x, y float64 }
 
-// 在 1024 基准坐标系下定义 M2（钛金刃播放 L）的三个凸多边形部件：
-// 左竖刃 + 左下斜刃拼成锐利 L，右上光刃留出略微加宽的间隙，确保 18pt 菜单栏清晰可辨。
+type capsule struct {
+	a, b pt
+	r    float64
+}
+
+// 在 1024 基准坐标系下定义「柔折 L 播放」的三段圆胶囊：
+// 左竖胶囊 + 左下斜胶囊拼成柔润 L，右上播放胶囊留出略微加宽的呼吸间隙，确保 18pt 菜单栏清晰可辨。
 var (
-	vertBlade = []pt{
-		{168, 92},
-		{336, 189},
-		{336, 704},
-		{168, 932},
-	}
-	footBlade = []pt{
-		{176, 934},
-		{898, 518},
-		{792, 434},
-		{336, 698},
-	}
-	topBlade = []pt{
-		{426, 174},
-		{898, 446},
-		{814, 502},
-		{406, 266},
+	capsules = []capsule{
+		{a: pt{292, 236}, b: pt{292, 772}, r: 68}, // 左竖 L 柱
+		{a: pt{292, 772}, b: pt{758, 504}, r: 68}, // 左下斜臂
+		{a: pt{492, 351}, b: pt{758, 504}, r: 68}, // 右上悬浮播放臂
 	}
 
 	// 按较长边缩放，居中放入 18 点正方形。
-	fit = 15.2
+	fit = 15.0
 )
 
-// pointInConvex 判断点 p 是否位于凸多边形 poly（顺时针或逆时针均可）内部。
-func pointInConvex(p pt, poly []pt) bool {
-	var pos, neg bool
-	n := len(poly)
-	for i := range n {
-		a, b := poly[i], poly[(i+1)%n]
-		cross := (b.x-a.x)*(p.y-a.y) - (b.y-a.y)*(p.x-a.x)
-		if cross > 0 {
-			pos = true
-		} else if cross < 0 {
-			neg = true
-		}
-		if pos && neg {
-			return false
+// distToSegment 返回点 p 到线段 ab 的欧氏距离。
+func distToSegment(p, a, b pt) float64 {
+	vx, vy := b.x-a.x, b.y-a.y
+	wx, wy := p.x-a.x, p.y-a.y
+	lenSq := vx*vx + vy*vy
+	t := 0.0
+	if lenSq > 0 {
+		t = (wx*vx + wy*vy) / lenSq
+		if t < 0 {
+			t = 0
+		} else if t > 1 {
+			t = 1
 		}
 	}
-	return true
+	cx, cy := a.x+t*vx, a.y+t*vy
+	return math.Hypot(p.x-cx, p.y-cy)
 }
 
 func inside(p pt) bool {
-	return pointInConvex(p, vertBlade) || pointInConvex(p, footBlade) || pointInConvex(p, topBlade)
+	for _, c := range capsules {
+		if distToSegment(p, c.a, c.b) <= c.r {
+			return true
+		}
+	}
+	return false
 }
 
 // frame 保存将图形边界适配到 18 点正方形的缩放与偏移。
 func frame() (scale float64, off pt) {
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
-	for _, poly := range [][]pt{vertBlade, footBlade, topBlade} {
-		for _, v := range poly {
-			x0, y0 = math.Min(x0, v.x), math.Min(y0, v.y)
-			x1, y1 = math.Max(x1, v.x), math.Max(y1, v.y)
+	for _, c := range capsules {
+		for _, v := range []pt{c.a, c.b} {
+			x0, y0 = math.Min(x0, v.x-c.r), math.Min(y0, v.y-c.r)
+			x1, y1 = math.Max(x1, v.x+c.r), math.Max(y1, v.y+c.r)
 		}
 	}
 	scale = fit / math.Max(x1-x0, y1-y0)
