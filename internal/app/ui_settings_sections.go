@@ -144,7 +144,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 						opSig.Set(v)
 					}
 				})
-				ui.StepSlider(opSig, 0, 0.5, 0.05).Key("wallpaper-opacity").
+				ui.StepSlider(opSig, 0, wallpaperMaxOpacity, 0.05).Key("wallpaper-opacity").
 					Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth), style.Disabled(style.Opacity(1))).
 					Label(T("Adjust Wallpaper Visibility")).
 					Disabled(func() bool {

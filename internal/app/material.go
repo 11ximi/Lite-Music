@@ -25,6 +25,15 @@ const (
 	// 也不用一整块纯色盖住玻璃。
 	glassPanelTintLight = 0.88
 	glassPanelTintDark  = 0.84
+
+	// 自定义壁纸直接铺在整窗背景上：默认可见度与可调范围都让壁纸清楚可辨，
+	// 文字可读性由外壳染色和纸面薄主题染色共同保证。
+	wallpaperDefaultOpacity = 0.6
+	wallpaperMaxOpacity     = 1.0
+	wallpaperPaperLight     = 0.22
+	wallpaperPaperDark      = 0.18
+	// 亮壁纸配浅色玻璃时无需厚白蒙层，压低纸面与整窗遮挡让照片清晰透出。
+	wallpaperClearPaper = 0.12
 )
 
 // windowMaterialAvailable 报告当前平台是否支持窗口材质（macOS 和 Windows）；测试可替换。
@@ -107,16 +116,21 @@ func (s settings) materialOpacityOf(c *ui.Context, wallpaper bool) (paper, sideb
 }
 
 // glassBlurAvailable 报告玻璃材质后面是否有可透出的模糊底：系统材质、
-// Windows 自绘玻璃兜底，或窗口内壁纸（外壳自绘玻璃会模糊它）。
+// Windows 自绘玻璃兜底，或窗口内壁纸。壁纸是窗口内的背景图，不依赖系统材质，
+// 任意材质选择下都透出同一份清晰壁纸。
 func (s settings) glassBlurAvailable(c *ui.Context, wallpaper bool) bool {
+	if wallpaper {
+		return true
+	}
 	if s.materialMode() != "glass" {
 		return false
 	}
-	return c.Vibrancy().Get() || glassFallback || wallpaper
+	return c.Vibrancy().Get() || glassFallback
 }
 
 // paperOpacityOf 只让内容纸面透出模糊后的主题环境色；纯透明材质没有模糊
-// 底，纸面保持不透明，避免透出锐利桌面或壁纸干扰文字。
+// 底，纸面保持不透明，避免透出锐利桌面或壁纸干扰文字。壁纸模式下纸面
+// 只留一层薄主题染色，让整页都能看见壁纸。
 func (s settings) paperOpacityOf(c *ui.Context, dark, wallpaper bool) float32 {
 	prefs := c.Preferences()
 	if prefs.ReduceTransparency || prefs.HighContrast {
@@ -124,6 +138,12 @@ func (s settings) paperOpacityOf(c *ui.Context, dark, wallpaper bool) float32 {
 	}
 	if !s.glassBlurAvailable(c, wallpaper) {
 		return 1
+	}
+	if wallpaper {
+		if dark {
+			return wallpaperPaperDark
+		}
+		return wallpaperPaperLight
 	}
 	if dark {
 		return glassPaperDark

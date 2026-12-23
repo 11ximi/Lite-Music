@@ -56,8 +56,8 @@ func (a *app) libraryShell(c *ui.Context) {
 		case prefs.ReduceTransparency || prefs.HighContrast || npOpen && npSettled:
 			shell.Material(nil)
 		case a.wallpaper.bmp != nil:
-			// 壁纸模式下先模糊壁纸再叠主题染色，保持照片色相且保证文字对比度。
-			shell.Material(wallpaperShell(a.pal, a.settings, a.settings.WallpaperOpacity))
+			// 壁纸模式保留清晰画面，只叠半透明主题染色以保证文字对比度。
+			shell.Material(wallpaperShell(a.pal, a.settings, float64(a.settings.wallpaperVisibilityValue()), a.wallpaperLightTone()))
 		case a.settings.materialMode() == "glass" && glassPanesOf(c, false):
 			// 没有系统材质（Windows 10/早期 Windows 11）时由窗口内自绘玻璃
 			// 兜底，让 Glass 材质仍然呈现磨砂外壳而不是退化成不透明。

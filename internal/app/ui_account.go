@@ -518,18 +518,32 @@ func (a *app) menuItem(c *ui.Context, icon func() *ui.SVG, label, shortcut strin
 	return b
 }
 
-// avatar 显示圆形头像，加载期间保留空占位。
+// avatar 显示圆形头像，加载与失败时显示用户占位图标；头像到达后局部重绘。
 func (a *app) avatar(url string, size float32, empty style.Color) {
-	bmp := bitmap(a.art.get(sized(url, int(size*3)), false))
-	attrs := []style.Attr{style.Width(size), style.Height(size), style.Radius(size / 2), style.NoShrink(true)}
-	if bmp == nil {
-		attrs = append(attrs, style.Background(empty))
-	}
-	box := ui.Box().Style(attrs...)
+	key := sized(url, int(size*3))
+	box := ui.Box().Style(
+		style.Width(size), style.Height(size), style.Radius(size/2), style.NoShrink(true),
+		style.Align(style.Center), style.Justify(style.Center),
+		style.Dynamic(func() style.Attr {
+			a.watchModel()
+			if bitmap(a.art.get(key, false)) != nil {
+				return style.Attr{}
+			}
+			return style.Background(empty)
+		}),
+	)
 	box.Children(func() {
-		if bmp != nil {
+		ui.DynamicOn(func() *ui.Bitmap {
+			a.watchModel()
+			return bitmap(a.art.get(key, false))
+		}, func(bmp *ui.Bitmap) {
+			if bmp == nil {
+				icon := max(float32(12), size*0.5)
+				ui.Icon(iconUser).Style(style.Width(icon), style.Height(icon), style.TextColor(a.pal.muted))
+				return
+			}
 			artImage(bmp, size/2, 1)
-		}
+		})
 	})
 }
 
