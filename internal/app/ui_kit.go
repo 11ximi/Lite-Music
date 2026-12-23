@@ -125,14 +125,9 @@ func (p palette) solidShell() style.Color {
 	return shell
 }
 
-// wallpaperWash 在浅色照片上提亮、深色照片上压暗，让次级文字保持对比度。
-func (p palette) wallpaperWash() style.Color {
-	wash := p.solidShell()
-	if !p.dark {
-		wash = wash.Mix(p.raised, 0.4)
-	}
-	return wash
-}
+// wallpaperWash 返回壁纸上的中性主题染色：沿用内容底色（可被壁纸均色少量染色），
+// 不取侧栏主题色，避免深色侧栏的蓝绿色给壁纸整体染色。
+func (p palette) wallpaperWash() style.Color { return p.paper() }
 
 // applyTheme 将框架控件也接入应用颜色，避免 Select、Button 和浮层各用一套配色。
 // MyGo 的 Palette.Background 是不透明 UI 底，这里固定用纸面实色，
@@ -213,7 +208,7 @@ func paletteFor(t *ui.Theme) palette {
 // 脱离主窗口调色板参数的位置读取。
 func (a *app) uiPalette(c *ui.Context) palette {
 	a.watchModel()
-	_, p := a.computeThemeOf(c, c.Theme(), false)
+	_, p := a.computeThemeOf(c, c.Theme(), a.wallpaper.bmp != nil)
 	return p
 }
 

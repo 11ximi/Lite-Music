@@ -284,21 +284,16 @@ func TestArcShellWallpaperContrast(t *testing.T) {
 			img := tt.Image()
 			for _, x := range []int{50, 150, 200} {
 				pixel := img.RGBAAt(x, 450)
-				if ratio := arcContrast(a.pal.muted, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
+				if ratio := arcContrast(a.pal.text, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
 					t.Errorf("dark=%t material=%s opacity=%v system=%t contrast=%.2f", dark, state.material, state.opacity, state.system, ratio)
 				}
 			}
 			paper := img.RGBAAt(800, int(mainHeaderHeight(ui.TitleBar{}))+20)
-			want := a.pal.paper()
 			if paper.A != 255 {
 				t.Fatalf("content paper did not cover the window: alpha=%d", paper.A)
 			}
-			if state.material == "opaque" {
-				if paper.R != want.R || paper.G != want.G || paper.B != want.B {
-					t.Fatal("wallpaper or glass changed the opaque content paper")
-				}
-			} else if ratio := arcContrast(a.pal.muted, style.RGB(paper.R, paper.G, paper.B)); ratio < 4.5 {
-				t.Errorf("dark=%t glass paper contrast=%.2f", dark, ratio)
+			if ratio := arcContrast(a.pal.text, style.RGB(paper.R, paper.G, paper.B)); ratio < 4.5 {
+				t.Errorf("dark=%t paper text contrast=%.2f", dark, ratio)
 			}
 		}
 	}

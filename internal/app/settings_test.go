@@ -74,6 +74,31 @@ func TestSettingsUpgradeTurnsOffNormalize(t *testing.T) {
 	if !chosen.Normalize {
 		t.Fatal("upgrade turned off normalize a user had turned on")
 	}
+	// 旧版 0..0.5 可见度映射到 0..1：旧默认 0.2 直接达到新默认，上限映射为 1。
+	for _, tc := range []struct{ old, want float64 }{
+		{0, 0},
+		{0.2, wallpaperDefaultOpacity},
+		{0.5, wallpaperMaxOpacity},
+		{0.25, wallpaperDefaultOpacity + (0.25-0.2)/(0.5-0.2)*(wallpaperMaxOpacity-wallpaperDefaultOpacity)},
+	} {
+		legacy := settings{Version: 3, WallpaperOpacity: tc.old}
+		legacy.upgrade()
+		if legacy.WallpaperOpacity != tc.want {
+			t.Errorf("old wallpaper visibility %v upgraded to %v, want %v", tc.old, legacy.WallpaperOpacity, tc.want)
+		}
+	}
+}
+
+// 旧版本文件没有壁纸可见度字段时沿用旧默认 0.2，升级后直接达到新默认可见度。
+func TestSettingsUpgradeLegacyWallpaperDefault(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"version":3,"windowMaterial":"glass","materialOpacity":0.72}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := loadSettingsAt(path)
+	if got.Version != settingsVersion || got.WallpaperOpacity != wallpaperDefaultOpacity {
+		t.Fatalf("legacy settings upgraded to %+v, want wallpaper visibility %v", got, wallpaperDefaultOpacity)
+	}
 }
 
 // 重命名失败时旧设置保持原样，临时文件也不会留下。
