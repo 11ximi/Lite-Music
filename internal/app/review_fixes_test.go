@@ -12,7 +12,6 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/lyrics"
 	"github.com/YisuCoder/Lite-Music/internal/music"
 	"github.com/YisuCoder/Lite-Music/internal/netease"
-	"github.com/YisuCoder/Lite-Music/internal/theme"
 )
 
 func TestReviewSettingsSwitchVisualState(t *testing.T) {
@@ -144,25 +143,21 @@ func TestReviewAsyncCoverRefreshes(t *testing.T) {
 	}
 }
 
-func TestReviewThemePresetSemantics(t *testing.T) {
-	base := paletteFor(&ui.Theme{Dark: false})
-	nord := themePalette(base, "nord")
-	nordTheme, _ := theme.Lookup("nord")
-	if nord.danger != style.Hex(nordTheme.Danger) || nord.selected != style.Hex(nordTheme.Selection) {
-		t.Fatalf("preset danger/selection overwritten: danger=%v selected=%v", nord.danger, nord.selected)
+func TestReviewThemePresetMigrationAndAccentSemantics(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	old := `{"version":2,"appearance":"system","themePreset":"nord","windowMaterial":"glass","materialOpacity":0.72}`
+	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if unknown := themePalette(base, "not-a-theme"); unknown != base {
-		t.Fatalf("unknown preset changed palette: %+v", unknown)
+	s := loadSettingsAt(path)
+	if s.ThemePreset != "" || s.Appearance != "dark" || s.WindowMaterial != "glass" {
+		t.Fatalf("old preset migration failed: %+v", s)
 	}
-	opaque := themePalette(base, "opaque-glass-light")
-	if !opaque.opaque || opaque.contentPaper().A != 255 {
-		t.Fatalf("opaque preset not opaque: %+v alpha=%d", opaque, opaque.contentPaper().A)
-	}
-	a := newTestApp()
-	a.settings.ThemePreset = "opaque-glass"
-	a.applyWindowMaterial()
-	if a.material != "opaque" {
-		t.Fatalf("opaque theme material = %q", a.material)
+	base := paletteFor(&ui.Theme{Dark: true})
+	custom := accentPalette(base, "#2db7a3")
+	if custom.accent != style.Hex("#2db7a3") || custom.danger != base.danger || custom.success != base.success {
+		t.Fatalf("accent changed semantic colors: %+v", custom)
 	}
 }
 

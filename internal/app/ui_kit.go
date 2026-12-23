@@ -15,8 +15,8 @@ import (
 
 // Arc 的尺寸以 DIP 表示；共享控件与代表性页面使用同一套基线。
 const (
-	contentBackgroundLight = "#fbfaf8"
-	contentBackgroundDark  = "#232220"
+	contentBackgroundLight = "#f8f9fb"
+	contentBackgroundDark  = "#1b1d26"
 	// 原生窗口启动与材质回退也使用同一内容底色，避免首帧显示旧主题。
 	materialBackground = "light-dark(" + contentBackgroundLight + ", " + contentBackgroundDark + ")"
 
@@ -40,7 +40,6 @@ const (
 
 type palette struct {
 	dark          bool
-	opaque        bool        // 经典主题要求忽略窗口透明材质
 	bg            style.Color // 内容纸面；旧页面暂保留 bg 命名。
 	sidebar       style.Color // 主题外壳；完整外壳布局在阶段 2 迁移。
 	raised        style.Color // 设置卡片与浮层承载面。
@@ -166,47 +165,47 @@ func paletteFor(t *ui.Theme) palette {
 	if t.Dark {
 		return palette{
 			dark:          true,
-			bg:            style.Hex("#1f2122"),
-			sidebar:       style.Hex("#172f33"),
-			raised:        style.Hex("#2b2d2e"),
-			surface:       style.Hex("#252829"),
-			text:          style.Hex("#f1f2f1"),
-			muted:         style.Hex("#a9b2b0"),
-			faint:         style.Hex("#a9b2b0"),
-			hairline:      style.Hex("#394143"),
-			controlBorder: style.Hex("#8d9897"),
-			hover:         style.Hex("#2e3435"),
-			press:         style.Hex("#384042"),
-			selected:      style.Hex("#313b3d"),
-			accent:        style.Hex("#f09a91"),
-			onAccent:      style.Hex("#2d1c1a"),
-			focus:         style.Hex("#f2b0a6"),
-			danger:        style.Hex("#f09a91"),
-			warning:       style.Hex("#e7c27c"),
-			success:       style.Hex("#91c5a5"),
+			bg:            style.Hex("#1b1d26"),
+			sidebar:       style.Hex("#0b151a"),
+			raised:        style.Hex("#313643"),
+			surface:       style.Hex("#272b36"),
+			text:          style.Hex("#ecedf1"),
+			muted:         style.Hex("#aab1bd"),
+			faint:         style.Hex("#aab1bd"),
+			hairline:      style.Hex("#343a48"),
+			controlBorder: style.Hex("#9aa2b4"),
+			hover:         style.Hex("#313745"),
+			press:         style.Hex("#3a4150"),
+			selected:      style.Hex("#1e2942"),
+			accent:        style.Hex("#8aabff"),
+			onAccent:      style.Hex("#0e1117"),
+			focus:         style.Hex("#8aabff"),
+			danger:        style.Hex("#ff646a"),
+			warning:       style.Hex("#f5a524"),
+			success:       style.Hex("#3ecf8e"),
 			cardShade:     style.RGBA(0, 0, 0, 0.42),
 		}
 	}
 	return palette{
-		bg:            style.Hex("#fbfaf8"),
-		sidebar:       style.Hex("#dfe8e7"),
+		bg:            style.Hex("#f8f9fb"),
+		sidebar:       style.Hex("#e6eef1"),
 		raised:        style.Hex("#ffffff"),
-		surface:       style.Hex("#f2f4f3"),
-		text:          style.Hex("#1b1e1e"),
-		muted:         style.Hex("#515b59"),
-		faint:         style.Hex("#515b59"),
-		hairline:      style.Hex("#dfe3e2"),
-		controlBorder: style.Hex("#7e8b89"),
-		hover:         style.Hex("#e7ebea"),
-		press:         style.Hex("#dfe5e4"),
-		selected:      style.Hex("#e2e8e7"),
-		accent:        style.Hex("#9f352f"),
+		surface:       style.Hex("#edf2f5"),
+		text:          style.Hex("#16181d"),
+		muted:         style.Hex("#5c606c"),
+		faint:         style.Hex("#5c606c"),
+		hairline:      style.Hex("#dfe4eb"),
+		controlBorder: style.Hex("#6f7787"),
+		hover:         style.Hex("#eef2f6"),
+		press:         style.Hex("#e4e9f0"),
+		selected:      style.Hex("#e3ebff"),
+		accent:        style.Hex("#2f5ce6"),
 		onAccent:      style.Hex("#ffffff"),
-		focus:         style.Hex("#9f352f"),
-		danger:        style.Hex("#9f352f"),
-		warning:       style.Hex("#79530c"),
-		success:       style.Hex("#28613f"),
-		cardShade:     style.RGBA(20, 32, 34, 0.14),
+		focus:         style.Hex("#2f5ce6"),
+		danger:        style.Hex("#d9383e"),
+		warning:       style.Hex("#b86e00"),
+		success:       style.Hex("#238f5e"),
+		cardShade:     style.RGBA(24, 26, 44, 0.14),
 	}
 }
 

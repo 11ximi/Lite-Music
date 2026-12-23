@@ -38,7 +38,7 @@ type settings struct {
 	KeepQueue bool `json:"keepQueue"`
 	// Appearance 是 light、dark 或 system。
 	Appearance string `json:"appearance"`
-	// ThemePreset 是经典主题预设 ID；空值使用 Arc 中性默认。
+	// ThemePreset 仅用于读取旧版本设置并迁移；新版只保留浅色/深色外观。
 	ThemePreset string `json:"themePreset,omitempty"`
 	// AccentColor 是用户自定义强调色，规范化为 #rrggbb；空值使用预设默认。
 	AccentColor string `json:"accentColor,omitempty"`
@@ -109,15 +109,17 @@ type settings struct {
 	Shortcuts map[string]keyBinding `json:"shortcuts,omitempty"`
 	// GlobalShortcuts 保存应用在后台也生效的快捷键；没有默认绑定。
 	GlobalShortcuts map[string]keyBinding `json:"globalShortcuts,omitempty"`
-	// NoAutoUpdate 关闭后台检查并下载更新；默认开启。
+	// NoAutoUpdate 关闭后台自动检查更新；默认开启。
 	NoAutoUpdate bool `json:"noAutoUpdate,omitempty"`
+	// NoAutoInstall 关闭发现新版本后的自动下载与安装；默认开启。
+	NoAutoInstall bool `json:"noAutoInstall,omitempty"`
 
 	path    string // 设置加载和保存的位置
 	blocked string // 损坏或未来版本文件禁止覆写的原因，不序列化
 }
 
 // settingsVersion 是设置文件的版本；字段含义变化时加一，加载旧文件时据此升级。
-const settingsVersion = 2
+const settingsVersion = 3
 
 func defaultSettings() settings {
 	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity, WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
@@ -187,6 +189,9 @@ func (s *settings) upgrade() {
 			s.MaterialOpacity = materialDefaultOpacity
 		}
 		s.WindowMaterial = "glass"
+	}
+	if s.Version < 3 {
+		migrateThemePreset(s)
 	}
 	s.MaterialOpacity = s.materialOpacityValue()
 	s.Version = settingsVersion

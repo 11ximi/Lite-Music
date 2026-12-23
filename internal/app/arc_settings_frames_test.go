@@ -291,6 +291,9 @@ func TestArcSettingsFrames(t *testing.T) {
 		dark  bool
 		scale float32
 	}{
+		{"checking", updateState{checking: true}, 780, 640, false, 0},
+		{"uptodate", updateState{upToDate: true}, 780, 640, true, 0},
+		{"available", updateState{available: true, version: "0.4.0"}, 780, 640, false, 0},
 		{"downloading", updateState{downloading: true, progress: 0.42, version: "0.4.0"}, 780, 640, false, 0},
 		{"downloading", updateState{downloading: true, progress: 0.42, version: "0.4.0"}, 780, 640, true, 0},
 		{"ready", updateState{ready: true, version: "0.4.0"}, 780, 640, false, 0},
@@ -345,7 +348,7 @@ func TestArcSettingsSaveErrorFrames(t *testing.T) {
 		a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 		a.settingsPage = "appearance"
 		tt := settingsFrameTester(t, a, 780, 640, dark, 0)
-		if err := tt.Click("#5e81ac"); err != nil {
+		if err := tt.Click("#5e8bff"); err != nil {
 			t.Fatal(err)
 		}
 		tt.MoveTo(ui.Point{X: 300, Y: 400})

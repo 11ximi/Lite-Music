@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -23,15 +24,19 @@ const (
 
 // updateState 是自动更新的界面状态；只在主线程读写。
 type updateState struct {
-	checking    bool    // 正在检查
-	downloading bool    // 正在下载并安装
-	progress    float64 // 下载进度 0 到 1
-	version     string  // higher than the running version
-	ready       bool    // 已安装，等待重启
-	err         string  // 手动检查或安装失败的原因
-	rolledBack  string  // 上个版本启动失败后回退自的版本
+	checking    bool         // 正在检查
+	downloading bool         // 正在下载并安装
+	progress    float64      // 下载进度 0 到 1
+	version     string       // higher than the running version
+	ready       bool         // 已安装，等待重启
+	available   bool         // 已发现新版本，但自动安装关闭
+	pending     *mygo.Update // 等待手动下载安装的新版本
+	upToDate    bool         // 手动检查确认已是最新
+	err         string       // 手动检查或安装失败的原因
+	rolledBack  string       // 上个版本启动失败后回退自的版本
 	checkedAt   time.Time
 	unsupported bool // 开发版或包管理器安装的版本不能自更新
+	relaunching bool // 正在请求重启以应用更新
 }
 
 // 可在测试中替换，避免网络与重启。
@@ -77,16 +82,41 @@ func (a *app) backgroundCheck() {
 	a.checkUpdates(false)
 }
 
+// downloadUpdate 开始下载并安装已发现的新版本；自动安装关闭时由按钮触发。
+func (a *app) downloadUpdate() {
+	if a.upd.checking || a.upd.downloading || a.upd.ready || !a.upd.available || a.upd.pending == nil {
+		return
+	}
+	up := a.upd.pending
+	a.upd.available, a.upd.pending = false, nil
+	a.upd.downloading, a.upd.progress, a.upd.err = true, 0, ""
+	a.upd.upToDate = false
+	a.bumpUpdate()
+	a.updateMenu()
+	go a.installUpdate(up, true)
+}
+
+// tryAutoRestart 在自动安装开启且没有播放任务时重启应用应用更新；播放中等待停止。
+func (a *app) tryAutoRestart() {
+	if a.settings.NoAutoInstall || !a.upd.ready || a.upd.relaunching || a.quitting {
+		return
+	}
+	if a.pl.Playing() {
+		return
+	}
+	a.restartForUpdate()
+}
+
 // checkUpdates 检查新版本，有则下载并安装。manual 表示用户亲自要求的检查：
 // 只有它报告失败或已是最新，后台检查失败时保持安静。
 func (a *app) checkUpdates(manual bool) {
-	if a.upd.checking || a.upd.downloading || a.upd.ready {
+	if a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available {
 		return
 	}
 	if a.upd.unsupported {
 		return
 	}
-	a.upd.checking, a.upd.err = true, ""
+	a.upd.checking, a.upd.err, a.upd.upToDate = true, "", false
 	a.bumpUpdate()
 	a.updateMenu()
 	go func() {
@@ -107,14 +137,22 @@ func (a *app) checkUpdates(manual bool) {
 			}
 			a.upd.checkedAt = time.Now()
 			if up == nil {
+				if manual {
+					a.upd.upToDate = true
+				}
 				a.bumpUpdate()
 				a.updateMenu()
-				if manual {
-					a.updateToast(Tf("Lite %s is up to date.", mygo.App.Version()), false)
-				}
 				return
 			}
-			a.upd.version, a.upd.downloading, a.upd.progress = up.Version, true, 0
+			a.upd.upToDate = false
+			a.upd.version = up.Version
+			if a.settings.NoAutoInstall {
+				a.upd.available, a.upd.pending = true, up
+				a.bumpUpdate()
+				a.updateMenu()
+				return
+			}
+			a.upd.downloading, a.upd.progress = true, 0
 			a.bumpUpdate()
 			a.updateMenu()
 			go a.installUpdate(up, manual)
@@ -154,16 +192,22 @@ func (a *app) installUpdate(up *mygo.Update, manual bool) {
 			return
 		}
 		a.upd.ready, a.upd.version = true, up.Version
+		a.upd.available, a.upd.pending, a.upd.upToDate = false, nil, false
 		a.bumpUpdate()
 		a.updateMenu()
 		if manual {
 			a.updateToast(Tf("Lite %s is installed. It starts when Lite restarts.", up.Version), false)
 		}
+		a.tryAutoRestart()
 	})
 }
 
 // restartForUpdate 保存会话后重启进入已安装的新版本。
 func (a *app) restartForUpdate() {
+	if a.upd.relaunching {
+		return
+	}
+	a.upd.relaunching = true
 	a.settings.Volume = a.volume
 	a.settings.save()
 	a.saveSession()
@@ -180,6 +224,13 @@ func (a *app) updateToast(msg string, isErr bool) {
 }
 
 // updateStatus 返回设置页状态行：文字、是否为错误、是否有进度。
+func appVersion() string {
+	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
+		return v
+	}
+	return "dev"
+}
+
 func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 	switch {
 	case a.upd.unsupported:
@@ -188,14 +239,18 @@ func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 		return Tf("Version %s is installed. It starts when Lite restarts.", a.upd.version), false, false, 1
 	case a.upd.downloading:
 		return Tf("Downloading version %s…", a.upd.version), false, true, a.upd.progress
+	case a.upd.available:
+		return Tf("Version %s is available.", a.upd.version), false, false, 0
 	case a.upd.checking:
 		return T("Checking for updates…"), false, true, 0
+	case a.upd.upToDate:
+		return Tf("You are up to date (current %s)", appVersion()), false, false, 0
 	case a.upd.err != "":
 		return a.upd.err, true, false, 0
 	case a.upd.rolledBack != "":
-		return Tf("Version %s couldn't start, so Lite went back to %s.", a.upd.rolledBack, mygo.App.Version()), true, false, 0
+		return Tf("Version %s couldn't start, so Lite went back to %s.", a.upd.rolledBack, appVersion()), true, false, 0
 	}
-	return Tf("Lite %s", mygo.App.Version()), false, false, 0
+	return "", false, false, 0
 }
 
 // updateMenu 在状态变化时重建菜单，让唯一的入口说当前能做什么。

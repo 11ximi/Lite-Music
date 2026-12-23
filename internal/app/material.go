@@ -18,13 +18,13 @@ const (
 
 	// 玻璃材质下内容纸面的主题染色不透明度：浅色只轻透一点（0.94），
 	// 深色更明显（0.86）；在滑杆上下限内次级文字对比度仍高于 4.5:1。
-	glassPaperLight = 0.94
-	glassPaperDark  = 0.86
+	glassPaperLight = 0.80
+	glassPaperDark  = 0.72
 
 	// 模态与选项弹窗的玻璃承托色不透明度：既不与背后文字混在一起，
 	// 也不用一整块纯色盖住玻璃。
-	glassPanelTintLight = 0.92
-	glassPanelTintDark  = 0.90
+	glassPanelTintLight = 0.88
+	glassPanelTintDark  = 0.84
 )
 
 // windowMaterialAvailable 报告当前平台是否支持窗口材质（macOS 和 Windows）；测试可替换。
@@ -61,15 +61,12 @@ func (s settings) windowVibrancy() mygo.Vibrancy {
 func (a *app) applyWindowMaterial() {
 	vib := a.settings.windowVibrancy()
 	mode := a.settings.materialMode()
-	if a.opaqueTheme() {
-		vib, mode = mygo.VibrancyNone, "opaque"
-	}
 	if a.win != nil {
 		a.win.SetVibrancy(vib)
 		bg := materialBackground
 		// 只有真正启用了原生透明材质时才设透明底色；Linux 与 Win10 等
 		// 没有系统材质的平台保持不透明，避免首帧/缩放闪烁。
-		if windowMaterialAvailable && !a.opaqueTheme() && (mode == "transparent" || mode == "glass" && systemVibrancy()) {
+		if windowMaterialAvailable && (mode == "transparent" || mode == "glass" && systemVibrancy()) {
 			bg = "#00000000"
 		}
 		a.win.SetBackgroundColor(bg)
@@ -140,14 +137,18 @@ func (s settings) shellOpacityOf(c *ui.Context, wallpaper bool) float32 {
 	if prefs.ReduceTransparency || prefs.HighContrast {
 		return 1
 	}
-	v := float32(s.materialOpacityValue())
 	switch s.materialMode() {
 	case "glass":
 		if wallpaper && glassFallback {
 			return 1
 		}
 		if c.Vibrancy().Get() {
-			return max(0.45, v-0.06)
+			// 透明玻璃是主表面；滑杆只在较轻的范围内调节染色，避免主题色盖住玻璃。
+			t := s.materialStrength()
+			if c.Theme().Dark {
+				return 0.20 + 0.25*t
+			}
+			return 0.58 + 0.25*t
 		}
 	case "transparent":
 		if s.translucentOf(c) {
@@ -197,13 +198,13 @@ func (s settings) materialPalette(p palette, wallpaper bool) palette {
 }
 
 func (s settings) materialPaletteOf(c *ui.Context, p palette, wallpaper bool) palette {
-	if p.opaque {
-		p.bg = p.paper()
-		p.sidebar = p.solidShell()
-		return p
-	}
 	p.bg = p.bg.Alpha(s.paperOpacityOf(c, p.dark, wallpaper))
-	p.sidebar = p.sidebar.Alpha(s.shellOpacityOf(c, wallpaper))
+	shell := p.sidebar
+	if !p.dark && s.materialMode() == "glass" && c.Vibrancy().Get() && !wallpaper {
+		// 浅色玻璃叠在偏暗桌面上容易显灰，先向白提亮再降低不透明度。
+		shell = shell.Mix(style.RGB(255, 255, 255), 0.25)
+	}
+	p.sidebar = shell.Alpha(s.shellOpacityOf(c, wallpaper))
 	return p
 }
 

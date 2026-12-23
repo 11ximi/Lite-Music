@@ -261,6 +261,7 @@ func (a *app) watchPlay() uint64 {
 func (a *app) playChanged() {
 	rev := a.ensurePlayRev()
 	rev.Set(rev.Peek() + 1)
+	a.tryAutoRestart()
 }
 
 func ensureScroll(slot **ui.ScrollState) *ui.ScrollState {

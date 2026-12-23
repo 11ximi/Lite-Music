@@ -1,16 +1,17 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
-var accentChoices = []string{"#9f352f", "#5e81ac", "#0f8b8d", "#d97706", "#d14d72", "#7c5cff"}
+var accentChoices = []string{"#5e8bff", "#8b7cff", "#2db7a3", "#f59e0b", "#ff6b81", "#38b26f", "#e05d5d", "#c084fc"}
 
-// settingsAppearanceGroup 把外观模式、主题色、界面字体和经典主题收进
-// “通用”页内的独立分组，和语言、窗口与行为设置共用同一套卡片节奏。
+// settingsAppearanceGroup 把外观模式、主题色和界面字体收进“外观”页的卡片，
+// 只保留浅色/深色/跟随系统与强调色点缀。
 func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) {
 	s := &a.settings
 	appearanceLabels := []string{T("System"), T("Light"), T("Dark")}
@@ -51,10 +52,6 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 					return
 				}
 				s.Appearance = appearanceModes[next]
-				// 经典主题预设自带固定明暗，选择 System/Light/Dark 时回到 Arc 中性色。
-				if s.ThemePreset != "" && s.ThemePreset != "arc" {
-					s.ThemePreset = ""
-				}
 				a.changed()
 			})
 	}, settingsRowPreferred(settingsSegmentedWidthFn(appearanceLabels)))
@@ -304,14 +301,6 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 		})
 	}, settingsRowPreferred(fontWidth))
 
-	themeNames := make([]string, len(themePresets))
-	for i, preset := range themePresets {
-		themeNames[i] = T(preset.label)
-	}
-	themeDesc := T("Choose a complete surface and accent preset. Your custom accent color stays active until you restore defaults.")
-	g.block(T("Classic Themes")+" "+themeDesc+" "+strings.Join(themeNames, " "), func() {
-		a.drawThemePresets(pal, themeDesc)
-	})
 }
 
 func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
@@ -321,42 +310,13 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 			ui.Text(T("Accent Color")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
 			ui.Text(desc).Style(style.FontSize(libraryTextSize(12)), style.LineHeight(1.4), style.TextColor(func() style.Color { return pal.Get().muted }))
 		})
-		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
-			for i, value := range accentChoices {
-				accent := style.Hex(value)
-				key := "accent-choice-" + string(rune('0'+i))
-				b := ui.ButtonBase().Key(key).Label(value).Tooltip(value).AccessSelected(func() bool {
-					return strings.EqualFold(a.settings.AccentColor, value)
-				}).Style(
-					style.Width(28), style.Height(28), style.Radius(999), style.NoShrink(true),
-					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
-					style.Pressed(style.Scale(0.94)),
-					style.Align(style.Center), style.Justify(style.Center),
-					style.Background(accent), style.BorderWidth(2),
-					style.BorderColor(func() style.Color {
-						p := pal.Get()
-						if strings.EqualFold(a.settings.AccentColor, value) {
-							return p.text
-						}
-						return p.raised
-					}),
-					style.Dynamic(func() style.Attr {
-						p := pal.Get()
-						return style.Of(style.Hover(style.BorderColor(p.focus)), style.FocusVisible(style.BorderColor(p.focus)))
-					}),
-				)
-				b.Children(func() {
-					ui.Show(func() bool { return strings.EqualFold(a.settings.AccentColor, value) }, func() {
-						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return pal.Get().onAccent }))
-					})
-				})
-				b.OnClick(func() {
-					a.settings.AccentColor = value
-					a.changed()
-				})
-			}
-		})
-		value := ui.NewSignal(a.settings.AccentColor)
+		paletteNow := ui.Untrack(func() palette { return pal.Get() })
+		defaultHex := fmt.Sprintf("#%02x%02x%02x", paletteNow.accent.R, paletteNow.accent.G, paletteNow.accent.B)
+		currentHex := a.settings.AccentColor
+		if currentHex == "" {
+			currentHex = defaultHex
+		}
+		value := ui.NewSignal(currentHex)
 		errText := ui.NewSignal("")
 		apply := func() {
 			hex, ok := normalizeAccentHex(value.Peek())
@@ -369,7 +329,42 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 			a.settings.AccentColor = hex
 			a.changed()
 		}
-		ui.Row().Style(style.Gap(8), style.Wrap(true), style.Align(style.Center)).Children(func() {
+		ui.Row().Key("accent-row").Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center), style.Wrap(true)).Children(func() {
+			for i, hexValue := range accentChoices {
+				accent := style.Hex(hexValue)
+				key := "accent-choice-" + string(rune('0'+i))
+				b := ui.ButtonBase().Key(key).Label(hexValue).Tooltip(hexValue).AccessSelected(func() bool {
+					return strings.EqualFold(a.settings.AccentColor, hexValue)
+				}).Style(
+					style.Width(22), style.Height(22), style.Radius(999), style.NoShrink(true),
+					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+					style.Pressed(style.Scale(0.94)),
+					style.Align(style.Center), style.Justify(style.Center),
+					style.Background(accent), style.BorderWidth(2),
+					style.BorderColor(func() style.Color {
+						p := pal.Get()
+						if strings.EqualFold(a.settings.AccentColor, hexValue) {
+							return p.text
+						}
+						return p.raised
+					}),
+					style.Dynamic(func() style.Attr {
+						p := pal.Get()
+						return style.Of(style.Hover(style.BorderColor(p.focus)), style.FocusVisible(style.BorderColor(p.focus)))
+					}),
+				)
+				b.Children(func() {
+					ui.Show(func() bool { return strings.EqualFold(a.settings.AccentColor, hexValue) }, func() {
+						ui.Icon(iconCheck).Style(style.Width(12), style.Height(12), style.TextColor(func() style.Color { return pal.Get().onAccent }))
+					})
+				})
+				b.OnClick(func() {
+					a.settings.AccentColor = hexValue
+					value.Set(hexValue)
+					errText.Set("")
+					a.changed()
+				})
+			}
 			input := ui.TextInput(value).Placeholder("#rrggbb").OnChange(func() {
 				if _, ok := normalizeAccentHex(value.Peek()); ok {
 					errText.Set("")
@@ -380,14 +375,14 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 			}).Description(func() string {
 				return errText.Get()
 			}).Style(
-				style.Width(132), style.MinHeight(28), style.FontSize(libraryTextSize(13)), style.FontFeatures("tnum"),
+				style.Width(84), style.MinHeight(28), style.FontSize(libraryTextSize(12.5)), style.FontFeatures("tnum"),
 				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 			)
-			a.settingsActionButton(pal, settingsButtonSecondary, "apply-accent", T("Apply"), iconCheck, nil, apply).
+			a.accentActionButton(pal, settingsButtonSecondary, "apply-accent", T("Apply"), iconCheck, apply).
 				Label(T("Apply") + " " + T("Accent Color"))
 			if a.settings.AccentColor != "" {
-				a.settingsActionButton(pal, settingsButtonGhost, "reset-accent", T("Restore Defaults"), iconRefresh, nil, func() {
-					value.Set("")
+				a.accentActionButton(pal, settingsButtonGhost, "reset-accent", T("Restore Defaults"), iconRefresh, func() {
+					value.Set(defaultHex)
 					errText.Set("")
 					a.settings.AccentColor = ""
 					a.changed()
@@ -405,74 +400,49 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 	})
 }
 
-func (a *app) drawThemePresets(pal *ui.Signal[palette], desc string) {
-	dark := ui.Untrack(func() bool { return pal.Peek().dark })
-	ui.Column().Key("appearance-themes").Style(style.Padding(10, 14), style.Gap(8), style.Align(style.Start)).Children(func() {
-		ui.Column().Style(style.Gap(2), style.Width(style.Fill)).Children(func() {
-			ui.Text(T("Classic Themes")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
-			ui.Text(desc).Style(style.FontSize(libraryTextSize(12)), style.LineHeight(1.4), style.TextColor(func() style.Color { return pal.Get().muted }))
-		})
-		ui.Box().Style(style.Columns(style.Repeat(3, style.Fr(1))), style.Gap(8), style.Width(style.Fill)).Children(func() {
-			for _, preset := range themePresets {
-				a.drawThemeCard(pal, preset, dark)
-			}
-		})
-	})
-}
-
-func (a *app) drawThemeCard(pal *ui.Signal[palette], preset themePreset, dark bool) {
-	thumb := themePalette(paletteFor(&ui.Theme{Dark: dark}), preset.id)
-	selectedFn := func() bool {
-		return a.settings.ThemePreset == preset.id || a.settings.ThemePreset == "" && preset.id == "arc"
-	}
-	selected := selectedFn()
-	titleWeight := style.Weight(400)
-	if selected {
-		titleWeight = style.Weight(600)
-	}
-	b := ui.ButtonBase().Key("theme-"+preset.id).Label(T(preset.label)).Tooltip(T(preset.label)).AccessSelected(selectedFn).Style(
-		style.MinHeight(54), style.Height(style.Auto), style.Padding(8, 9), style.Gap(6),
-		style.Radius(10), style.Align(style.Start), style.Justify(style.Start),
-		style.Background(thumb.bg),
+// accentActionButton 是主题色单行里的紧凑操作按钮：保留图标与文字，
+// 缩小内边距和字号，让色块、输入框、应用和恢复默认在标准设置宽度内同排。
+func (a *app) accentActionButton(pal *ui.Signal[palette], kind settingsButtonKind, key, label string, icon *ui.SVG, onClick func()) ui.Element {
+	b := ui.ButtonBase().Key(key).Label(label).Style(
+		style.MinHeight(28), style.Height(style.Auto), style.Padding(4, 6), style.Gap(4),
+		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
+		style.NoShrink(true),
 		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
-			if selectedFn() {
-				return style.Of(
-					style.BorderWidth(1.5), style.BorderColor(p.accent),
-					style.Hover(style.BorderColor(p.accent)),
+			focus := style.FocusVisible(style.BorderColor(p.focus))
+			switch kind {
+			case settingsButtonPrimary:
+				return style.Of(focus,
+					style.Background(p.accent), style.TextColor(p.onAccent),
+					style.Hover(style.Background(p.accent.Mix(style.RGB(255, 255, 255), 0.12))),
+					style.Pressed(style.Background(p.accent.Mix(style.RGB(0, 0, 0), 0.12)), style.Scale(0.97)),
+				)
+			case settingsButtonGhost:
+				return style.Of(focus,
+					style.Background(style.Transparent), style.TextColor(p.muted),
+					style.Hover(style.Background(p.hover), style.TextColor(p.text)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+				)
+			default:
+				return style.Of(focus,
+					style.Background(p.surface), style.TextColor(p.text),
+					style.BorderWidth(1), style.BorderColor(p.hairline),
+					style.Hover(style.Background(p.hover)),
+					style.Pressed(style.Background(p.press), style.Scale(0.97)),
 				)
 			}
-			return style.Of(
-				style.BorderWidth(1), style.BorderColor(thumb.hairline),
-				style.Hover(style.BorderColor(thumb.controlBorder)),
-			)
 		}),
-		style.Pressed(style.BorderColor(thumb.accent), style.Scale(0.97)),
-		style.FocusVisible(style.BorderColor(thumb.accent), style.BorderWidth(2)),
 	)
 	b.Children(func() {
-		ui.Column().Style(style.Gap(6), style.MinWidth(0), style.Align(style.Start), style.Width(style.Fill)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
-				ui.Text(T(preset.label)).Style(
-					style.FontSize(libraryTextSize(12)), style.FontWeight(titleWeight), style.TextColor(thumb.text),
-					style.SingleLine(true), style.Grow(1), style.MinWidth(0),
-				)
-				ui.Show(selectedFn, func() {
-					ui.Icon(iconCheck).Style(style.Width(11), style.Height(11), style.TextColor(thumb.accent))
-				})
-			})
-			ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
-				for _, dot := range []style.Color{thumb.accent, thumb.success, thumb.warning, thumb.danger, thumb.text, thumb.surface} {
-					ui.Box().Style(
-						style.Width(6), style.Height(6), style.Radius(3), style.Background(dot), style.NoShrink(true),
-					)
-				}
-			})
-		})
+		if icon != nil {
+			ui.Icon(icon).Style(style.Width(12), style.Height(12), style.NoShrink(true))
+		}
+		ui.Text(label).Style(
+			style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.LineHeight(1.25),
+			style.SingleLine(true),
+		)
 	})
-	b.OnClick(func() {
-		a.settings.ThemePreset = preset.id
-		a.changed()
-	})
+	b.OnClick(onClick)
+	return b
 }
