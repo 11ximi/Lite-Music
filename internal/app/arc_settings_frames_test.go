@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/netease"
-	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/netease"
+	"github.com/11ximi/lite-music/internal/qqmusic"
 )
 
 func settingsFrameApp(page string) *app {

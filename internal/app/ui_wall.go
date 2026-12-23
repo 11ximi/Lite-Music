@@ -8,8 +8,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 封面墙显示队列，支持全向拖动、甩动惯性和触控板跟手滚动，点击封面播放；

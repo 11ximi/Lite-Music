@@ -13,8 +13,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/local"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/local"
 )
 
 // openSettings 在主窗口内打开居中设置弹窗；重复调用只刷新缓存与当前页状态。
@@ -1437,7 +1437,7 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 						ui.Text(k.err).Tooltip(k.err).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 					})
 				case k.rolledBack != "":
-					text := Tf("Version %s couldn't start, so Lite went back to %s.", k.rolledBack, appVersion())
+					text := Tf("Version %s couldn't start, so Lite Music went back to %s.", k.rolledBack, appVersion())
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						ui.Icon(iconX).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
 						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true))

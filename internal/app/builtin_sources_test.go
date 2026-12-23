@@ -5,10 +5,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/netease"
-	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/netease"
+	"github.com/11ximi/lite-music/internal/qqmusic"
 )
 
 // 内置网易云可通过音源菜单切换，设置中的启停会改变播放器可用音源并记住选择。

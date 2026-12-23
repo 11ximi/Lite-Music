@@ -5,9 +5,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/local"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/local"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // T 返回当前语言的译文，见 i18n 包。

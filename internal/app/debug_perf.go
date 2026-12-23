@@ -14,7 +14,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // performanceTransport 只记录主机、接口路径及耗时，不写查询参数、请求头或响应内容。

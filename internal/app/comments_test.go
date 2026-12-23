@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // commentsApp 创建含一条评论的播放页并收集主线程任务，避开心形动画对点赞按钮的遮挡。

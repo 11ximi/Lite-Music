@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 插入单曲后下一首继续原来的后续队列，并复用已提前请求的音频。

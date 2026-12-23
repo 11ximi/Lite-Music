@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/local"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/local"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // columns 计算页面可容纳的最少 min 逻辑像素宽卡片列数。

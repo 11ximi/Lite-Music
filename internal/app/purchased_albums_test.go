@@ -5,9 +5,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/netease"
-	"github.com/YisuCoder/Lite-Music/internal/qqmusic"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/netease"
+	"github.com/11ximi/lite-music/internal/qqmusic"
 )
 
 // 点击已购入口才请求购买记录，点击专辑进入现有详情，播放按钮仍使用原播放队列。

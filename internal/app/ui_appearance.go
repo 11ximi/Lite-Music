@@ -16,7 +16,7 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 	s := &a.settings
 	appearanceLabels := []string{T("System"), T("Light"), T("Dark")}
 	appearanceModes := []string{"system", "light", "dark"}
-	g.row(T("Theme Mode"), T("Follow the system appearance, or keep Lite light or dark."), func() {
+	g.row(T("Theme Mode"), T("Follow the system appearance, or keep Lite Music light or dark."), func() {
 		c := ui.Current()
 		appearanceAt := func() int {
 			for k, m := range appearanceModes {

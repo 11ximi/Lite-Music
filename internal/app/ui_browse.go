@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 音源自定义页面可从首页、链接、查看全部或侧栏打开；只构建进入视口的行，以支持上千张专辑。

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // Song 是供听众另存一份的曲目音频：可能来自缓存、磁盘文件或音源。

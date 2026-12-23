@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/i18n"
 )
 
 // settings 是用户设置，保存在用户数据目录的 settings.json。

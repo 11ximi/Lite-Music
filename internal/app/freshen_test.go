@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 歌单加载一段时间后重新打开，先显示缓存再刷新音源内容，以显示站外新增歌曲（issue #9）。

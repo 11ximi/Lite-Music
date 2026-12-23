@@ -73,7 +73,7 @@ func TestUpdatesDownloadInBackground(t *testing.T) {
 	if !a.pl.Playing() || a.pl.Position() != 5*time.Second {
 		t.Fatal("downloading an update changed playback")
 	}
-	if status, bad, _, _ := a.updateStatus(); bad || status != "Version 0.4.0 is installed. It starts when Lite restarts." {
+	if status, bad, _, _ := a.updateStatus(); bad || status != "Version 0.4.0 is installed. It starts when Lite Music restarts." {
 		t.Fatalf("status %q, bad %v", status, bad)
 	}
 }
@@ -330,7 +330,7 @@ func TestUpdatesFrames(t *testing.T) {
 	b.pl.Cue(framesTracks(b))
 	bt := newTesterWith(t, b.view, 1180, 780, ui.TesterOptions{Dark: true})
 	settled(bt)
-	b.showToast(Tf("Lite %s is installed. It starts when Lite restarts.", "0.4.0"), false)
+	b.showToast(Tf("Lite Music %s is installed. It starts when Lite Music restarts.", "0.4.0"), false)
 	settled(bt)
 	saveFrame(t, dir, "updates-ready-toast-1180.png", bt.Image())
 

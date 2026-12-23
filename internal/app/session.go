@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // 播放位置保存到用户目录的 session.json，退出及播放期间定期写入，防止异常退出丢失进度。

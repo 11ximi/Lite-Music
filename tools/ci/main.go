@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	modulePath = "github.com/YisuCoder/Lite-Music"
+	modulePath = "github.com/11ximi/lite-music"
 	mygoPkg    = "github.com/egoist/mygo"
 )
 

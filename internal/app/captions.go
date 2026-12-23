@@ -13,9 +13,9 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/speech"
+	"github.com/11ximi/lite-music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/speech"
 )
 
 // 节目播放时在本机从当前位置向前转写，并将结果存盘复用；跳到未转写位置时从新位置开始，旧空缺稍后回补。

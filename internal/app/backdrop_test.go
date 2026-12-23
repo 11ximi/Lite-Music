@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // 播放时背景漂移渐入，暂停时缓慢停止，低音强度随之起伏。

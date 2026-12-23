@@ -1,8 +1,8 @@
 ---
 name: windows-wsl-install
 description: >-
-  Use this skill when the user asks to compile Lite-Music for Windows from WSL2,
-  output the installer to D:/tmp/YiXiMi, uninstall the local D:\Lite copy, install
+  Use this skill when the user asks to compile Lite Music for Windows from WSL2,
+  output the installer to D:/tmp/YiXiMi, uninstall the local D:\LiteMusic copy, install
   the new build, verify checksums, and launch it.
 ---
 
@@ -10,8 +10,8 @@ description: >-
 
 ## Key Pitfalls
 - Always invoke Windows binaries (`powershell.exe`, `taskkill.exe`, `tasklist.exe`) via `/mnt/c/Windows/System32/...` with `< /dev/null` and `-InputFormat None` for PowerShell so WSL interop never hangs waiting on stdin.
-- Preserve user data in `C:\Users\Administrator\AppData\Roaming\Lite` and `C:\Users\Administrator\AppData\Local\Lite`; only uninstall/replace `D:\Lite`.
-- NSIS silent install requires `/D=D:\Lite` as the **last** argument without quotes around the path.
+- Preserve user data in `C:\Users\Administrator\AppData\Roaming\Lite Music` and `C:\Users\Administrator\AppData\Local\Lite Music`; only uninstall/replace `D:\LiteMusic` (and the legacy `D:\Lite` install if present).
+- NSIS silent install requires `/D=D:\LiteMusic` as the **last** argument without quotes around the path.
 
 ## Steps
 
@@ -21,38 +21,39 @@ description: >-
    ```bash
    PATH="<shim-dir>:$PATH" go tool mygo build -platform windows/amd64
    ```
-4. **Copy installer to `D:/tmp/YiXiMi/Lite.exe`**:
+4. **Copy installer to `D:/tmp/YiXiMi/LiteMusic.exe`**:
    ```bash
-   cp -f build/windows-amd64/lite-music-setup-*.exe /mnt/d/tmp/YiXiMi/Lite.exe
+   cp -f build/windows-amd64/lite-music-setup-*.exe /mnt/d/tmp/YiXiMi/LiteMusic.exe
    ```
-5. **Stop running Lite and silently uninstall old `D:\Lite`**:
+5. **Stop running LiteMusic and silently uninstall old `D:\LiteMusic`**:
    ```bash
-   /mnt/c/Windows/System32/taskkill.exe /IM Lite.exe /F /T < /dev/null 2>&1 || true
-   if [ -f /mnt/d/Lite/Uninstall.exe ]; then
+   /mnt/c/Windows/System32/taskkill.exe /IM LiteMusic.exe /F /T < /dev/null 2>&1 || true
+   if [ -f /mnt/d/LiteMusic/Uninstall.exe ]; then
      /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -InputFormat None -Command '
-       Start-Process -FilePath "D:\Lite\Uninstall.exe" -ArgumentList "/S" -Wait
+       Start-Process -FilePath "D:\LiteMusic\Uninstall.exe" -ArgumentList "/S" -Wait
      ' < /dev/null
      for i in $(seq 1 30); do
-       [ ! -e /mnt/d/Lite/Lite.exe ] && break
+       [ ! -e /mnt/d/LiteMusic/LiteMusic.exe ] && break
        sleep 0.5
      done
    fi
-   [ -d /mnt/d/Lite ] && rm -rf /mnt/d/Lite
+   [ -d /mnt/d/LiteMusic ] && rm -rf /mnt/d/LiteMusic
    ```
-6. **Install new build silently to `D:\Lite`**:
+   If replacing an older install from before the rename, uninstall the legacy `D:\Lite\Lite.exe` copy too; its old `%APPDATA%\Lite` / `%LOCALAPPDATA%\Lite` data is intentionally not migrated.
+6. **Install new build silently to `D:\LiteMusic`**:
    ```bash
    /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -InputFormat None -Command '
-     $p = Start-Process -FilePath "D:\tmp\YiXiMi\Lite.exe" -ArgumentList "/S /D=D:\Lite" -Wait -PassThru
+     $p = Start-Process -FilePath "D:\tmp\YiXiMi\LiteMusic.exe" -ArgumentList "/S /D=D:\LiteMusic" -Wait -PassThru
      exit $p.ExitCode
    ' < /dev/null
    ```
 7. **Verify checksums and launch**:
-   - Confirm `sha256sum build/windows-amd64/Lite.exe /mnt/d/Lite/Lite.exe` and `sha256sum build/windows-amd64/lite-music-setup-*.exe /mnt/d/tmp/YiXiMi/Lite.exe` match.
+   - Confirm `sha256sum build/windows-amd64/LiteMusic.exe /mnt/d/LiteMusic/LiteMusic.exe` and `sha256sum build/windows-amd64/lite-music-setup-*.exe /mnt/d/tmp/YiXiMi/LiteMusic.exe` match.
    - Launch detached:
      ```bash
      /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -InputFormat None -Command '
-       Start-Process -FilePath "D:\Lite\Lite.exe" -WorkingDirectory "D:\Lite"
+       Start-Process -FilePath "D:\LiteMusic\LiteMusic.exe" -WorkingDirectory "D:\LiteMusic"
        Start-Sleep -Seconds 2
-       Get-Process -Name "Lite" -ErrorAction SilentlyContinue | Select-Object Id, Path
+       Get-Process -Name "LiteMusic" -ErrorAction SilentlyContinue | Select-Object Id, Path
      ' < /dev/null
      ```

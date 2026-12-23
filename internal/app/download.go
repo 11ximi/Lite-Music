@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"github.com/YisuCoder/Lite-Music/internal/local"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/local"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // saveSongAs 用原生对话框选择保存位置，默认下载目录；取消返回空字符串。

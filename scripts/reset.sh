@@ -5,8 +5,9 @@
 # scripts/reset.sh --songs    同时清理歌曲缓存
 set -euo pipefail
 
-name="Lite"
-id="app.suyu.lite"
+app="LiteMusic"
+name="Lite Music"
+id="io.lite-music.desktop"
 release=0 songs=0
 for arg in "$@"; do
 	case "$arg" in
@@ -23,6 +24,7 @@ for arg in "$@"; do
 	esac
 done
 if [[ $release == 0 ]]; then
+	app+=" Dev"
 	name+=" Dev"
 	id+=".dev"
 fi
@@ -34,15 +36,15 @@ fi
 data="$HOME/Library/Application Support/$name"
 cache="$HOME/Library/Caches/$name"
 
-if pgrep -f "/$name.app/Contents/MacOS/" >/dev/null; then
-	echo "quitting $name…"
+if pgrep -f "/$app.app/Contents/MacOS/" >/dev/null; then
+	echo "quitting $app…"
 	osascript -e "tell application id \"$id\" to quit" >/dev/null 2>&1 || true
 	for _ in $(seq 50); do
-		pgrep -f "/$name.app/Contents/MacOS/" >/dev/null || break
+		pgrep -f "/$app.app/Contents/MacOS/" >/dev/null || break
 		sleep 0.1
 	done
-	if pgrep -f "/$name.app/Contents/MacOS/" >/dev/null; then
-		echo "$name is still running: quit it and try again" >&2
+	if pgrep -f "/$app.app/Contents/MacOS/" >/dev/null; then
+		echo "$app is still running: quit it and try again" >&2
 		exit 1
 	fi
 fi
@@ -59,4 +61,4 @@ if [[ $songs == 1 && -d $cache ]]; then
 	rm -rf "$cache"
 	echo "removed ${cache/#$HOME/~}"
 fi
-echo "$name will open as on first use"
+echo "$app will open as on first use"

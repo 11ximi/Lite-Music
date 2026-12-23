@@ -1,6 +1,6 @@
 package player
 
-import "github.com/YisuCoder/Lite-Music/internal/music"
+import "github.com/11ximi/lite-music/internal/music"
 
 // Enqueue 排入曲目而不开始播放；按音源和 ID 去重。
 // next 把新曲或已有的非当前曲目放到当前下一位，否则追加到末尾。

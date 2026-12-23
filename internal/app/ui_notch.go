@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // notch 在屏幕顶部刘海周围显示快捷播放器，播放时两侧显示封面和音量，悬停后展开；无刘海屏幕也可从顶部展开。

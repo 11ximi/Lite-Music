@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // entry 是 index.json 缓存的文件信息。
