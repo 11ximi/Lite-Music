@@ -265,7 +265,7 @@ func popoverRowAttrs(a *app, c *ui.Context) []style.Attr {
 	return []style.Attr{
 		style.MinHeight(popoverFont(c, 28)),
 		style.Padding(0, 8), style.Gap(8), style.Radius(8), style.Align(style.Center),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+		ui.Animate(hoverColorTransition),
 		style.Dynamic(func() style.Attr {
 			p := popoverPalette(a, c)
 			return style.Of(
@@ -368,7 +368,7 @@ func measureTextWidthFor(c *ui.Context, text string, size float32) float32 {
 }
 
 // iconButton 无边框，悬停显示柔和圆底，按下时轻微缩小。
-func iconButton(icon *ui.SVG, size float32, color style.Color, label string) ui.Element {
+func iconButton(icon func() *ui.SVG, size float32, color style.Color, label string) ui.Element {
 	b := roundButton(size, color, label)
 	b.Children(func() { ui.Icon(icon).Style(style.Width(size), style.Height(size)) })
 	return b
@@ -415,7 +415,7 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(999), style.TextColor(color),
 		style.Background(style.Transparent),
-		ui.Animate(&ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}),
+		ui.Animate(snappyTransition),
 		style.Hover(style.Background(style.RGBA(128, 128, 128, 0.14))),
 		style.Pressed(style.Scale(0.88)),
 	)
@@ -429,13 +429,13 @@ func actionSquareButton(color style.Color, label string) ui.Element {
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Radius(uiControlRadius), style.TextColor(color),
 		style.Background(style.Transparent),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.Pressed(style.Scale(0.97)),
 	)
 }
 
-func actionIconButton(icon *ui.SVG, color style.Color, label string) ui.Element {
+func actionIconButton(icon func() *ui.SVG, color style.Color, label string) ui.Element {
 	b := actionSquareButton(color, label)
 	b.Children(func() { ui.Icon(icon).Style(style.Width(15), style.Height(15)) })
 	return b
@@ -443,14 +443,14 @@ func actionIconButton(icon *ui.SVG, color style.Color, label string) ui.Element 
 
 // pillButton follows the settings page action face: 28 DIP high, 8 DIP
 // radius, 12.5 DIP/500 label, 14 DIP icon, eased hover and 0.97 press.
-func pillButton(icon *ui.SVG, label string, bg, fg style.Color, font ...func() float32) ui.Element {
+func pillButton(icon func() *ui.SVG, label string, bg, fg style.Color, font ...func() float32) ui.Element {
 	hoverFill := bg.Mix(style.RGB(255, 255, 255), 0.12)
 	pressFill := bg.Mix(style.RGB(0, 0, 0), 0.12)
 	b := ui.ButtonBase().Style(
 		style.MinHeight(uiControlHeight), style.Height(style.Auto), style.Padding(4, 10), style.Gap(6),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.NoShrink(true),
 		style.TextColor(fg), style.Background(bg),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Hover(style.Background(hoverFill)),
 		style.Pressed(style.Background(pressFill), style.Scale(0.97)),
 	)

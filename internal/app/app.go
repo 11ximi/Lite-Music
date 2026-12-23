@@ -17,6 +17,7 @@ import (
 	"github.com/11ximi/lite-music/internal/local"
 	"github.com/11ximi/lite-music/internal/music"
 	"github.com/11ximi/lite-music/internal/netease"
+	"github.com/11ximi/lite-music/internal/platform"
 	"github.com/11ximi/lite-music/internal/player"
 	"github.com/11ximi/lite-music/internal/qqmusic"
 )
@@ -196,6 +197,10 @@ type app struct {
 	trim         *time.Timer // 切页后归还空闲堆，连续切页时推迟
 	trimmed      time.Time   // 上次归还空闲堆的时间
 	trimFree     func()      // 归还空闲堆，测试中替换以免真的回收
+	trayTrim     *time.Timer // 隐藏到托盘后的延迟工作集裁剪
+	trayTrimGen  *atomic.Uint64
+
+	stageShapeCache map[stageShapeKey][]wordShape
 
 	restored     bool   // 已恢复上次播放位置
 	savedSession string // 上次保存的会话
@@ -204,8 +209,15 @@ type app struct {
 	// 响应式信号：MyGo 1.0 视图只挂载一次，通过修订号与细粒度信号驱动局部更新。
 	modelRev  *ui.Signal[uint64]
 	playRev   *ui.Signal[uint64]
+	clockRev  *ui.Signal[uint64]
 	updateRev *ui.Signal[uint64]
 	dialogRev *ui.Signal[uint64]
+	visible   *ui.Signal[bool]
+
+	themeCacheValid bool
+	themeCacheKey   themeCacheKey
+	themeCacheOut   *ui.Theme
+	themeCachePal   palette
 
 	upd updateState // 自动更新状态
 
@@ -262,6 +274,84 @@ func (a *app) playChanged() {
 	rev := a.ensurePlayRev()
 	rev.Set(rev.Peek() + 1)
 	a.tryAutoRestart()
+}
+
+func (a *app) ensureClockRev() *ui.Signal[uint64] {
+	if a.clockRev == nil {
+		a.clockRev = ui.NewSignal(uint64(0))
+	}
+	return a.clockRev
+}
+
+// watchClock 跟随每秒时钟刷新，不唤醒所有 playRev 订阅者。
+func (a *app) watchClock() uint64 {
+	return a.ensureClockRev().Get()
+}
+
+func (a *app) clockChanged() {
+	rev := a.ensureClockRev()
+	rev.Set(rev.Peek() + 1)
+}
+
+func (a *app) ensureVisible() *ui.Signal[bool] {
+	if a.visible == nil {
+		a.visible = ui.NewSignal(true)
+	}
+	return a.visible
+}
+
+func (a *app) watchVisible() bool {
+	if a.visible == nil {
+		return true
+	}
+	return a.visible.Get()
+}
+
+// setWindowVisible 在显隐切换时更新界面采样信号，并在隐藏后延迟裁剪工作集。
+func (a *app) setWindowVisible(visible bool) {
+	if a.visible != nil {
+		a.visible.Set(visible)
+	}
+	if visible {
+		a.cancelTrayTrim()
+		return
+	}
+	a.scheduleTrayTrim()
+}
+
+// trayTrimDelay 晚于 MyGo 2 秒的空闲纹理/字体图集回收，避免裁剪后又立刻分配。
+const trayTrimDelay = 2500 * time.Millisecond
+
+// trimProcessMemory 在测试中可替换，默认归还堆并裁剪工作集。
+var trimProcessMemory = platform.TrimProcessMemory
+
+// trayTrimAfter 在测试中替换为可手动触发的计时器，避免真实等待。
+var trayTrimAfter = time.AfterFunc
+
+func (a *app) trayTrimGeneration() *atomic.Uint64 {
+	if a.trayTrimGen == nil {
+		a.trayTrimGen = &atomic.Uint64{}
+	}
+	return a.trayTrimGen
+}
+
+func (a *app) scheduleTrayTrim() {
+	a.cancelTrayTrim()
+	gen := a.trayTrimGeneration().Add(1)
+	a.trayTrim = trayTrimAfter(trayTrimDelay, func() {
+		if a.trayTrimGeneration().Load() != gen {
+			return
+		}
+		go trimProcessMemory()
+	})
+}
+
+func (a *app) cancelTrayTrim() {
+	a.trayTrimGeneration().Add(1)
+	if a.trayTrim != nil {
+		a.trayTrim.Stop()
+		a.trayTrim = nil
+	}
 }
 
 func ensureScroll(slot **ui.ScrollState) *ui.ScrollState {
@@ -446,6 +536,9 @@ func (a *app) closeSources() {
 }
 
 func Run() error {
+	// 桌面播放器堆较小；限制 GC 目标与软上限，降低常驻 RSS 和碎片。
+	debug.SetGCPercent(40)
+	debug.SetMemoryLimit(48 << 20)
 	// 先检查单实例，再访问数据；Linux 和 Windows 重复启动时唤起已有窗口，避免出现第二个托盘图标。
 	if !mygo.App.RequestSingleInstanceLock() {
 		return nil
@@ -532,12 +625,16 @@ func Run() error {
 		}
 		// 仅菜单栏模式下，窗口显示时才显示 Dock 图标。
 		a.syncDock()
-		a.win.OnShow(a.syncDock)
-		a.win.OnHide(a.syncDock)
-		// 隐藏一段时间后归还页面堆内存，否则 Go 可能保留数分钟。
-		a.win.OnHide(func() { go debug.FreeOSMemory() })
+		a.win.OnShow(func() {
+			a.syncDock()
+			a.setWindowVisible(true)
+		})
+		a.win.OnHide(func() {
+			a.syncDock()
+			a.setWindowVisible(false)
+		})
 		// 启动时读取目录、歌单并解码封面留下较大的临时堆，安静后归还系统。
-		time.AfterFunc(12*time.Second, func() { debug.FreeOSMemory() })
+		time.AfterFunc(12*time.Second, func() { trimProcessMemory() })
 		// 窗口显示或重新激活且缓存过期时刷新内容。
 		a.win.OnFocus(a.freshenHome)
 		a.applyTray()

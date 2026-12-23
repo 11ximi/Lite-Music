@@ -48,7 +48,7 @@ func detailActions(fn func()) ui.Element {
 	return ui.Row().Style(style.Wrap(true), style.GapX(8), style.GapY(6), style.Align(style.Center)).Children(fn)
 }
 
-func detailButton(icon *ui.SVG, label string, bg, fg style.Color) ui.Element {
+func detailButton(icon func() *ui.SVG, label string, bg, fg style.Color) ui.Element {
 	return pillButton(icon, label, bg, fg)
 }
 
@@ -89,7 +89,7 @@ func (a *app) locateToolbar(at int, scrollTo func(int)) {
 		b := ui.ButtonBase().Key("locate").Label(T("Locate Current Song")).FocusRingOffset(0).Style(
 			style.MinHeight(28), style.Height(style.Auto), style.Padding(4, 8), style.Gap(6), style.Radius(uiControlRadius),
 			style.Align(style.Center), style.TextColor(a.pal.muted),
-			ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+			ui.Animate(hoverTransition),
 			style.Hover(style.Background(a.pal.hover)),
 			style.Pressed(style.Background(a.pal.press), style.Scale(0.97)),
 		)

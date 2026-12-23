@@ -12,6 +12,13 @@ var (
 	easeOut      = ui.CubicBezier(0.16, 1, 0.3, 1)
 	hoverAnim    = ui.Animation{Duration: 150 * time.Millisecond, Ease: easeStandard}
 	springSwitch = ui.Animation{Spring: ui.SpringOptions{Duration: 350 * time.Millisecond, Bounce: 0.15}}
+
+	// 常用过渡只读共享，避免每次构建元素都重复分配。
+	hoverTransition        = &ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}
+	hoverColorTransition   = &ui.Transition{Animation: hoverAnim, Colors: true}
+	snappyPoseTransition   = &ui.Transition{Animation: ui.Snappy, Pose: true}
+	snappyTransition       = &ui.Transition{Animation: ui.Snappy, Colors: true, Pose: true}
+	springSwitchTransition = &ui.Transition{Animation: springSwitch, Pose: true, Colors: true}
 )
 
 func modalAttrs() []style.Attr {

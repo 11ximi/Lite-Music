@@ -396,7 +396,7 @@ func (a *app) accountRow() {
 		b := ui.ButtonBase().Key("account").Style(
 			style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
 			style.Align(style.Center), style.Justify(style.Start),
-			ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+			ui.Animate(hoverTransition),
 			style.Hover(style.Background(p.shellHover())),
 			style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 		)
@@ -443,7 +443,7 @@ func (a *app) accountRow() {
 	b := ui.ButtonBase().Key("account").Style(
 		style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
 		style.Align(style.Center), style.Justify(style.Start),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Dynamic(func() style.Attr {
 			if open.Get() {
 				return style.Background(p.shellActive())
@@ -496,7 +496,7 @@ func (a *app) accountMenu(row ui.Element, open *ui.Signal[bool]) {
 	}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 6, EdgeMargin: 8})
 }
 
-func (a *app) menuItem(c *ui.Context, icon *ui.SVG, label, shortcut string) ui.Element {
+func (a *app) menuItem(c *ui.Context, icon func() *ui.SVG, label, shortcut string) ui.Element {
 	b := ui.ButtonBase().Key(label).Role(ui.RoleMenuItem).Label(label).
 		Style(popoverRowAttrs(a, c)...).FocusRing(false)
 	b.Children(func() {
@@ -583,7 +583,7 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			attrs := []style.Attr{
 				style.MinHeight(30), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius),
 				style.Align(style.Center), style.Justify(style.Start),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+				ui.Animate(hoverTransition),
 			}
 			if selected {
 				attrs = append(attrs,

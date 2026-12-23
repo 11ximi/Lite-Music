@@ -3,6 +3,7 @@ package main
 
 import (
 	"archive/zip"
+	"compress/flate"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -37,10 +38,15 @@ var supportedPlatforms = []string{
 }
 
 type config struct {
-	Name    string `json:"name"`
-	Slug    string `json:"slug"`
-	Version string `json:"version"`
-	Out     string `json:"out"`
+	Name       string `json:"name"`
+	Slug       string `json:"slug"`
+	Identifier string `json:"identifier"`
+	Version    string `json:"version"`
+	Out        string `json:"out"`
+	Windows    struct {
+		DisplayName    string `json:"displayName"`
+		InstallDirName string `json:"installDirName"`
+	} `json:"windows"`
 }
 
 func (c config) outDir() string {
@@ -317,6 +323,10 @@ func portableZIP(source, target string, excluded []string) (err error) {
 		}
 	}()
 	archive := zip.NewWriter(f)
+	// 便携包只分发一次，用最高压缩换取更小下载体积。
+	archive.RegisterCompressor(zip.Deflate, func(out io.Writer) (io.WriteCloser, error) {
+		return flate.NewWriter(out, flate.BestCompression)
+	})
 	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -368,6 +378,10 @@ func mygoBuildArgs(outDir, target string, extra []string) []string {
 		extra = extra[1:]
 	}
 	args := []string{"tool", "mygo", "build", "-platform", target, "-o", outDir}
+	if strings.HasPrefix(target, "windows/") && !slices.Contains(extra, "-skip-installer") {
+		// MyGo 自带的 MUI 安装器由更薄的 NSIS 自解压壳替代，避免同时生成两套安装器。
+		args = append(args, "-skip-installer")
+	}
 	return append(args, extra...)
 }
 
@@ -503,9 +517,20 @@ func run(args []string) error {
 		if err := checkBackend(pkg.Imports, target); err != nil {
 			return err
 		}
-		buildEnv := withEnv(os.Environ(), map[string]string{"GOOS": "", "GOARCH": "", "CGO_ENABLED": "0"})
+		goflags := strings.TrimSpace(os.Getenv("GOFLAGS"))
+		if goos == "windows" && !strings.Contains(goflags, "-gcflags=") {
+			// 关闭跨包内联以缩小 Windows 发布二进制；-gcflags 不会关闭边界检查。
+			goflags = strings.TrimSpace(goflags + " -gcflags=all=-l")
+		}
+		buildEnv := withEnv(os.Environ(), map[string]string{"GOOS": "", "GOARCH": "", "CGO_ENABLED": "0", "GOFLAGS": goflags})
 		if err := runCmd(context.Background(), root, buildEnv, "go", mygoBuildArgs(c.outDir(), target, args[2:])...); err != nil {
 			return err
+		}
+		if goos == "windows" {
+			buildDir := filepath.Join(root, c.outDir(), goos+"-"+arch)
+			if _, err := buildWindowsInstaller(context.Background(), c, buildDir, arch); err != nil {
+				return err
+			}
 		}
 		names, err := collect(root, c, target)
 		if err != nil {

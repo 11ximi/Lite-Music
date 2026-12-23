@@ -1,6 +1,6 @@
 # Lite Music
 
-Lite Music（内部程序名 `LiteMusic`）是一个使用 Go 与 [MyGo](https://github.com/egoist/mygo) 构建的原生桌面音乐播放器。
+Lite Music 是一个使用 Go 与 [MyGo](https://github.com/egoist/mygo) 构建的原生桌面音乐播放器。
 
 - **音源**：本地文件、网易云音乐、QQ 音乐
 - **功能**：歌单与收藏、搜索、专辑/歌手、播客字幕、桌面歌词（Windows）、歌词舞台与封面墙、托盘与快捷键、自动更新

@@ -234,7 +234,7 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 			morePage := sec.MorePage
 			more := ui.ButtonBase().Key("more").Style(
 				style.Padding(2, 8), style.Radius(6),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+				ui.Animate(hoverTransition),
 				style.Hover(style.Background(a.pal.hover)),
 				style.Pressed(style.Background(a.pal.press), style.Scale(0.97)),
 			).Label(T("See All"))

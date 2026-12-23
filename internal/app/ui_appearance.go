@@ -45,7 +45,7 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 				w, _ := a.settingsSegmentedLayout(c, appearanceLabels)
 				return style.Px(w)
 			}), style.FontSize(libraryTextSize(13)),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true})).
+				ui.Animate(hoverTransition)).
 			OnChange(func() {
 				next := appearance.Peek()
 				if next < 0 || next >= len(appearanceModes) {
@@ -108,7 +108,7 @@ func (a *app) settingsAppearanceGroup(pal *ui.Signal[palette], g settingsGroup) 
 					style.Grow(1), style.MinWidth(0),
 					style.Height(func() style.Length { return style.Px(fontRowH()) }), style.Radius(uiControlRadius),
 					style.Align(style.Center), style.Padding(0, 6, 0, 0), style.Gap(4),
-					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+					ui.Animate(hoverColorTransition),
 					style.Dynamic(func() style.Attr {
 						p := pal.Get()
 						switch {
@@ -337,7 +337,7 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 					return strings.EqualFold(a.settings.AccentColor, hexValue)
 				}).Style(
 					style.Width(22), style.Height(22), style.Radius(999), style.NoShrink(true),
-					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+					ui.Animate(hoverTransition),
 					style.Pressed(style.Scale(0.94)),
 					style.Align(style.Center), style.Justify(style.Center),
 					style.Background(accent), style.BorderWidth(2),
@@ -376,7 +376,7 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 				return errText.Get()
 			}).Style(
 				style.Width(84), style.MinHeight(28), style.FontSize(libraryTextSize(12.5)), style.FontFeatures("tnum"),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				ui.Animate(hoverColorTransition),
 			)
 			a.settingsCompactActionButton(pal, settingsButtonSecondary, "apply-accent", T("Apply"), iconCheck, nil, apply).
 				Label(T("Apply") + " " + T("Accent Color"))
