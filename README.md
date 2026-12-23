@@ -18,14 +18,14 @@ Lite 是一个原生桌面音乐播放器，使用 Go 与 [MyGo](https://github.
 
 ## 平台支持与发布
 
-- **当前发布版本**：`0.4.1`，详见 GitHub Releases；`CHANGELOG.md` 记录版本改动。
-- **已实机验证范围**：Windows 11（单屏 96 DPI）上 `0.3.1` 本地构建的播放、音量、快捷键与语音转写并发场景。`0.4.1` 已通过 Linux 全量测试、六平台交叉编译、无头界面/截图验收、tag 流水线六平台打包与更新清单校验，并完成 Windows 11 安装包静默安装、可执行文件哈希核对与启动冒烟；**完整 Windows 实机核心路径与自动更新端到端验收仍待完成**。
+- **当前发布版本**：`0.4.2`，详见 GitHub Releases；`CHANGELOG.md` 记录版本改动。
+- **已实机验证范围**：Windows 11（单屏 96 DPI）上 `0.3.1` 本地构建的播放、音量、快捷键与语音转写并发场景。`0.4.2` 已通过 Linux 全量测试、六平台交叉编译、无头界面/截图与产品经理复核、tag 流水线六平台打包与更新清单校验，并完成 Windows 11 安装包静默安装、可执行文件哈希核对与启动冒烟；**完整 Windows 实机核心路径与自动更新端到端验收仍待完成**。
 - **CI 构建・实验性**：Windows 10、Windows arm64、macOS（未配置 Developer ID 与公证时为 ad-hoc，首次打开需手动放行）与 Linux 尚未完成全量实机验收；Windows 安装包暂无代码签名。
 - 发版 tag 只生成 Draft Release，下载产物并完成真机冒烟后才由维护者手动公开；自动更新清单已启用，当前未配置 Apple 代码签名，macOS 为 ad-hoc 未公证构建、Windows 安装包未签名。版本规则、门禁与流程见 [RELEASING.md](RELEASING.md)。
 
 ## Arc 风格 2.0 开发
 
-Arc-inspired 界面改造已在 [`dev/2.0`](https://github.com/11ximi/Lite-Music/tree/dev/2.0) 集成，并通过总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 合入 `main`，已随 `0.4.0` 发布并在 `0.4.1` 完成发布后审计修复；设计基准、分期和回归要求见 [Arc 2.0 开发计划](docs/arc-2.0.md)。“2.0”是改造代号，不表示已发布 `2.0.0`。
+Arc-inspired 界面改造已在 [`dev/2.0`](https://github.com/11ximi/Lite-Music/tree/dev/2.0) 集成，并通过总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 合入 `main`，已随 `0.4.0` 发布，并在 `0.4.1` 完成发布后审计修复、`0.4.2` 完成窗口拖动与外观/升级设置收口；设计基准、分期和回归要求见 [Arc 2.0 开发计划](docs/arc-2.0.md)。“2.0”是改造代号，不表示已发布 `2.0.0`。
 
 ## 构建
 
