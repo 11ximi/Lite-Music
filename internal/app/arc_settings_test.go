@@ -307,7 +307,7 @@ func TestArcSettingsFeedbackAndUpdateStability(t *testing.T) {
 	}
 	// Move from downloading to an error and ensure Retry occupies the same
 	// reserved action slot and no fixed 92 DIP width remains.
-	beforeStatus := arcSettingsText(t, ut, "Downloading version 0.4.0…")
+	beforeStatus := arcSettingsText(t, ut, "Downloading 0.4.0…")
 	upd.upd.downloading, upd.upd.err = false, "Couldn't check for updates."
 	upd.bumpUpdate()
 	settled(ut)

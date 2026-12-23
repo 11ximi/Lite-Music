@@ -1352,8 +1352,12 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 		err         string
 		rolledBack  string
 	}
-	label := func() {
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+	label := func(grow bool) {
+		attrs := []style.Attr{style.Shrink(1), style.MinWidth(0), style.Gap(2)}
+		if grow {
+			attrs = append(attrs, style.Grow(1))
+		}
+		ui.Column().Style(attrs...).Children(func() {
 			ui.Text(T("Version Checks")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
 			ui.Text(func() string {
 				a.watchModel()
@@ -1362,7 +1366,7 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 				style.TextColor(func() style.Color { return pal.Get().muted }))
 		})
 	}
-	statusCell := func() {
+	statusCell := func(fill bool) {
 		ui.DynamicOn(func() statusKey {
 			rev := a.watchUpdate()
 			return statusKey{
@@ -1372,13 +1376,22 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 			}
 		}, func(k statusKey) {
 			p := ui.Untrack(func() palette { return pal.Get() })
-			cell := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start))
+			cellStyle := []style.Attr{
+				style.MinWidth(0), style.Align(style.Start),
+				style.Height(func() style.Length { return style.Px(max(float32(24), 24*textScaleNow(c))) }),
+			}
+			if fill {
+				cellStyle = append(cellStyle, style.Width(style.Fill))
+			} else {
+				cellStyle = append(cellStyle, style.Grow(1))
+			}
+			cell := ui.Box().Style(cellStyle...)
 			cell.Children(func() {
 				switch {
 				case k.available:
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
-						ui.Text(Tf("Version %s is available.", k.version)).Tooltip(Tf("Version %s is available.", k.version)).Style(
+						ui.Text(Tf("Version %s available", k.version)).Tooltip(Tf("Version %s available", k.version)).Style(
 							style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true),
 						)
 					})
@@ -1386,7 +1399,7 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 							ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
-							text := Tf("Downloading version %s…", k.version)
+							text := Tf("Downloading %s…", k.version)
 							ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 							ui.Text(func() string {
 								a.watchUpdate()
@@ -1407,13 +1420,13 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 						ui.Text(T("Checking for updates…")).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.SingleLine(true))
 					})
 				case k.upToDate:
-					text := Tf("You are up to date (current %s)", appVersion())
+					text := Tf("Up to date (current %s)", appVersion())
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(p.success), style.NoShrink(true))
 						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.success), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 					})
 				case k.ready:
-					text := Tf("Version %s is installed. It starts when Lite restarts.", k.version)
+					text := Tf("Update %s installed · restart", k.version)
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(p.success), style.NoShrink(true))
 						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
@@ -1434,10 +1447,10 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 		})
 	}
 	checkButton := func() ui.Element {
-		return a.settingsActionButton(pal, settingsButtonGhost, "check-updates", T("Check for Updates"), iconRefresh,
+		return a.settingsCompactActionButton(pal, settingsButtonGhost, "check-updates", T("Check for Updates"), iconRefresh,
 			func() bool {
 				a.watchUpdate()
-				return a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available
+				return a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available || a.upd.err != ""
 			}, func() { a.checkUpdates(true) })
 	}
 	actionRow := func() {
@@ -1463,25 +1476,33 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 					case k.ready:
 						a.settingsActionButton(pal, settingsButtonPrimary, "restart-update", T("Restart"), iconRefresh, nil, a.restartForUpdate)
 					default:
-						a.settingsActionButton(pal, settingsButtonSecondary, "retry-update", T("Retry"), iconRefresh, nil, func() { a.checkUpdates(true) })
+						a.settingsActionButton(pal, settingsButtonPrimary, "retry-update", T("Retry"), iconRefresh, nil, func() { a.checkUpdates(true) })
 					}
 				})
 			})
 		})
 	}
-	ui.Column().Style(style.Width(style.Fill)).Children(func() {
-		ui.Column().Key("update-check-row").Style(style.Padding(10, 14), style.Gap(6), style.Align(style.Start), style.MinHeight(44)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
-				label()
-				checkButton()
-			})
-			ui.Box().Style(
-				style.Width(style.Fill), style.MinWidth(0),
-				style.MinHeight(func() style.Length { return style.Px(24 * textScaleNow(c)) }),
-				style.Align(style.Start),
-			).Children(statusCell)
+	ui.DynamicOn(func() bool {
+		return a.settingsRowInnerWidth(c) >= 480*textScaleNow(c)
+	}, func(inline bool) {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			if inline {
+				ui.Row().Key("update-check-row").Style(style.Padding(10, 14), style.Gap(10), style.Align(style.Center), style.MinHeight(44)).Children(func() {
+					label(false)
+					statusCell(false)
+					checkButton()
+				})
+			} else {
+				ui.Column().Key("update-check-row").Style(style.Padding(10, 14), style.Gap(6), style.Align(style.Start), style.MinHeight(44)).Children(func() {
+					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+						label(true)
+						checkButton()
+					})
+					statusCell(true)
+				})
+			}
+			actionRow()
 		})
-		actionRow()
 	})
 }
 
