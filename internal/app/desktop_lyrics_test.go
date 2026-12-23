@@ -104,3 +104,40 @@ func TestPlayerBarDesktopLyricsToggle(t *testing.T) {
 		t.Error("the player bar button did not turn desktop lyrics on")
 	}
 }
+
+// 桌面歌词窗口的空白区域与歌词画布都能拖动窗口；工具栏按钮仍正常点击。
+func TestDesktopLyricsWindowDrag(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("7", "宝船", "DOUDOU")})
+	a.pl.Seek(12 * time.Second)
+	a.pl.SetLyrics(lyrics.Build("[00:00.00]第一句\n[00:10.00]第二句\n", ""))
+	tt := newTester(t, a.desktopLyricsView, desktopLyricsWidth, desktopLyricsHeight)
+	settled(tt)
+	for _, p := range []ui.Point{{X: 20, Y: 20}, {X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2}} {
+		before := tt.WindowDrags()
+		if !tt.DragRegionAt(p) {
+			t.Fatalf("desktop lyrics point %v did not drag window", p)
+		}
+		tt.Press(p, 0)
+		tt.Release(p)
+		if tt.WindowDrags() != before+1 {
+			t.Fatalf("desktop lyrics drag at %v moved window %d times", p, tt.WindowDrags()-before)
+		}
+	}
+	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
+	tt.Advance(time.Second)
+	tt.Frame()
+	one, ok := tt.Find("One Line")
+	if !ok {
+		t.Fatalf("desktop lyrics toolbar button missing: %q", tt.Texts())
+	}
+	if tt.DragRegionAt(one.Center()) {
+		t.Fatal("desktop lyrics toolbar button became a drag region")
+	}
+	if err := tt.Click("One Line"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.settings.DesktopLyricsSingle {
+		t.Fatal("desktop lyrics toolbar button did not click")
+	}
+}
