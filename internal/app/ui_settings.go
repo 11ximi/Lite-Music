@@ -163,7 +163,7 @@ func (a *app) settingsSelectBase(c *ui.Context, key, label string, names []strin
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.Pressed(style.Background(style.Palette.SurfacePressed)),
 	)).Style(width, style.FontSize(libraryTextSize(13)),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}))
+		ui.Animate(hoverColorTransition))
 	sel.Trigger.Children(func() {
 		ui.Text(func() string { return chosen.Get() }).Style(style.SingleLine(true))
 		ui.Icon(iconDown).Style(style.Width(13), style.Height(13), style.NoShrink(true),
@@ -194,7 +194,7 @@ func (a *app) settingsSelectBase(c *ui.Context, key, label string, names []strin
 			name := name
 			item := sel.Item(name).Label(name).FocusRing(false).Style(
 				style.MinHeight(30), style.Padding(0, 8), style.Gap(8), style.Radius(8), style.Align(style.Center),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				ui.Animate(hoverColorTransition),
 				style.Dynamic(func() style.Attr {
 					q := a.uiPalette(c)
 					return style.Of(
@@ -270,7 +270,7 @@ func (a *app) settingsSwitch(pal *ui.Signal[palette], key, label string, get fun
 	b := ui.ButtonBase().Key(key).Role(ui.RoleSwitch).Label(label).Checked(on).Style(
 		style.Width(36), style.Height(22), style.Radius(999), style.NoShrink(true),
 		style.Align(style.Center), style.Justify(style.Start), style.Padding(0),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
 			track := p.controlBorder
@@ -308,7 +308,7 @@ func (a *app) settingsSwitch(pal *ui.Signal[palette], key, label string, get fun
 				}
 				return 2
 			}),
-			ui.Animate(&ui.Transition{Animation: springSwitch, Pose: true, Colors: true}),
+			ui.Animate(springSwitchTransition),
 		)
 	})
 	b.OnClick(func() {
@@ -327,7 +327,7 @@ type settingsBlock func(text string, draw func())
 // settingsSection 通过分组、设置行和自定义块描述页面，搜索时可遍历而不绘制。
 type settingsSection struct {
 	id, title string
-	icon      *ui.SVG
+	icon      func() *ui.SVG
 	build     func(p *settingsPageBuilder)
 	plain     bool // 内容本身是卡片列表，不再套一层分组
 }
@@ -699,7 +699,7 @@ func (a *app) settingsBody(standalone bool) {
 			ui.Column().Key("settings-sidebar").Style(
 				style.Width(func() style.Length { return style.Px(a.settingsSidebarWidth(c)) }),
 				style.NoShrink(true), style.Height(style.Fill), style.Padding(12, 10, 0, 10), style.Gap(8),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				ui.Animate(hoverColorTransition),
 				style.Background(func() style.Color {
 					p := palSig.Get()
 					if !a.settingsOpen || !a.settingsModalGlass(c) {
@@ -768,7 +768,7 @@ func (a *app) settingsBody(standalone bool) {
 			ui.Box().Style(style.Width(1), style.Height(style.Fill), style.Background(func() style.Color { return palSig.Get().hairline }))
 			ui.Column().Key("settings-panel").Style(
 				style.Grow(1), style.MinWidth(0), style.Height(style.Fill),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				ui.Animate(hoverColorTransition),
 				style.Background(func() style.Color {
 					p := palSig.Get()
 					if !a.settingsOpen || !a.settingsModalGlass(c) {
@@ -797,7 +797,7 @@ func (a *app) settingsBody(standalone bool) {
 					}).Style(
 						style.Width(30), style.Height(30), style.Radius(uiControlRadius),
 						style.Align(style.Center), style.Justify(style.Center),
-						ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+						ui.Animate(hoverTransition),
 						style.Dynamic(func() style.Attr {
 							p := palSig.Get()
 							return style.Of(
@@ -1056,7 +1056,7 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 	field = ui.Row().Key("settings-search-field").Ref(&field).Style(
 		style.Width(style.Fill), style.Height(28), style.Radius(uiControlRadius),
 		style.Align(style.Center), style.Gap(6), style.Padding(0, 5, 0, 8),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+		ui.Animate(hoverColorTransition),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
 			if field.Valid() && field.FocusWithin() {
@@ -1108,7 +1108,7 @@ func (a *app) settingsSearch(pal *ui.Signal[palette]) {
 			clear := ui.ButtonBase().Key("settings-search-clear").Label(T("Clear Search")).Style(
 				style.Width(18), style.Height(18), style.Radius(4), style.NoShrink(true),
 				style.Align(style.Center), style.Justify(style.Center),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+				ui.Animate(hoverTransition),
 				style.Dynamic(func() style.Attr {
 					p := pal.Get()
 					return style.Of(
@@ -1136,7 +1136,7 @@ func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, sele
 	b := ui.ButtonBase().Key(sec.id).AccessSelected(selected).Style(
 		style.MinHeight(30), style.Padding(0, 8), style.Gap(7), style.Radius(uiControlRadius),
 		style.Align(style.Center), style.Justify(style.Start),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Dynamic(func() style.Attr {
 			p := pal.Get()
 			if selected {
@@ -1315,7 +1315,7 @@ func (a *app) settingsContent(pal *ui.Signal[palette], sec settingsSection, head
 			}
 			ui.Column().Key(groupKey+"-card").Style(
 				style.Radius(uiPanelRadius),
-				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
+				ui.Animate(hoverColorTransition),
 				style.Background(func() style.Color { return pal.Get().surface }),
 				style.BorderWidth(1),
 				style.BorderColor(func() style.Color { return pal.Get().hairline }),

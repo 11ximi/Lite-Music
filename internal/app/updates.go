@@ -231,6 +231,9 @@ func appVersion() string {
 	return "dev"
 }
 
+// Version 返回当前构建版本，安装器写入注册表时使用。
+func Version() string { return appVersion() }
+
 func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 	switch {
 	case a.upd.unsupported:

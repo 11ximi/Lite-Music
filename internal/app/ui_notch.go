@@ -593,7 +593,7 @@ func (n *notch) expanded(openAnim, wAnim *ui.Animated) {
 		ui.Row().Style(style.Gap(14), style.Align(style.Center)).Children(func() {
 			cov := ui.ButtonBase().Key("cover").Style(
 				style.Width(60), style.Height(60), style.Radius(12),
-				ui.Animate(&ui.Transition{Animation: ui.Snappy, Pose: true}),
+				ui.Animate(snappyPoseTransition),
 				style.Hover(style.Scale(1.05)),
 				style.Dynamic(func() style.Attr {
 					if in.Get() < 1 {

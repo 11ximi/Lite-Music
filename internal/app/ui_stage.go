@@ -80,12 +80,13 @@ func (a *app) stage(p palette, scale, width, height float32) {
 		a.watchPlay()
 		tick.Get()
 		hidden := quietHidden.Get()
+		visible := a.watchVisible()
 		if timerCancel != nil {
 			timerCancel()
 			timerCancel = nil
 		}
 		lines, _ := pl.Lyrics()
-		if !c.WindowActive().Get() || len(lines) == 0 || !pl.Playing() || hidden {
+		if !c.WindowActive().Get() || !visible || len(lines) == 0 || !pl.Playing() || hidden {
 			nextFrame.Stop()
 			return
 		}
@@ -211,6 +212,25 @@ func easeOutCubic(t float32) float32 {
 	return 1 - (1-t)*(1-t)*(1-t)
 }
 
+type stageShapeKey struct {
+	at time.Duration
+	f  float32
+}
+
+// stageShapesFor 缓存同一行在相同字号下的排版，逐帧动画只读取结果。
+func (a *app) stageShapesFor(l *lyrics.Line, f float32) []wordShape {
+	key := stageShapeKey{at: l.At, f: f}
+	if shapes, ok := a.stageShapeCache[key]; ok {
+		return shapes
+	}
+	shapes := stageShapes(l, f)
+	if a.stageShapeCache == nil || len(a.stageShapeCache) >= 64 {
+		a.stageShapeCache = make(map[stageShapeKey][]wordShape, 8)
+	}
+	a.stageShapeCache[key] = shapes
+	return shapes
+}
+
 func stageShapes(l *lyrics.Line, f float32) []wordShape {
 	seed := float64(l.At / time.Millisecond)
 	shapes := make([]wordShape, len(l.Words))
@@ -263,10 +283,10 @@ func (a *app) stageLine(l *lyrics.Line, pos time.Duration, f, w, h, fade float32
 		return
 	}
 	seed := float64(l.At / time.Millisecond)
-	shapes := stageShapes(l, f*scale)
+	shapes := a.stageShapesFor(l, f*scale)
 	// 行可以居左、居中或居右，并略作上下偏移。
-	justify := []style.Alignment{style.Start, style.Center, style.End}[int(seed)%3]
-	lift := []float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
+	justify := [3]style.Alignment{style.Start, style.Center, style.End}[int(seed)%3]
+	lift := [3]float32{-0.14, 0, 0.12}[int(seed*2)%3] * h
 
 	ui.Row().Key(l.At).Style(
 		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(56),

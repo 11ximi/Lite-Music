@@ -25,7 +25,7 @@ const (
 type pageStateAction struct {
 	key      string
 	label    string
-	icon     *ui.SVG
+	icon     func() *ui.SVG
 	primary  bool
 	disabled bool
 	onClick  func()
@@ -35,7 +35,7 @@ type pageStateSpec struct {
 	key       string
 	tone      pageStateTone
 	placement pageStatePlacement
-	icon      *ui.SVG
+	icon      func() *ui.SVG
 	title     string
 	message   string
 	actions   []pageStateAction
@@ -149,7 +149,7 @@ func (a *app) pageStateAction(action pageStateAction) {
 		style.Height(style.Auto), style.MinHeight(uiControlHeight), style.Padding(4, 10), style.Gap(6),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
 		style.MaxWidth(style.Percent(100)), style.NoShrink(true),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 	}
 	if action.primary {
 		hover := p.accent.Mix(style.RGB(255, 255, 255), 0.12)
@@ -214,10 +214,10 @@ func (a *app) centered(err string, retry func(), busy ...bool) {
 	})
 }
 
-func (a *app) emptyState(key string, icon *ui.SVG, message string) {
+func (a *app) emptyState(key string, icon func() *ui.SVG, message string) {
 	a.pageState(pageStateSpec{key: key, tone: stateEmpty, placement: stateCompact, icon: icon, title: message})
 }
 
-func (a *app) infoState(key string, icon *ui.SVG, message string) {
+func (a *app) infoState(key string, icon func() *ui.SVG, message string) {
 	a.pageState(pageStateSpec{key: key, tone: stateInfo, placement: stateFull, icon: icon, title: message})
 }

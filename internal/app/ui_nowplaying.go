@@ -823,11 +823,12 @@ func (a *app) npClockTick() *ui.Signal[uint64] {
 		a.watchPlay()
 		tick.Get()
 		active := c.WindowActive().Get()
+		visible := a.watchVisible()
 		if cancel != nil {
 			cancel()
 			cancel = nil
 		}
-		if a.pl.Playing() && active {
+		if a.pl.Playing() && active && visible {
 			cancel = c.After(250*time.Millisecond, func() {
 				cancel = nil
 				tick.Set(tick.Peek() + 1)
