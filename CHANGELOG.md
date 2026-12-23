@@ -4,6 +4,21 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-23
+
+本次补丁修正升级设置的版本检查行布局与错误状态恢复入口。
+
+### Fixed
+
+- 版本检查行恢复与 Lite-WSL 参考图一致的同行布局：左侧版本信息、中间内联状态、右侧检查更新按钮；窄窗或大字号自动换行，下载进度与状态行高度保持稳定（[#61](https://github.com/11ximi/Lite-Music/pull/61)）。
+- 错误状态下禁用行内检查更新按钮，只保留下方主强调 Retry 唯一恢复入口，避免重复操作；英文状态文案精简并通过 Tooltip 保留详情（[#61](https://github.com/11ximi/Lite-Music/pull/61)）。
+
+### Notes
+
+- 本次 tag 流水线使用已配置的 `MYGO_UPDATER_PRIVATE_KEY` 生成签名更新清单、更新归档与增量补丁；Draft 产物需核对六个平台的 `update-<target>.json`、归档、增量补丁与 `SHA256SUMS.txt`，并完成一次真实的检查→下载→验签→安装→重启流程后才可公开。
+- 当前未配置 Apple Developer ID/公证凭据：macOS 安装包为 ad-hoc 签名且未公证，首次打开需手动放行；Windows 安装包暂无代码签名，首次运行可能出现 SmartScreen 提示。
+- 已验证范围：发布前完成 Linux 全量测试、六平台（Windows/macOS/Linux × amd64/arm64）交叉编译、升级设置截图与产品经理复核；tag 流水线执行 Windows/macOS 平台测试、六平台打包与更新清单校验。Windows 11 真机（升级设置、自动更新端到端流程）以及 macOS、Linux、Windows arm64 实机验收尚未在本版本完成，按实际验证范围标注为实验性支持。
+
 ## [0.4.2] - 2026-12-23
 
 本次补丁修复窗口拖动问题，简化外观主题并让升级设置与 Lite-WSL 对齐。
@@ -197,3 +212,4 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 [0.4.0]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.0
 [0.4.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.1
 [0.4.2]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.2
+[0.4.3]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.3
