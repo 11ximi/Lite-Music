@@ -106,7 +106,7 @@ jobs:
           GOOS=linux GOARCH=amd64 go build ./...
           GOOS=linux GOARCH=arm64 go build ./...
       - name: Validate workflow
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 -color
 
   package:
     name: Package ${{ matrix.target }}
@@ -125,10 +125,10 @@ jobs:
             runner: windows-2022
           - target: darwin-arm64
             platform: darwin/arm64
-            runner: macos-15
+            runner: macos-15-intel
           - target: darwin-amd64
             platform: darwin/amd64
-            runner: macos-15
+            runner: macos-15-intel
           - target: linux-amd64
             platform: linux/amd64
             runner: ubuntu-24.04
