@@ -6,7 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // barLayout keeps text scaling and every content viewport on the same two-row budget.

@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/local"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/local"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // localApp 仅使用内置本地音源，数据放入测试目录，初始没有音乐文件夹。

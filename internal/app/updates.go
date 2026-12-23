@@ -196,7 +196,7 @@ func (a *app) installUpdate(up *mygo.Update, manual bool) {
 		a.bumpUpdate()
 		a.updateMenu()
 		if manual {
-			a.updateToast(Tf("Lite %s is installed. It starts when Lite restarts.", up.Version), false)
+			a.updateToast(Tf("Lite Music %s is installed. It starts when Lite Music restarts.", up.Version), false)
 		}
 		a.tryAutoRestart()
 	})
@@ -236,7 +236,7 @@ func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 	case a.upd.unsupported:
 		return T("Development builds don't check for updates."), false, false, 0
 	case a.upd.ready:
-		return Tf("Version %s is installed. It starts when Lite restarts.", a.upd.version), false, false, 1
+		return Tf("Version %s is installed. It starts when Lite Music restarts.", a.upd.version), false, false, 1
 	case a.upd.downloading:
 		return Tf("Downloading version %s…", a.upd.version), false, true, a.upd.progress
 	case a.upd.available:
@@ -248,7 +248,7 @@ func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 	case a.upd.err != "":
 		return a.upd.err, true, false, 0
 	case a.upd.rolledBack != "":
-		return Tf("Version %s couldn't start, so Lite went back to %s.", a.upd.rolledBack, appVersion()), true, false, 0
+		return Tf("Version %s couldn't start, so Lite Music went back to %s.", a.upd.rolledBack, appVersion()), true, false, 0
 	}
 	return "", false, false, 0
 }

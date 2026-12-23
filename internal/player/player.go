@@ -10,9 +10,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 type RepeatMode int

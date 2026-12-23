@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // editTestApp 创建已登录应用，含两个自建歌单和一个收藏歌单，当前显示歌单 10。

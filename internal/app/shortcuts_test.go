@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 在设置中录入组合键后，绑定写入磁盘并能驱动主窗口中的操作。

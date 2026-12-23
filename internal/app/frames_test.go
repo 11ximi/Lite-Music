@@ -10,9 +10,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/netease"
+	"github.com/11ximi/lite-music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/netease"
 )
 
 // framesDir 读取 MM_FRAMES 指定的截图目录，未设置则跳过测试。

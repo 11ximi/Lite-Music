@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 点击歌手名打开歌手页：关闭正在播放页，点击歌曲行中的名字也不会播放歌曲。

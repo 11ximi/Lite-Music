@@ -3,7 +3,7 @@ package qqmusic
 import (
 	"encoding/base64"
 	"errors"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 	"net/url"
 	"strings"
 )

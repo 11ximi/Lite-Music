@@ -7,8 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 启用热评后，前奏、间奏和尾奏中歌词淡出，热评带作者和点赞数淡入，演唱恢复时让位。

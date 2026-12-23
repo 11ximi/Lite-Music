@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 
-	"github.com/YisuCoder/Lite-Music/internal/theme"
+	"github.com/11ximi/lite-music/internal/theme"
 )
 
 // migrateThemePreset 把旧版经典主题选择映射到保留的浅色/深色外观，并清除预设 ID。

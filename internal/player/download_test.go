@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // streamer 对任意曲目返回同一个流，并统计被请求次数。

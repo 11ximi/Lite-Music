@@ -1,4 +1,4 @@
-module github.com/YisuCoder/Lite-Music
+module github.com/11ximi/lite-music
 
 go 1.27.3
 

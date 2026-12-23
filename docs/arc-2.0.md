@@ -1,10 +1,10 @@
 # Lite 2.0：Arc 风格改造
 
-状态：阶段 0–6 的实现与集成已完成，经 `dev/2.0` 的 #39、#40、#42、#44、#45、#46、#47 集成后，由总 PR [#41](https://github.com/11ximi/Lite-Music/pull/41) 于 2026-12-22 合入 `main`（`79cf354`），进入 `0.4.0` 发布准备；阶段 7 的 Windows 真机、材质/DPI/系统交互、自动更新端到端验收与 Draft 产物验收仍待完成。以下分期记录保留实现、交付与截图证据，自动测试和截图不代表 Windows 真机验收。
+状态：阶段 0–6 的实现与集成已完成，经 `dev/2.0` 的 #39、#40、#42、#44、#45、#46、#47 集成后，由总 PR [#41](https://github.com/11ximi/lite-music/pull/41) 于 2026-12-22 合入 `main`（`79cf354`），进入 `0.4.0` 发布准备；阶段 7 的 Windows 真机、材质/DPI/系统交互、自动更新端到端验收与 Draft 产物验收仍待完成。以下分期记录保留实现、交付与截图证据，自动测试和截图不代表 Windows 真机验收。
 
 ## 开发基线与分支
 
-`dev/2.0` 从 `main` 的 `f71bd13`（合并 PR [#22](https://github.com/11ximi/Lite-Music/pull/22)）建立，包含 MyGo 1.0 迁移、自动更新与跨平台 CI 修复。`main` 继续作为默认分支和稳定开发入口。
+`dev/2.0` 从 `main` 的 `f71bd13`（合并 PR [#22](https://github.com/11ximi/lite-music/pull/22)）建立，包含 MyGo 1.0 迁移、自动更新与跨平台 CI 修复。`main` 继续作为默认分支和稳定开发入口。
 
 ```text
 main ── f71bd13 ──────────────────────────────── 最终整合 PR
@@ -15,10 +15,10 @@ main ── f71bd13 ────────────────────
 ```
 
 - 2.0 工作从最新 `origin/dev/2.0` 派生 `feat/arc-*`、`fix/arc-*`、`chore/arc-*` 或 `docs/arc-*` 分支，通过 PR 合入 `dev/2.0`。每个 PR 只交付一个可审阅、可验证的完整阶段。
-- `main` 和 `dev/2.0` 都启用必需检查：`Check and test`、`Package windows-amd64`、`Package darwin-arm64`，要求分支更新到目标分支最新状态；禁止强推和删除，管理员同样受保护。
+- `main` 和 `dev/2.0` 都启用必需检查：`Check and test`，要求分支更新到目标分支最新状态；禁止强推和删除，管理员同样受保护。六平台打包只在 tag 与手动 `workflow_dispatch` 时运行，不阻塞 PR 合并。
 - 功能 PR 按仓库约定 squash 合并；创建 PR 不代表授权代理自行合并。当前沿用 `main` 的 required reviews 数 `0`，GitHub 不强制另一名批准者；人工审阅仍是维护流程要求，不宣称已由平台强制。
 - 稳定版修复仍通过 PR 合入 `main`，再从最新 `dev/2.0` 切 `chore/arc-sync-main-*`，将 `origin/main` 合入该同步分支并向 `dev/2.0` 提 PR。此类专用同步 PR 使用 merge commit 保留祖先关系，作为功能 PR squash 的例外；不重置或强推集成分支。
-- `dev/2.0` 每次集成后也运行 CI，避免只有功能分支通过、集成结果没有验证。
+- `dev/2.0` 每次集成后也运行 `Check and test`，避免只有功能分支通过、集成结果没有验证。
 - 完成阶段验收后，`dev/2.0` 通过单独总 PR 合入 `main`；不提前把未验收的阶段混入稳定分支。最终合并后冻结该集成分支，后续迭代从新的 `main` 建分支。
 
 ```sh
@@ -30,7 +30,7 @@ git push -u origin feat/arc-shell
 gh pr create --base dev/2.0 --head feat/arc-shell
 ```
 
-“2.0”在本阶段是改造代号。当前包版本仍由 `mygo.json` 与 `CHANGELOG.md` 管理；本次不改版本、不打 tag。候选与正式版本在独立 Release Prep PR 中根据届时的公开版本和兼容性决定。开发分支产物通过 Actions Artifacts 验收；发版 tag 必须指向已合入 `main` 的提交，并遵循 [RELEASING.md](../RELEASING.md) 的草稿与人工验收流程。
+“2.0”在本阶段是改造代号。当前包版本仍由 `mygo.json` 与 `CHANGELOG.md` 管理；本次不改版本、不打 tag。候选与正式版本在独立 Release Prep PR 中根据届时的公开版本和兼容性决定。开发分支产物通过手动 `workflow_dispatch` 的 Actions Artifacts 验收；发版 tag 必须指向已合入 `main` 的提交，并遵循 [RELEASING.md](../RELEASING.md) 的草稿与人工验收流程。
 
 ## 参考与适用边界
 
@@ -117,7 +117,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 1 实施记录
 
-实现 PR：[#24](https://github.com/11ximi/Lite-Music/pull/24)，分支 `feat/arc-theme-tokens`；携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23) 作为依赖，目标分支仍为 `dev/2.0`。
+实现 PR：[#24](https://github.com/11ximi/lite-music/pull/24)，分支 `feat/arc-theme-tokens`；携带尚未合并的基建 PR [#23](https://github.com/11ximi/lite-music/pull/23) 作为依赖，目标分支仍为 `dev/2.0`。
 
 - 新默认值：暖玫瑰灰外壳、中性纸面与暖红操作色，框架控件、设置卡片、分段、音量浮层与 Toast 共用 `ui_kit.go` 的颜色；正文改用系统界面字体。歌词舞台和桌面歌词保留独立注册的 `0xProto Nerd Font`，不改播放/音源逻辑或用户配置。
 - 几何基线：代表性首页/歌单使用标准/窄窗 `24/16 DIP` 有效页边距、`22/600` 页标题、`16/600` 分区标题、`176/144 DIP` 歌单封面、`14/8 DIP` 面板/控件圆角；骨架同步。现有播放栏缩小间距与中央最小宽度，窗口和侧栏尺寸不变。
@@ -141,7 +141,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 2 实施记录
 
-实现 PR：[#25](https://github.com/11ximi/Lite-Music/pull/25)，目标 `dev/2.0`；分支 `feat/arc-shell`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23) 与阶段 1 PR [#24](https://github.com/11ximi/Lite-Music/pull/24) 作为依赖。
+实现 PR：[#25](https://github.com/11ximi/lite-music/pull/25)，目标 `dev/2.0`；分支 `feat/arc-shell`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/lite-music/pull/23) 与阶段 1 PR [#24](https://github.com/11ximi/lite-music/pull/24) 作为依赖。
 
 - 外壳与纸面：`ui_shell.go` 将外缘、侧栏、间隙统一为同一外壳表面（外缘/间隙 `8 DIP`，侧栏保持 `232 DIP`）；主内容为单层 `14 DIP` 圆角、`1 DIP` 细边框的不透明纸面，页头与播放栏都位于面板内。`palette.paper()` 固定内容纸面 `A=255`，圆角外露出外壳。
 - 安全区与材质：按当前 `TitleBar.Height/Bottom/Left/Right` 在窗口坐标动态避让，不新增全宽标题栏，全屏零安全区自动撤销；空白页头保留拖动区域。材质不透明度只作用于外壳，壁纸仅在外壳与间隙显示并通过主题染色保持次级文字可读；`ReduceTransparency` / `HighContrast` 回退实色且不写回用户材质配置。
@@ -154,7 +154,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 3 实施记录
 
-实现 PR：[#26](https://github.com/11ximi/Lite-Music/pull/26)，目标 `dev/2.0`；分支 `feat/arc-navigation`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/Lite-Music/pull/23)、阶段 1 PR [#24](https://github.com/11ximi/Lite-Music/pull/24) 与阶段 2 PR [#25](https://github.com/11ximi/Lite-Music/pull/25) 作为依赖。
+实现 PR：[#26](https://github.com/11ximi/lite-music/pull/26)，目标 `dev/2.0`；分支 `feat/arc-navigation`，携带尚未合并的基建 PR [#23](https://github.com/11ximi/lite-music/pull/23)、阶段 1 PR [#24](https://github.com/11ximi/lite-music/pull/24) 与阶段 2 PR [#25](https://github.com/11ximi/lite-music/pull/25) 作为依赖。
 
 - 音源切换器：仅多音源时显示，高 `36 DIP`、填满侧栏内宽 `204 DIP`、水平 `10 DIP`、间距 `8 DIP`、圆角 `8 DIP`；名称 `13.5/600`、`p.text`、单行省略，文本子节点使用 `TooltipTruncated`，触发器向无障碍描述当前源名。沿用 `SelectBase`，键盘确认/取消后焦点回触发器；切源时保持触发器身份，选择当前源不写历史、不重置滚动。
 - 导航与分组：保留一个主导航组与音源自带 `Navigation` 顺序、能力过滤，不新增 Discover/Library 或“导航/播放列表”总标题，也不改造成树；侧栏滚动区暴露 `RoleNavigation`。导航行 `36` 高、`padding 10`、`gap 10`、图标 `17 DIP`；歌单行 `34` 高、`22 DIP` 封面；账号行 `40` 高。所有行名称单行省略，选中态统一 `p.selected`，导航图标 `p.accent`、文字 `p.text`，并通过 `AccessSelected` 暴露状态；文本子节点提供截断 Tooltip，完整无障碍名称由 `Label` 读取。
@@ -169,7 +169,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 4 首批实施记录
 
-实现 PR：[#27](https://github.com/11ximi/Lite-Music/pull/27)。本批范围为共享页头、详情页与列表可用性，分支 `feat/arc-library`，目标 `dev/2.0`；依赖尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#26](https://github.com/11ximi/Lite-Music/pull/26)。首页推荐结构、大集合卡片虚拟化及其余页面状态继续按页面拆后续 PR，阶段 4 不据此标记完成。
+实现 PR：[#27](https://github.com/11ximi/lite-music/pull/27)。本批范围为共享页头、详情页与列表可用性，分支 `feat/arc-library`，目标 `dev/2.0`；依赖尚未合并的 [#23](https://github.com/11ximi/lite-music/pull/23)–[#26](https://github.com/11ximi/lite-music/pull/26)。首页推荐结构、大集合卡片虚拟化及其余页面状态继续按页面拆后续 PR，阶段 4 不据此标记完成。
 
 - 共享详情：`ui_library.go` 为歌单、专辑、歌手、播客、喜欢和推荐分区统一 `176/144 DIP` 封面、`20 DIP` 间距、`22/600` 两行标题和 `24 DIP` 页头后间距；歌手保留圆形，其他封面圆角 `14 DIP`。副信息 `13`、描述 `12.5` 最多两行，文本子节点提供截断 Tooltip 与完整无障碍名。喜欢封面采用主题色。
 - 动作与文本：详情文字的显式 DIP 字号通过 `libraryTextSize` 跟随系统文本缩放；测试确认 150% 下标题实际增高，覆盖 125%/150%/200% 截图。动作保留原有能力与顺序，整颗按钮不收缩并可折行；宽度不足时移到页头全宽。空歌单显示说明并禁用播放/随机播放，保持当前队列；权限待确认沿用禁用行为。
@@ -186,7 +186,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 4 第二批实施记录
 
-实现 PR：[#28](https://github.com/11ximi/Lite-Music/pull/28)（分支 `feat/arc-home`，目标 `dev/2.0`，基于批次依赖 [#27](https://github.com/11ximi/Lite-Music/pull/27)）。本批范围为首页推荐卡与默认首页集合，仍不标记阶段 4 完成；其余集合卡片页、列表分页与页面状态继续按批处理。
+实现 PR：[#28](https://github.com/11ximi/lite-music/pull/28)（分支 `feat/arc-home`，目标 `dev/2.0`，基于批次依赖 [#27](https://github.com/11ximi/lite-music/pull/27)）。本批范围为首页推荐卡与默认首页集合，仍不标记阶段 4 完成；其余集合卡片页、列表分页与页面状态继续按批处理。
 
 - 推荐卡：`ui_daily.go` 改用 `p.raised` 单一表面、`p.hairline` 细边和 `14 DIP` 圆角；封面在可用宽 `620 DIP` 起采用 `112`，否则 `88 DIP`，内边距同时取 `20/16 DIP`。标题基础 `16/600` 两行、摘要 `13` `p.muted` 两行，显式字号经 `libraryTextSize` 跟随文本缩放；删除渐变、模糊图、巨日期、唱片叠放、滑出、反光、沟槽和持续旋转。保留卡片打开原分区/MorePage、独立播放/暂停/恢复、登录入口、宽窗三首推荐曲目及原有曲目菜单。
 - 响应式与动作：`homeFeatureGeometry` 在可用宽 `1040 DIP` 起显示三首曲目；文本列不足 `320×TextScale` 时整个动作区移到封面/文字行下方，右侧 `236×TextScale` 曲目列无法与 `320×TextScale` 文本共存时整列移到下方。动作按钮不收缩、最小高 `36 DIP`，整颗按钮可折行，播放按钮按最长状态标签预留宽度；`Play` 使用 `accent/onAccent`，登录使用主题次级表面与识别边框。
@@ -204,7 +204,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 ## 阶段 4 第三批实施记录
 
-实现 PR：[#29](https://github.com/11ximi/Lite-Music/pull/29)（分支 `feat/arc-collections`，目标 `dev/2.0`，基于 [#28](https://github.com/11ximi/Lite-Music/pull/28)）。本批覆盖搜索的歌手/专辑/歌单/播客结果、收藏/已购专辑、歌手专辑标签、订阅播客与电台集合；阶段 4 仍不整体标记完成，剩余页面状态适配与集成验收继续按计划处理。
+实现 PR：[#29](https://github.com/11ximi/lite-music/pull/29)（分支 `feat/arc-collections`，目标 `dev/2.0`，基于 [#28](https://github.com/11ximi/lite-music/pull/28)）。本批覆盖搜索的歌手/专辑/歌单/播客结果、收藏/已购专辑、歌手专辑标签、订阅播客与电台集合；阶段 4 仍不整体标记完成，剩余页面状态适配与集成验收继续按计划处理。
 
 - 共享集合视口：`ui_collections.go` 使用官方 `ui.List`、`ui.NewMemo` 和 `TrackScroll`，将页头、网格卡片行、单列节目行和页脚拆为虚拟行；千项集合仅构建视口及预取范围，保留歌曲搜索的原虚拟列表、导航、账号与只读能力、播放/队列行为。集合页不预留定位工具槽，底部为播放栏和内容尾部留白；左右有效边距 `24/16 DIP`，列宽下限为歌手 `132`、专辑/歌单/电台 `156`、订阅播客 `150 DIP`，列间距 `20`、非末卡片行间距 `28 DIP`，末行不足列时保持原列宽并靠左对齐。
 - 分页与反馈：复用 `pageFoot` 的下一页条件、`Loading…`、强调色错误与 Retry，页脚高 `56 DIP`，末页保留空行；空态合并进该固定槽位。首载与分页沿用原 offset、去重、缓存和迟到响应隔离；已购刷新仍清空旧记录并使用 generation。用户滚离底部后抵达的分页错误只额外显示一次主题错误 Toast，重试入口保留在页脚；可见页脚错误、首载失败和清空后刷新失败不增加重复 Toast。通知去重记录存在 `paged` 中，随分页缓存一起释放。
@@ -216,7 +216,7 @@ gh pr create --base dev/2.0 --head feat/arc-shell
 
 验证：`TestArcCollections*` 与 `TestArcRadioBanner*` 连续 `-count=5` 通过；覆盖九种集合、`1180/880` 两宽、各 1000 项的按视口构建与首末项可达/点击身份、共享左边距、行间距/末行/焦点、分页不重入/失败保留/原 offset 重试/离屏 Toast/追加位置、重分列与历史、空态、歌手切标签回顶、骨架几何与底部逐像素隔离、减少动态效果与空闲帧预算，以及电台主题表面、200% 文本、控制入口和只读隔离。补充的普通历史位置测试亦连续 `-count=5` 通过。最终 `make check` 通过，包含全量纯 Go 测试、Go/MyGo vet 和六平台编译；日志 `/tmp/lite-arc-collections-make-check.log`，退出码记录 `/tmp/lite-arc-collections-make-check.exit` 为 `0`。
 
-Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素断言失败（[日志](https://github.com/11ximi/Lite-Music/actions/runs/50247208599/job/154974343627)），原采样位置落在 200% 文本布局中的播放按钮上。本机 Windows 测试程序复现后，在断言前滚动展示自然高度横幅，保留背景颜色和文字/控件边界断言；修复后 Windows 原生 `internal/app` 全量测试与新增集合测试 `-count=5` 均通过。Windows 测试程序位于 `D:\tmp\LiteArcCollections\collections-after.test.exe`，全量日志 `/tmp/lite-arc-collections-windows-test.log`。这是原生无窗口自动测试，不代表交互界面、DPI 或音频输出已实机验收。
+Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素断言失败（[日志](https://github.com/11ximi/lite-music/actions/runs/50247208599/job/154974343627)），原采样位置落在 200% 文本布局中的播放按钮上。本机 Windows 测试程序复现后，在断言前滚动展示自然高度横幅，保留背景颜色和文字/控件边界断言；修复后 Windows 原生 `internal/app` 全量测试与新增集合测试 `-count=5` 均通过。Windows 测试程序位于 `D:\tmp\LiteArcCollections\collections-after.test.exe`，全量日志 `/tmp/lite-arc-collections-windows-test.log`。这是原生无窗口自动测试，不代表交互界面、DPI 或音频输出已实机验收。
 
 截图：`MM_FRAMES=/tmp/lite-arc-collections-after CGO_ENABLED=0 go test -run '^TestArcCollectionsFrames$' ./internal/app` 生成 123 张，覆盖浅深主题、两种主窗尺寸、长中英文、200% 文本、正常/加载/空/失败/分页错误/Retry 焦点、长集合顶部/中部/末项焦点、电台少量/多台/播放/暂停/缓冲/错误。相同矩阵前图在 `/tmp/lite-arc-collections-before`，由提交 `db900a3` 的隔离工作树及临时截图夹具生成。产品经理逐张检查后结论：“阶段4第三批截图视觉验收通过”，无阻塞；该结论不代表阶段 4 已合入或 Windows 实机验收。
 
@@ -224,7 +224,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 ## 阶段 4 第四批实施记录
 
-实现 PR：[#30](https://github.com/11ximi/Lite-Music/pull/30)（分支 `feat/arc-media-cards`，目标 `dev/2.0`，基于第三批提交 `42dd725`，依赖 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#29](https://github.com/11ximi/Lite-Music/pull/29)）。本批统一共享媒体卡片及其文字缩放、独立动作与骨架，并处理播客搜索行；阶段 4 仍不整体标记完成，不包含阶段 5 播放页、阶段 6 设置或 `trackRow`。
+实现 PR：[#30](https://github.com/11ximi/lite-music/pull/30)（分支 `feat/arc-media-cards`，目标 `dev/2.0`，基于第三批提交 `42dd725`，依赖 [#23](https://github.com/11ximi/lite-music/pull/23)–[#29](https://github.com/11ximi/lite-music/pull/29)）。本批统一共享媒体卡片及其文字缩放、独立动作与骨架，并处理播客搜索行；阶段 4 仍不整体标记完成，不包含阶段 5 播放页、阶段 6 设置或 `trackRow`。
 
 - 共享媒体卡：新增 `ui_media_card.go`，统一 Playlist、Album/Artist 专辑、Podcast、Radio 与 Browse 链接卡片，删除重复的 `coverCard` / `coverCardWith` / `coverPlayButton`、外层 `.OnClick`、负 margin、封面抬升、大阴影与滑入/缩放过渡。保留各调用方原有打开、播放、登录、能力和队列回调；Album、Artist 与浏览链接仍只有打开动作。
 - 组件与表单状态：基于锁定的 MyGo `v1.0.0-beta.13`，采用非交互 `Box.Group()` 稳定键容器，背景兄弟 `ButtonBase` 打开，独立兄弟 `ButtonBase` 播放；视觉内容 `PassThrough`，保留截断 Tooltip 与辅助技术子内容。打开按钮名称为完整标题，播放按钮名称为 `Play %s` 并配置 `Play` Tooltip 与简体中文译文。播放钮固定 38×38 DIP、距封面右/下各 10 DIP；静止隐藏，整卡 hover、`GroupFocusWithin` 或自身 `FocusVisible` 时即时显示，不做透明过渡。Tab 顺序为打开→播放→下一卡，Enter/Space 执行单一动作；指针进入隐藏位置时先揭示播放按钮再处理点击，不误触打开。
@@ -239,7 +239,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 ## 阶段 4 第五批实施记录
 
-实现 PR：[#31](https://github.com/11ximi/Lite-Music/pull/31)（分支 `feat/arc-tracks`，目标 `dev/2.0`，基于第四批 `69e11d5`，依赖 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#30](https://github.com/11ximi/Lite-Music/pull/30)）。本批统一歌曲行、播客单集行及对应骨架；不改播放器协议、队列、`firstPlayable`、空/错/权限状态、卡片、分页协议或阶段 5/6。
+实现 PR：[#31](https://github.com/11ximi/lite-music/pull/31)（分支 `feat/arc-tracks`，目标 `dev/2.0`，基于第四批 `69e11d5`，依赖 [#23](https://github.com/11ximi/lite-music/pull/23)–[#30](https://github.com/11ximi/lite-music/pull/30)）。本批统一歌曲行、播客单集行及对应骨架；不改播放器协议、队列、`firstPlayable`、空/错/权限状态、卡片、分页协议或阶段 5/6。
 
 - 布局与缩放：`ui_track_row.go` 按 `libraryTextSize` 计算标题/副信息槽，`trackRow` 高度 `max(54, 16+3+两行槽高)`，标题 14/500、副信息 12.5，序号槽 `26×scale`、时长槽 `52×scale`、封面固定 38×38；副信息始终保留两行槽，空内容不跳动。播客 `episodeRow` 标题 13.5、日期 12，最小高 60，固定 40 封面与 20 DIP 播放指示槽，时长槽 `52×scale`。宽窗且非专辑页保留专辑列，专辑页隐藏；预算不足 `60×scale` 时只隐藏封面。全部行内文字单行省略并保留 Tooltip/完整名称。
 - 独立动作与可访问性：每行根为稳定键 `Group`，绝对铺满的 `ButtonBase` 负责播放，内容层 `PassThrough`，歌手/专辑链接与喜欢按钮成为独立焦点；根承接落在非交互文字上的点击。Tab 顺序为主播放→歌手→专辑→喜欢→下一行；Enter/Space 单次执行，链接只导航，播放与喜欢不改路由/不互相触发。`likeButton` 增加可选列表上下文，名称为 `Like/Unlike 曲名`，未喜欢时静止透明但保留 Tab，聚焦或行 Hover 时显现并恢复指针命中，保留原点击/弹层/爆发动画逻辑；新增 `Like %s`、`Unlike %s` 中文。
@@ -254,7 +254,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 ## 阶段 4 第六批实施记录
 
-实现 PR：[#32](https://github.com/11ximi/Lite-Music/pull/32)（分支 `feat/arc-states`，目标 `dev/2.0`，基于第五批 `c6be1ae`）。本批统一浏览与详情页空态、首载失败、信息与无权限恢复状态，作为阶段 4 页面状态适配的收口批次；不改领域/播放器/队列、已交付卡片/歌曲行、分页协议与 collection footer，不改阶段 5/6。
+实现 PR：[#32](https://github.com/11ximi/lite-music/pull/32)（分支 `feat/arc-states`，目标 `dev/2.0`，基于第五批 `c6be1ae`）。本批统一浏览与详情页空态、首载失败、信息与无权限恢复状态，作为阶段 4 页面状态适配的收口批次；不改领域/播放器/队列、已交付卡片/歌曲行、分页协议与 collection footer，不改阶段 5/6。
 
 - 共享组件：新增 `ui_state.go` 的 `pageState` 与动作按钮，支持错误、普通空、信息、登录前置与扫描中，及整页和详情紧凑两种布局。整页 64/16 DIP 图标底、28 图标、标题 20/600、正文 14/1.45、最大宽 `min(520, 可用宽度)`；安全区内居中，外层安全区 Column 约束 ScrollView 裁剪在标题栏与播放栏上沿之间，内容超过视口时可滚动到底并给焦点环留白。紧凑状态 40/10 DIP 图标底、20 图标、标题 14/600、上下 16，位于页头之后且不撑满余高。字号经 `libraryTextSize` 随 TextScale，图标/间距保持 DIP，无卡片边框阴影。
 - 语义与文案：错误态标题 `p.text`（新增通用 `Unable to load`）、完整原错误串仅出现一次且 `p.accent`，图标 `iconX`/`p.selected`；有 Sign In / Music Sources remedy 时其为主操作（`iconUser`/`iconSettings`），否则 Retry 为主操作（`iconRefresh`），次级操作使用主题表面与 `controlBorder`，保留 `sign-in/setup/retry/add-folder` 键与顺序。普通空/信息/登录前置/扫描中分别使用内容图标或 `iconUser`/文件夹图标、中性前景/底与 `p.text` 标题，不把不支持或明确需登录渲染成错误。按钮最小高 36、自然增高、标签可折行，动作行 Wrap 居中，无动作时省略动作区。
@@ -269,7 +269,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 ## 阶段 5 首批实施记录
 
-实现 PR：[#33](https://github.com/11ximi/Lite-Music/pull/33)，分支 `feat/arc-player-bar`，目标 `dev/2.0`，基于 `a7fffba`，依赖尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#32](https://github.com/11ximi/Lite-Music/pull/32)。本批完成底部播放栏及其进度/专属音量弹层，播放页、歌词正文、舞台、队列面板、桌面歌词窗口与阶段 6 设置/其它浮层继续后续批次；不改播放器、音源或队列协议。
+实现 PR：[#33](https://github.com/11ximi/lite-music/pull/33)，分支 `feat/arc-player-bar`，目标 `dev/2.0`，基于 `a7fffba`，依赖尚未合并的 [#23](https://github.com/11ximi/lite-music/pull/23)–[#32](https://github.com/11ximi/lite-music/pull/32)。本批完成底部播放栏及其进度/专属音量弹层，播放页、歌词正文、舞台、队列面板、桌面歌词窗口与阶段 6 设置/其它浮层继续后续批次；不改播放器、音源或队列协议。
 
 - 两排与安全区：新增 `ui_player_bar.go`，上排为信息/独立 Like、180 DIP transport、140 DIP工具区，下排为完整已播放/总时长及全宽进度。100/125/150/200% 文字缩放下总高为 84/84/88/104 DIP，上下 padding4、左右16；上排段间距按内容宽800断点取12/8，按钮32（播放36）、封面48不收缩。时钟槽52×scale，字号12×scale、tabular numbers、固定行高ceil(15×scale)、单行；标题13.5/600、副信息12随缩放并保留截断 Tooltip。列表、集合、骨架、整页状态和 Toast 统一用 `playerBarHeightOf` 预留真实高度，封面展开实际/估算起点跟随上排。
 - 表面与独立动作：固定不透明纸面+主题顶边，删除底栏 `glass.ScrollEdge`、滚动边缘透明动画、封面黑罩/投影、按钮与播放图标的缩放。信息区封面按钮、标题点击回退、歌手链接、Like 独立命中与可访问，官方 `Painter.FocusRing` 绘制整个信息区焦点。底栏 Like 仍调用原喜欢/失败回滚逻辑，只保留颜色反馈；其它 pane 的 `likeButton`、`roundButton`、transport 外观不变。工具区保持 Desktop Lyrics / Lyrics或About This Episode / Queue / Volume，无平台能力保留桌面歌词空槽；模式及实际活动pane用选中表面和强调色，无当前曲目/无时长/只读按能力禁用或不构建写入口。
@@ -286,7 +286,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 
 ## 阶段 5 第二批实施记录
 
-实现 PR：[#34](https://github.com/11ximi/Lite-Music/pull/34)，分支 `feat/arc-now-playing`，目标 `dev/2.0`，基于 `feat/arc-player-bar` 的 `4f3c4b1`，携带尚未合并的依赖链 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#33](https://github.com/11ximi/Lite-Music/pull/33)。本批完成全窗播放页及其歌词、队列、评论、节目/字幕、舞台与封面墙面板；播放器、音源、队列协议、只读能力和用户偏好保持原语义，阶段 5 仍不整体勾选。
+实现 PR：[#34](https://github.com/11ximi/lite-music/pull/34)，分支 `feat/arc-now-playing`，目标 `dev/2.0`，基于 `feat/arc-player-bar` 的 `4f3c4b1`，携带尚未合并的依赖链 [#23](https://github.com/11ximi/lite-music/pull/23)–[#33](https://github.com/11ximi/lite-music/pull/33)。本批完成全窗播放页及其歌词、队列、评论、节目/字幕、舞台与封面墙面板；播放器、音源、队列协议、只读能力和用户偏好保持原语义，阶段 5 仍不整体勾选。
 
 - 主题与外壳：根层改为跟随浅/深主题的不透明 `p.paper()` 纸面，Close 与标签栏常驻，顶部保留系统安全区拖动带；删除整屏封面 bloom/backdrop、玻璃磨砂遮罩和投影，统一使用 `text`/`muted`/`surface`/`raised`/`selected`/`accent`/`controlBorder`/`focus`。`ui_nowplaying_layout.go` 统一布局：两窗 `W=848/1132` 时分栏左列 `clamp(240,0.34W,360)`、列间距 `32/40`、封面按高度收缩（96–320）；`W<640`（含 640×420）单列，信息行与上区控制改为独立纵向滚动，面板最小 140 DIP，Tab 聚焦可滚入。文字仅做一次 `libraryTextSize` 缩放：标题 `22S/600` 单槽、歌手 `15S`、时钟 `52S`、transport 180、音量滑杆 28 DIP 命中；标题/歌手行槽为 `ceil(28S)/ceil(22S)`（标题行最小 32）。
 - 标签与焦点：标签左对齐分栏面板起点，Stage/Wall 保持同一水平位置；标签按钮 `32 DIP` 高、字号 `13S`、选中 `p.selected + p.accent`；宽度不足时使用单行横向 `ScrollView`（隐藏滚动条），Focus 自动滚动到可见。标签与歌词行/队列播放覆盖层使用 `FocusRingOffset(-2)` 内收焦点环，避免滚动视口裁边；Close 顶部增加到 42 DIP 让焦点环完整。
@@ -299,25 +299,25 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 封面墙：保留顶部当前歌曲封面前置信息、Like/菜单、两行静态歌词、虚拟网格、拖动惯性/触控板/点击播放与当前曲目强调环；删除 `glass.Blur` 上下遮罩、黑渐变、行摇摆定时器、悬停抬升与黑投影；悬停说明改为 `p.raised` 不透明条，不可播显示原因；极矮窗口（640×420@200%）放不下完整头部与一行封面时收起头部，底部栏仍保留当前曲目。
 - 组件核对与范围：继续使用锁定 MyGo `v1.0.0-beta.13` 的 ButtonBase/SliderBase/ScrollView/List/PopoverBase/Draggable；未引入依赖或 cgo。用户显式选择的唱盘/磁带 `PlayerStyle` 属于独立美术皮肤，保留自身装饰性硬编码颜色（源检查范围排除 `ui_retro.go`）。
 - 测试：新增 `internal/app/arc_nowplaying_test.go`：两窗×浅深×100/125/150/200% 几何/像素/单行槽，640×420 100/200% 单列与 Tab 滚入，主题对比与源码禁用 token（`//go:embed` 同步用于 Windows），标签横向滚动/Focus 可见，歌词 Selected/Seek/焦点，焦点环四边像素扫描，字幕失败 Retry 槽位稳定，评论失败 Toast 去重/Retry，1000 行虚拟队列/不可播，Stage/Wall 暂停静止零帧/悬停字幕/点击，封面开合。旧测试更新：单层关闭/滑动使用纸面像素、flick 起点改空白 gap、Wall 静止点击/悬停与封面角色筛选、Backdrop 测试改为断言不建 backdrop。`TestArcNowPlaying*` Linux 连续 `-count=5` 通过，`internal/app` 全量通过，最终 `make check` 退出 0（`/tmp/lite-arc-nowplaying/make-check.log`、`make-check.exit`；全量日志 `/tmp/lite-arc-nowplaying/all-tests3.log`、`new-count5-2.log`）。Windows amd64 交叉测试程序 `/mnt/d/tmp/LiteArcNowPlaying/app.test.exe` 原生运行：`TestArcNowPlaying* -count=5` 通过（`/tmp/lite-arc-nowplaying/windows-arc.log`），复制 `testdata/animated.webp` 后 `internal/app` 全量通过（`/tmp/lite-arc-nowplaying/windows-app.log`）。
-- CI 与截图验收：提交 `265cf68` 的[远端 CI](https://github.com/11ximi/Lite-Music/actions/runs/50478236098) `Check and test` 及六平台打包全部通过（Release 准备步骤按功能 PR 跳过）。同夹具前后各 84 张，`/tmp/lite-arc-nowplaying/before`（`4f3c4b1` 隔离工作树）与 `/tmp/lite-arc-nowplaying/after`（`MM_FRAMES=... go test -run '^TestArcNowPlayingFrames$' ./internal/app`）。矩阵覆盖 880×580/1180×780 × 浅深 × 100/125/150/200%、无封面、电台、缓冲、错误、队列（浅深/200%/混合源/不可播/800）、歌词空/焦点/200%、评论列表/空/加载失败/分页失败、节目 About、字幕 model/note/lines/failed 浅深、舞台三样式/Sparks/200%、Wall 300/7 浅深/悬停/200%、640×420 单列与 Stage/Wall 200%、671/672 边界、Close/Queue/Progress/Volume/Like 焦点、热评卡 1180 与 640×420 200%。产品经理首轮检查发现三项必须修复：标题/歌手重复缩放、字幕失败弱色无 Retry、标签/歌词焦点环被滚动容器裁切；修复（单次缩放、`p.accent`+Retry+36 DIP 槽、`FocusRingOffset(-2)`+Close 顶部留白）后复验明确“**验收通过可交付，无剩余必须修复项**”。非阻塞观察：200% 标签横向滚动无渐隐提示、窄窗电台 chip 可换行、评论计数间距可再调、队列行 play 焦点环无独立截图。
+- CI 与截图验收：提交 `265cf68` 的[远端 CI](https://github.com/11ximi/lite-music/actions/runs/50478236098) `Check and test` 及六平台打包全部通过（Release 准备步骤按功能 PR 跳过）。同夹具前后各 84 张，`/tmp/lite-arc-nowplaying/before`（`4f3c4b1` 隔离工作树）与 `/tmp/lite-arc-nowplaying/after`（`MM_FRAMES=... go test -run '^TestArcNowPlayingFrames$' ./internal/app`）。矩阵覆盖 880×580/1180×780 × 浅深 × 100/125/150/200%、无封面、电台、缓冲、错误、队列（浅深/200%/混合源/不可播/800）、歌词空/焦点/200%、评论列表/空/加载失败/分页失败、节目 About、字幕 model/note/lines/failed 浅深、舞台三样式/Sparks/200%、Wall 300/7 浅深/悬停/200%、640×420 单列与 Stage/Wall 200%、671/672 边界、Close/Queue/Progress/Volume/Like 焦点、热评卡 1180 与 640×420 200%。产品经理首轮检查发现三项必须修复：标题/歌手重复缩放、字幕失败弱色无 Retry、标签/歌词焦点环被滚动容器裁切；修复（单次缩放、`p.accent`+Retry+36 DIP 槽、`FocusRingOffset(-2)`+Close 顶部留白）后复验明确“**验收通过可交付，无剩余必须修复项**”。非阻塞观察：200% 标签横向滚动无渐隐提示、窄窗电台 chip 可换行、评论计数间距可再调、队列行 play 焦点环无独立截图。
 - 限制：本批仅覆盖播放页截图视觉与无头/原生自动测试，不代表阶段 5 整体完成；Windows 真实窗口混合 DPI、中文字体回退、系统焦点/读屏、真实悬停/拖甩及音频/转写运行仍待实机；640×420@200% 上区独立滚动需滚动或 Tab 进入控制，热评/电台在高缩放下有字号上限，极矮 Wall 收起头部为已接受取舍。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
 ## 阶段 5 第三批实施记录
 
-实现 PR：[#35](https://github.com/11ximi/Lite-Music/pull/35)，分支 `feat/arc-desktop-lyrics`，基于 `9168d85`，目标 `dev/2.0`，携带尚未合并的 #23–#34。本批完成桌面歌词独立窗口的工具栏、调色与可访问性改造；Windows 平台钩子和设置页控件保持原行为。阶段 5 仍待集成与真机验收，不整体勾选。
+实现 PR：[#35](https://github.com/11ximi/lite-music/pull/35)，分支 `feat/arc-desktop-lyrics`，基于 `9168d85`，目标 `dev/2.0`，携带尚未合并的 #23–#34。本批完成桌面歌词独立窗口的工具栏、调色与可访问性改造；Windows 平台钩子和设置页控件保持原行为。阶段 5 仍待集成与真机验收，不整体勾选。
 
 - 主题与偏好：按桌面歌词独立 dark/light 外观使用 `paletteFor` + `applyTheme`，Chrome 统一 raised/hairline/controlBorder/text/muted 与 hover/press/selected/focus，工具栏使用界面字体，歌词显式保留 0xProto。900×220 透明窗口、14–48 字号、单双行、三种滚动方式、逐字时序和长句单行缩放不变；预设与自定义内容色不覆写，浅色原有55%压暗保留，锚点改为主题文字色。
 - 稳定几何：工具栏/调色条共用居中的748×44底部槽（x76/y166），圆角14、内边距6/10；模式144、分段184、外观64、颜色32、字号组100、Lock64，安静按钮32高/圆角8，字号边界按钮禁用。调色原位替换工具栏，删除另叠面板及上移歌词逻辑；返回32、色点28×28内点14/间距4、hex90、ColorWell32、吸管32、固定错误槽144。
 - 输入与焦点：Tab可进入工具栏，控件内焦点保持显示；色点/吸管有独立主题焦点环，颜色Esc/返回恢复触发器，菜单Esc返回模式按钮，隐藏自定义编辑器移出Tab序列。合法hex即时保存，草稿保留旧有效颜色，完整非法值或Enter/失焦仍不完整时在固定槽显示强调色 `Enter #rrggbb`（新增中文），不逐字符Toast；取色取消安静。使用官方ButtonBase/Segmented/PopoverMenuButton/TextInput/ColorWell，仅Row/Column安排结构，无新增依赖。
 - 字缘与锁定提示：用紧凑单层 `TextShadow(0,1,2)` 替代旧大阴影，从该外观主题text/raised中选择与实际字色对比更高者、alpha0.9；当前行/下一行/逐字/空态同规则。锁定短提示采用raised/hairline/text，不增加常驻状态框；穿透、解锁热键、拖动/显示器记忆、全屏隐藏、取色钩子未改。
 - 验证：新增 `TestArcDesktopLyrics*` 与既有DesktopLyrics/PlayerBarDesktopLyrics连续 `-count=5` 通过，含截图连跑5次；覆盖不移动布局/命中区/字号边界、键盘进入/焦点返回、非法与未完整提交/合法hex、主题隔离/偏好保留、暂停/无歌词零帧和主题阴影。旧Mode/Color/Eyedropper/Window/Snap/Restore/Lock回归保留。完整 `make check` 退出0，包含Go/MyGo vet、全部纯Go测试与六平台编译，日志 `/tmp/lite-arc-desktop/make-check.log`；Windows amd64原生目标count5和全量app通过（`windows-target.log`、`windows-app.log`）。
-- CI：提交 `b922819` 的[远端 CI](https://github.com/11ximi/Lite-Music/actions/runs/50481649659) 全部成功，包含Check and test及六平台打包；功能PR未创建Release。
+- CI：提交 `b922819` 的[远端 CI](https://github.com/11ximi/lite-music/actions/runs/50481649659) 全部成功，包含Check and test及六平台打包；功能PR未创建Release。
 - 截图：相同夹具前后各96张，`/tmp/lite-arc-desktop/before`（9168d85隔离工作树）、`/tmp/lite-arc-desktop/after`；Windows原生同名96张在 `D:\tmp\LiteArcDesktopLyrics\frames`。含旧12场景及两外观×单双行×14/26/48字号长短句、工具栏/菜单/调色/自定义/非法输入/色点与输入焦点/锁定提示/逐字/静止，并合成黑白和高反差背景。旧截图夹具在无音频Seek后补 `playChanged`，断言短句是“等你”且不残留旧长句；前后同样修正，功能断言保留在独立测试。产品经理逐张目检48张（前6/后26/Windows16），明确“验收通过可交付，未发现必须修复的视觉问题”。
 - 限制：任意自定义内容色在所有壁纸上仍不能保证对比；Windows原生无窗口测试不替代真实透明、穿透、混合DPI、系统焦点/热键与取色实机验证。无版本/tag/Release或合并动作；设置页与其它浮层继续阶段6。
 
 ## 阶段 6 第一批实施记录
 
-实现 PR：[#36](https://github.com/11ximi/Lite-Music/pull/36)，分支 `feat/arc-settings-chrome`，目标 `dev/2.0`，基于 `b83b9a7`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#35](https://github.com/11ximi/Lite-Music/pull/35)。本批仅覆盖设置窗口与设置页；登录、关闭、歌单命名/删除弹窗、共享菜单/浮层、主窗与设置 Toast 继续后续批次，阶段 6 不整体完成。
+实现 PR：[#36](https://github.com/11ximi/lite-music/pull/36)，分支 `feat/arc-settings-chrome`，目标 `dev/2.0`，基于 `b83b9a7`，携带尚未合并的 [#23](https://github.com/11ximi/lite-music/pull/23)–[#35](https://github.com/11ximi/lite-music/pull/35)。本批仅覆盖设置窗口与设置页；登录、关闭、歌单命名/删除弹窗、共享菜单/浮层、主窗与设置 Toast 继续后续批次，阶段 6 不整体完成。
 
 - 窗口外壳：改用主题外壳 `8 DIP` 四周/侧栏间隔与 `220 DIP` 侧栏，右侧为不透明 `p.paper()` 圆角纸面、1 DIP hairline；删除旧 `glass.ScrollEdge` 磨砂滚动边缘与独立竖分隔。页标题、快捷键页签/工具栏与固定两行反馈槽在正常布局流固定，内容与侧栏导航各自独立滚动，搜索框固定；切页恢复滚动顶部。
 - 响应式与缩放：新增 `ui_settings_layout.go` 按实际行内宽而非窗口宽度判断：普通行在最小窗或控件后不足 `140×S` 时上下排，开关行仅在文字不足 `140×S` 时换行；上下排 Select/Slider 可铺满，按钮保持自然宽度并整颗换行。标题、标签、说明、错误、导航、按钮、来源、快捷键和更新内容统一随 `TextScale` 缩放一次；Select 按最长本地化选项测量并受行宽约束。
@@ -326,12 +326,12 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 桌面歌词与文案：保留预设+自定义颜色、官方 `ColorWell`、固定两行错误槽与合法 hex 即时保存，不新增吸管；同步补充快捷键/相对文案的中文译文。
 - 验证：新增 `TestArcSettings*` 覆盖 128 组页面/尺寸/主题/缩放几何与空闲零帧、响应式与 TextScale（含 640×420@200% Appearance 三项存在及文本不截断）、固定反馈/更新稳定、快捷键冲突/Retry/多失败焦点、桌面歌词分段与 hex 校验、真实来源与偏好保留、固定标题/工具栏滚动。目标测试连续 `-count=5` 通过（`/tmp/lite-arc-settings/arc-count5-final.log`）；Windows amd64 原生无窗口测试 `TestArcSettings* -count=5` 与 `internal/app` 全量通过（`/tmp/lite-arc-settings/windows-target-final.log`、`windows-app-final.log`）；`make check` 通过（格式/版本/模块、Go/MyGo vet、全量纯 Go 测试与六平台交叉编译；`/tmp/lite-arc-settings/make-check-final.log`）。首次远端 CI 暴露控件缩放高度断言在小数倍率下的字体度量舍入差异（31→46 被按 1.5 倍硬比较误判），已改为检查由文字驱动的实际高度增长（`ec295d3`）并重跑本地、Windows 与远端检查，未放宽布局断言或修改生产控件。
 - 截图与验收：同夹具前后各 160 张，`/tmp/lite-arc-settings/before` 来自 `b83b9a7` 隔离工作树，`/tmp/lite-arc-settings/after` 为 `MM_FRAMES` 导出；覆盖 8 页 × `780×640/640×420` × 浅深 × 100/125/150/200% 以及搜索、桌面歌词自定义颜色错误/焦点、快捷键冲突/焦点。产品经理首轮逐张检查后指出唯一必须修复项：General → Appearance 仍调用旧 `segmented()`，200% 时 System/Light/Dark 不随字号放大；修复为官方 `ui.Segmented` 并按本地化选项测量/约束后重新导出截图，复验明确“验收通过”，无剩余必须修复项。
-- 集成状态：实现提交 `52184a2`、测试阈值提交 `ec295d3`；[远端 CI 50522674519](https://github.com/11ximi/Lite-Music/actions/runs/50522674519) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
+- 集成状态：实现提交 `52184a2`、测试阈值提交 `ec295d3`；[远端 CI 50522674519](https://github.com/11ximi/lite-music/actions/runs/50522674519) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
 - 限制：无头截图和 Windows 原生无窗口测试不替代真实窗口 DPI、中文字体回退、系统焦点/读屏、拖动与 Tooltip 实机验收；Linux 平台过滤下 Window Material 行未在截图中覆盖。非阻塞备注 Window Material 选项英文字面量未走 `i18n.T` 为既有问题，留后续处理。未改版本号、创建 tag、发布 Release 或自行合并 PR。
 
 ## 阶段 6 第二批实施记录
 
-实现 PR：[#37](https://github.com/11ximi/Lite-Music/pull/37)，分支 `feat/arc-dialogs`，目标 `dev/2.0`，基于 `a7d9f28`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#36](https://github.com/11ximi/Lite-Music/pull/36)。本批仅统一四个模态弹窗：登录、关闭主窗确认、歌单新建/重命名与删除确认；共享菜单/浮层与 Toast 体系、其余阶段 6 组件继续后续批次，阶段 6 不整体完成。
+实现 PR：[#37](https://github.com/11ximi/lite-music/pull/37)，分支 `feat/arc-dialogs`，目标 `dev/2.0`，基于 `a7d9f28`，携带尚未合并的 [#23](https://github.com/11ximi/lite-music/pull/23)–[#36](https://github.com/11ximi/lite-music/pull/36)。本批仅统一四个模态弹窗：登录、关闭主窗确认、歌单新建/重命名与删除确认；共享菜单/浮层与 Toast 体系、其余阶段 6 组件继续后续批次，阶段 6 不整体完成。
 
 - 共享模态壳：新增 `ui_dialog.go`，面板改用不透明 `p.raised`、1 DIP `p.controlBorder`、`14` 圆角与轻量 `{0,8,24,-4:p.cardShade}` 投影；浅/深 scrim 为 0.35/0.50 纯压暗，无模糊、无材质透底。宽度 `min(自然宽 360/420, 视口−32)`、最大高度 `视口−32`；标题 `17×S/700/1.3`、正文/错误 `13×S/1.45`、输入 `14×S`、按钮 `14×S` 且 Auto 高/MinHeight36；全部只用一次 `libraryTextSize` 缩放，删除 `Animate/Enter/Exit` 与按下缩放。
 - 滚动与动作层：标题、正文/输入/二维码放入独立 `ScrollView`，底部动作栏固定；溢出时保留可见滚动条并支持滚轮与 PageUp/PageDown/Home/End/Space（焦点停在 Cancel 等动作上时也可滚）；按钮按 `p.accent` 主操作、`p.surface+controlBorder` 次操作、GapX10/GapY8 `Wrap` 自然换行，禁用 50% 且不可聚焦。
@@ -341,11 +341,11 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 验证：新增 `TestArcDialog*` 覆盖尺寸/圆角/hairline/scrim 无模糊像素与 `p.raised` 不透明、TextScale 增长、QR 固定 208 与顶/底滚动、长中文无空格删除消息换行、初始/Tab/Esc/Enter/焦点返回、登录 250ms 前后与 `p.accent` 错误、托盘失败错误槽、外部快捷键拦截与空闲零帧；目标连续 `-count=5` 通过（`/tmp/lite-arc-dialogs/target-count5.log`）。`make check` 通过（格式/版本/模块、Go/MyGo vet、全量纯 Go 测试与六平台交叉编译；`/tmp/lite-arc-dialogs/make-check-final.log`）。Windows amd64 原生无窗口目标连续 5 次与 `internal/app` 全量通过（`/tmp/lite-arc-dialogs/windows-target.log`、`windows-app-final.log`）。首次远端 Windows CI 暴露测试在异步歌单创建启动前立即断言调用次数（`Enter did not submit once: 0`），改为等待启动通道后复跑；未改生产逻辑（`f97c7bf`）。
 - 截图与验收：同夹具前后各 159 张，`/tmp/lite-arc-dialogs/before` 来自 `a7d9f28` 隔离工作树，`/tmp/lite-arc-dialogs/after` 为 `MM_FRAMES` 导出；覆盖主窗 `900×600/640×420`、设置 `780×640/640×420`、浅深 × `100/200%`、150% 抽样，以及登录 idle/等待前后/错误/QR 顶底、关闭普通/remember/Remember 焦点/托盘错误/壁纸/玻璃、命名空/已输入/长名/`Creating…`、删除普通/长空格/长中文无空格顶底/Delete 焦点。产品经理目检 40 余张重点图并对照前图后结论：“验收通过，可交付”。
 - 非阻塞观察与限制：640×420@200% 托盘错误出现后 Remember 复选框在滚动区下方需滚动可见（错误与动作始终可见）；`Creating…` 文案使主按钮自然变宽约 30px；极窄 200% 下三个动作换为两行；长重命名在单行输入框内随光标横向滚动，属既有输入行为。Windows 真实 DPI、字体回退、系统焦点/读屏、拖动与 Tooltip 仍待实机验证；也未创建 tag/Release 或合并 PR。
-- 集成状态：实现提交 `25e1adc`、测试等待修复 `f97c7bf`；[远端 CI 50529881802](https://github.com/11ximi/Lite-Music/actions/runs/50529881802) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
+- 集成状态：实现提交 `25e1adc`、测试等待修复 `f97c7bf`；[远端 CI 50529881802](https://github.com/11ximi/lite-music/actions/runs/50529881802) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
 
 ## 阶段 6 第三批实施记录
 
-实现 PR：[#38](https://github.com/11ximi/Lite-Music/pull/38)，分支 `feat/arc-popovers`，目标 `dev/2.0`，基于 `36c889f`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#37](https://github.com/11ximi/Lite-Music/pull/37)。本批统一自定义 popover 与原生菜单；Toast 收口、Tooltip（阶段 7）、搜索框本体与其它 `pillButton` 调用方不在本批，阶段 6 仍不整体完成。
+实现 PR：[#38](https://github.com/11ximi/lite-music/pull/38)，分支 `feat/arc-popovers`，目标 `dev/2.0`，基于 `36c889f`，携带尚未合并的 [#23](https://github.com/11ximi/lite-music/pull/23)–[#37](https://github.com/11ximi/lite-music/pull/37)。本批统一自定义 popover 与原生菜单；Toast 收口、Tooltip（阶段 7）、搜索框本体与其它 `pillButton` 调用方不在本批，阶段 6 仍不整体完成。
 
 - 共享浮层 token：`ui_kit.go` 新增 `popoverPanelAttrs`/`popoverRowAttrs`/`popoverTitleAttrs`/`popoverDividerAttrs`/`popoverPalette`/`popoverInk`/`popoverFont`/`styleMenu`。面板为不透明 `p.raised`、1 DIP `p.controlBorder`、14 DIP 圆角、Padding5/Gap0、单一 `{0,8,24,-4:p.cardShade}` 投影；默认最大高度 `400×S` 并按窗口可用空间（EdgeMargin 8）裁剪，Overflow Scroll；行 MinHeight `30×S`、Padding0,8、Radius8、Gap8，文字/图标/快捷键 `14×S/14×S/12×S`，标题 `11×S/600/p.muted`，分隔线 1 DIP/Margin4,8/`p.hairline`；Hover `p.hover`、Pressed `p.press`、Focused/FocusVisible/Checked `p.selected`、Disabled 透明；全部移除旧黑色阴影、0.5 DIP 边框和固定字号/高度。
 - 音源切换、账号菜单、搜索历史/建议接入共享 helper，保留官方 `SelectBase`/`PopoverBase`/`ComboboxBase`；popup placement 加 EdgeMargin8；面板/行颜色用 `style.Dynamic` 跟随当前主题，已打开的账号菜单切深色即时更新。账号菜单 100% 等宽账号行 204 DIP，200% 用 MinWidth 自然加宽至约 263 DIP，避免 `Settings…`/`Ctrl+,` 截断；账号行改由 `dialogsChanged`/`watchDialogs` 驱动，Esc 焦点回账号按钮。
@@ -354,11 +354,11 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 验证：新增 `TestArcPopoverSurfaceContrastAndPixels`、`TestArcPopoverRowsScaleAndUpdateTheme`、`TestArcSearchHistoryAndSuggestionPopup`、`TestArcNativeMenuThemeAndKeyboard`、`TestArcPopoverFocusAndIdle`，覆盖像素表面/边框/圆角、正文/次级文字/边框对比度、TextScale 行高与标签增长、打开态切主题、历史 10 项与滚动/清除行、PageUp/PageDown 滚动与 Home/End/输入、失败仅 query 行、五类原生菜单 raised 像素与 900/640 两窗、行高与键盘高亮/Esc 回焦、空闲零帧；目标连续 `-count=5` 通过（`/tmp/lite-arc-popovers/target-count5.log`）。`make check` 通过（`/tmp/lite-arc-popovers/make-check.log`）；Windows amd64 原生目标连续 5 次与 `internal/app` 全量通过（`windows-target.log`、`windows-app.log`）；`TestVolumePopoverFrames` 与 `TestDesktopLyricsFrames` 回归通过（`regression-volume`、`regression-desktop`）。
 - 截图与验收：同夹具前后各 111 张，`/tmp/lite-arc-popovers/before` 来自 `36c889f` 隔离工作树，`/after` 为 `MM_FRAMES` 导出；覆盖音源/账号/历史/建议/仅 query、歌曲右键/歌单 More/侧栏右键/队列/清除待播/舞台菜单 × `900×600/640×420` × 浅深 × `100/200%`、150% 抽样、底部滚动、键盘焦点与高亮、壁纸/玻璃。产品经理首轮指出 900×600@100% 历史/建议因 MaxHeight 320 被迫滚动并切掉 Clear 行/第 10 条建议；将共享 MaxHeight 提到 400×S 并补 900×600@100% 自然高度/清除行可见断言后重新导出，复验明确“验收通过，可交付”。
 - 非阻塞与限制：原生菜单高亮保持 MyGo Accent 满填充；PageUp/PageDown 仅滚动弹层；640×420@200% 下 Clear 行单行省略为 `Clear Recent Sear…`（Label 完整）；无头帧中部分原生菜单贴窗口边缘的裁切为 MyGo 放置/测试帧限制，需 Windows 实机确认真实多屏边缘避让；真实 DPI/字体/系统焦点读屏/悬停滚轮仍待实机。
-- 集成状态：实现提交 `ea771c2`；[远端 CI 50536828633](https://github.com/11ximi/Lite-Music/actions/runs/50536828633) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
+- 集成状态：实现提交 `ea771c2`；[远端 CI 50536828633](https://github.com/11ximi/lite-music/actions/runs/50536828633) 的 `Check and test` 与六平台打包全部成功，功能 PR 未创建 Release。
 
 ## 阶段 6 第四批实施记录
 
-实现 PR：[#39](https://github.com/11ximi/Lite-Music/pull/39)，分支 `feat/arc-toasts`，目标 `dev/2.0`，基于 `cd37063`，携带尚未合并的 [#23](https://github.com/11ximi/Lite-Music/pull/23)–[#38](https://github.com/11ximi/Lite-Music/pull/38)。本批仅收口主窗与设置 Toast，并修正播放页 Toast 对底部控制条的遮挡；Tooltip 留阶段 7，菜单、弹窗与业务触发条件/去重语义不在本批重做，阶段 6 不整体完成。
+实现 PR：[#39](https://github.com/11ximi/lite-music/pull/39)，分支 `feat/arc-toasts`，目标 `dev/2.0`，基于 `cd37063`，携带尚未合并的 [#23](https://github.com/11ximi/lite-music/pull/23)–[#38](https://github.com/11ximi/lite-music/pull/38)。本批仅收口主窗与设置 Toast，并修正播放页 Toast 对底部控制条的遮挡；Tooltip 留阶段 7，菜单、弹窗与业务触发条件/去重语义不在本批重做，阶段 6 不整体完成。
 
 - 统一表面与文本：`ui_kit.go` 的 `appToastViewport` 改为不透明 `p.raised`、1 DIP `p.controlBorder`；错误面为 `p.raised` 混 `p.accent`（浅 5%/深 8%）、1 DIP 实线 `p.accent` 边框与 6×6 强调圆点，圆点顶部按 `12.5×S×1.4` 首行居中；标题 `12.5×S/500/1.4` 使用 `p.text`，删除进出场/颜色动画与固定字号，文字与面板随系统 `TextScale` 实时缩放；`pal()` 同时读取 `c.Theme()` 与高对比偏好，囊括 opened toast 的主题/对比度更新且不重建、不重置计时。长文本 `Shrink+MinWidth(0)+BreakAll` 自动换行/增高。
 - 视口与滚动：Toast 视口绝对锚定窗口安全区，宽度上限 `min(420 主窗 / 380 设置, 可用宽−32)`，高度上限 `H−bottom−8`，`Overflow Scroll`、垂直滚动条、`FollowEnd()` 与 8 DIP 间距；长无空格与多条溢出只在窗口内滚动，不越界。
@@ -368,7 +368,7 @@ Windows 原生自动验证：首轮 CI 的 Windows amd64 在电台背景像素�
 - 验证：新增 `arc_toasts_test.go` 覆盖 `TestArcToastThemeGeometryAndScale`、`TestArcToastScaleAndLivePreferences`、`TestArcToastMultiHoverAndScroll`、`TestArcToastFocusAndBadgeColors`、`TestArcToastActionKeyboardTimerAndLayout`、`TestArcToastNowPlayingClearance`、`TestArcToastSettingsBottomClearance`、`TestArcToastIdleAndReducedMotion`、`TestArcToastWallpaperGlassOpaque`：主题面/边框/填充像素、文本与标题缩放增长、BreakAll 无横向溢出、动态深色/高对比/缩放不重置计时、同消息重置、主/设置多 Toast 顺序与栈内滚动、Action 鼠标/Enter/Space/Esc/长标签/焦点环像素、1180/880/640 × 100/200% × Lyrics/Stage/Wall 控件避让、设置滚到底卡片留白、壁纸/glass 不透明对比与空闲/关闭零帧。目标 `TestArcToast*` 连续 `-count=5` 通过（`/tmp/lite-arc-toasts/target-count5-final.log`）；`make check` 通过（格式/版本/模块、Go/MyGo vet、全量纯 Go 测试与六平台交叉编译；`/tmp/lite-arc-toasts/make-check-final.log`，退出码 0）；Windows amd64 原生无窗口 `TestArcToast* -count=5` 与 `internal/app` 全量通过（`/tmp/lite-arc-toasts/windows-toast-final.log`、`windows-app-final.log`）。
 - 截图与验收：同夹具前后截图，`/tmp/lite-arc-toasts/before-full` 172 张来自 `cd37063` 隔离工作树，`/after-full` 177 张为 `MM_FRAMES` 导出（含新增 5 张 action 场景）。覆盖主窗 `1180×780/880×580/640×420`、设置 `780×640/640×420` × 浅/深/高对比 × `100/150/200%`，含 info/error、长无空格、主/设置多 Toast、壁纸/glass、reduced-motion、action 长标签/焦点、Stage/Wall 以及设置滚动到底。产品经理逐图验收结论“验收通过（可交付 PR，附 3 条非阻塞建议）”；采纳其设置卡片完整露出建议改为 `toastH+16`，并补 Stage/Wall 截图与断言后复导出。
 - 非阻塞观察与限制：`BreakAll` 仍可能产生词内断行或句号孤行，属 MyGo 当前公开换行能力（前评审已接受）；880 split 宽度下 Toast 仍可瞬时覆盖信息行 Like/More（测试显式排除，底部控制条均已避开）；无头截图与 Windows 原生无窗口测试不替代真实 DPI、字体回退、系统焦点/读屏与悬停滚轮验收；未改版本号、未创建 tag 或发布 Release，也未自行合并 PR。
-- 集成状态：实现提交 `16085a9`；[远端 CI 50544171681](https://github.com/11ximi/Lite-Music/actions/runs/50544171681) 的 `Check and test` 与六平台打包（Windows amd64/arm64、macOS amd64/arm64、Linux amd64/arm64）全部成功，功能 PR 未创建 Release。
+- 集成状态：实现提交 `16085a9`；[远端 CI 50544171681](https://github.com/11ximi/lite-music/actions/runs/50544171681) 的 `Check and test` 与六平台打包（Windows amd64/arm64、macOS amd64/arm64、Linux amd64/arm64）全部成功，功能 PR 未创建 Release。
 
 ## 全局底座与代表页面（中性基线）
 

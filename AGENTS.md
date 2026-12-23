@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Lite（`Lite-Music`）是一个原生桌面音乐播放器，内置本地文件、网易云音乐与 QQ 音乐音源，以及 Windows 桌面歌词与可选播客字幕转写。UI 用 [MyGo](https://github.com/egoist/mygo) 的 **Native UI**（`package ui`）以纯 Go 绘制——没有 HTML、JS、WebView 或 Electron。
+Lite Music（`LiteMusic`，仓库 `lite-music`）是一个原生桌面音乐播放器，内置本地文件、网易云音乐与 QQ 音乐音源，以及 Windows 桌面歌词与可选播客字幕转写。UI 用 [MyGo](https://github.com/egoist/mygo) 的 **Native UI**（`package ui`）以纯 Go 绘制——没有 HTML、JS、WebView 或 Electron。
 
 本文件是所有 AI 编码代理与贡献者的共同约定；`CLAUDE.md` 引用本文件，规则只在这里维护。
 

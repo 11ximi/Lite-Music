@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // Cache 保存播放过的歌曲，便于下次立即播放且无需联网。

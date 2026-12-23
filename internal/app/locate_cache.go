@@ -1,6 +1,6 @@
 package app
 
-import "github.com/YisuCoder/Lite-Music/internal/music"
+import "github.com/11ximi/lite-music/internal/music"
 
 // locateCache 只保留当前列表的定位结果。列表采用整体替换，和浏览页分行缓存一样，
 // 切歌、换列表、加载更多或重新分行时失效，滚动和播放进度刷新不再遍历整张列表。

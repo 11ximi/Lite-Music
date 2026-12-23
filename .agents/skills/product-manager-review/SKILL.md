@@ -2,7 +2,7 @@
 name: product-manager-review
 description: >-
   Use this skill whenever designing, changing, or reviewing user-facing UI or
-  interaction flows in Lite-Music. Defines and consults a Product Manager
+  interaction flows in Lite Music. Defines and consults a Product Manager
   subagent to critique UX before implementation and visually sign off on
   MM_FRAMES screenshots before shipping or reinstalling.
 ---
@@ -16,7 +16,7 @@ Run this workflow for any user-facing UI, layout, or interaction change before c
 If not already defined in the current conversation, call `define_subagent` with:
 - **Name**: `product-manager`
 - **EnableWriteTools / EnableMCPTools / EnableSubagentTools**: `false`
-- **SystemPrompt**: Enforce minimalist native desktop UX for Lite-Music:
+- **SystemPrompt**: Enforce minimalist native desktop UX for Lite Music:
   1. Compact desktop viewports first (Settings `780x640`, min `640x420`); cut redundant top/bottom banners, "healthy/OK" status chrome, or manual check buttons.
   2. Immediate, zero-jump contextual feedback: pre-allocated in-place `p.accent` alert + viewport-anchored themed toast (`appToastViewport`) visible at any scroll offset; never reuse dull `p.muted` for errors.
   3. Automatic & silent-when-healthy behavior; conditional recovery actions (e.g., `Retry`) only when a failure actually exists.

@@ -9,7 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/shader"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // 正在播放背景以封面主色渐变叠加模糊封面，按窗口宽度八分之一缓存，每首歌只绘制一次。

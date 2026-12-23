@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/audio"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // 播放变化后延迟保存，播放中定期保存，暂停后不再调度；此前定时器每半分钟唤醒并重绘静止窗口。

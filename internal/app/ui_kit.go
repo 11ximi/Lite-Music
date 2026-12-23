@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/player"
+	"github.com/11ximi/lite-music/internal/player"
 )
 
 // Arc 的尺寸以 DIP 表示；共享控件与代表性页面使用同一套基线。
@@ -704,7 +704,7 @@ func toastBreakAll(s string) bool {
 	return false
 }
 
-// appToastViewport 按 Lite-Music 主题渲染视口内提示；面板不透明、无动画，
+// appToastViewport 按 Lite Music 主题渲染视口内提示；面板不透明、无动画，
 // 文本随系统缩放并限制在窗口安全区内，长内容只在窗口内滚动。
 func appToastViewport(pFn func() palette, leftFn, rightFn, bottomFn func() float32, maxWidth float32, onHeight func(float32)) {
 	c := ui.Current()

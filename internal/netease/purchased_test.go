@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 购买记录使用独立接口和字段，保留大整数专辑 ID、封面与歌手，但不当作收藏或发行日期。

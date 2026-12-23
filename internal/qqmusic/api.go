@@ -3,7 +3,7 @@ package qqmusic
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 	"io"
 	"net/http"
 	"net/url"

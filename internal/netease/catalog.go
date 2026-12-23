@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 func (s *Source) Search(query string, kind music.SearchKind, offset int) (*music.SearchResult, error) {

@@ -1,6 +1,6 @@
 package player
 
-import "github.com/YisuCoder/Lite-Music/internal/music"
+import "github.com/11ximi/lite-music/internal/music"
 
 // 当前曲目开始播放后即请求下一曲音频，并让其在此期间下载，轮到它时即可立即播放：
 // 有些音源（如调用外部程序解析的）可能要数秒才能给出流。

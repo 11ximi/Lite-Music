@@ -22,7 +22,7 @@ func TestMetadataAndReleaseNotes(t *testing.T) {
 		}
 	}
 
-	write("mygo.json", `{"name":"Lite","slug":"lite-music","version":"0.4.0-rc.1","out":"dist"}`)
+	write("mygo.json", `{"name":"LiteMusic","slug":"lite-music","version":"0.4.0-rc.1","out":"dist"}`)
 	write("CHANGELOG.md", "# Changelog\n\n## [0.4.0-rc.1] - 2026-12-20\n\n### Added\n\n- MyGo 1.0 engine.\n\n## [0.3.1] - 2026-12-13\n\n- Old note.\n")
 
 	cfg, err := metadata(root, func(k string) string {
@@ -74,7 +74,7 @@ func TestReleaseHeadingValidation(t *testing.T) {
 	writeChangelog := func(t *testing.T, body string) string {
 		t.Helper()
 		root := t.TempDir()
-		if err := os.WriteFile(filepath.Join(root, "mygo.json"), []byte(`{"name":"Lite","slug":"lite-music","version":"0.4.0"}`), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "mygo.json"), []byte(`{"name":"LiteMusic","slug":"lite-music","version":"0.4.0"}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(filepath.Join(root, "CHANGELOG.md"), []byte(body), 0o644); err != nil {
@@ -122,7 +122,7 @@ func TestStrictSemver(t *testing.T) {
 
 func TestCollectWindowsAndChecksums(t *testing.T) {
 	root := t.TempDir()
-	c := config{Name: "Lite", Slug: "lite-music", Version: "0.4.0", Out: "dist"}
+	c := config{Name: "LiteMusic", Slug: "lite-music", Version: "0.4.0", Out: "dist"}
 	buildDir := filepath.Join(root, "dist", "windows-amd64")
 	if err := os.MkdirAll(buildDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestCollectWindowsAndChecksums(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeFile("Lite.exe", "binary")
+	writeFile("LiteMusic.exe", "binary")
 	writeFile("LICENSE", "agpl")
 	writeFile("lite-music-setup-0.4.0-amd64.exe", "installer")
 	writeFile("update-windows-amd64.json", `{"version":"0.4.0"}`)
@@ -164,7 +164,7 @@ func TestCollectWindowsAndChecksums(t *testing.T) {
 		zipFiles = append(zipFiles, f.Name)
 	}
 	slices.Sort(zipFiles)
-	if !slices.Equal(zipFiles, []string{"LICENSE", "Lite.exe"}) {
+	if !slices.Equal(zipFiles, []string{"LICENSE", "LiteMusic.exe"}) {
 		t.Fatalf("unexpected portable zip contents: %v", zipFiles)
 	}
 
@@ -182,7 +182,7 @@ func TestCollectWindowsAndChecksums(t *testing.T) {
 
 func TestCollectLinuxPrereleaseDebVersion(t *testing.T) {
 	root := t.TempDir()
-	c := config{Name: "Lite", Slug: "lite-music", Version: "0.4.0-rc.1", Out: "dist"}
+	c := config{Name: "LiteMusic", Slug: "lite-music", Version: "0.4.0-rc.1", Out: "dist"}
 	buildDir := filepath.Join(root, "dist", "linux-amd64")
 	if err := os.MkdirAll(buildDir, 0o755); err != nil {
 		t.Fatal(err)

@@ -15,7 +15,7 @@ import (
 )
 
 // Agent 是应用获取播放与展示内容时声明的身份。
-const Agent = "Lite/0.2"
+const Agent = "LiteMusic/0.2"
 
 // fetchClient 用于获取封面：封面较小，慢请求不应长时间占用连接。
 var fetchClient = &http.Client{Timeout: 30 * time.Second}

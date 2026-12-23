@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/i18n"
 )
 
 func TestArcSettingsSaveFailureIsSurfacedAndCleared(t *testing.T) {
