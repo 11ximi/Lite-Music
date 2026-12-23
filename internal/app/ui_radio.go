@@ -298,7 +298,7 @@ func (a *app) radioCard(lib *library) {
 						play := ui.ButtonBase().Key("play").Style(
 							style.Width(40), style.Height(40), style.Align(style.Center), style.Justify(style.Center),
 							style.Radius(999), style.Background(p.accent), style.TextColor(p.onAccent),
-							ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+							ui.Animate(hoverTransition),
 							style.Hover(style.Background(p.accent.Mix(p.onAccent, 0.12))),
 							style.Pressed(style.Scale(0.97)),
 						).Label(T("Play/Pause"))

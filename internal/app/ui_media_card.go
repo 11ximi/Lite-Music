@@ -18,7 +18,7 @@ type mediaCardKey struct{ kind, id string }
 type mediaCardSpec struct {
 	key                mediaCardKey
 	title, cover, meta string
-	icon               *ui.SVG
+	icon               func() *ui.SVG
 	round              bool
 	aspect             float32 // 封面宽高比；零值保持方形
 	onOpen, onPlay     func()

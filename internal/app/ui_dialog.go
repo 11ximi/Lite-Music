@@ -64,7 +64,7 @@ func dialogButton(p palette, key string, label func() string, primary bool, disa
 		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
 		style.MaxWidth(style.Percent(100)), style.NoShrink(true),
 		style.Disabled(style.Opacity(0.5)),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 	}
 	if primary {
 		attrs = append(attrs,

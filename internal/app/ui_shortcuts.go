@@ -266,7 +266,7 @@ func (a *app) shortcutTabBar(pal *ui.Signal[palette], tab int) {
 					style.MinHeight(24), style.Padding(4, 10), style.Radius(6), style.Gap(6),
 					style.Align(style.Center), style.Justify(style.Center),
 					style.Background(bg),
-					ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+					ui.Animate(hoverTransition),
 					style.Hover(style.Background(p.hover)),
 					style.Pressed(style.Background(p.press), style.Scale(0.97)),
 				)
@@ -402,7 +402,7 @@ func (a *app) shortcutRow(p palette, action shortcutAction, global bool, editing
 			attrs = append(attrs, style.TextColor(p.accent))
 		}
 		attrs = append(attrs,
-			ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+			ui.Animate(hoverTransition),
 			style.Pressed(style.Scale(0.97)),
 		)
 		button := ui.Button(label).Key(keyName).Label(change).Style(attrs...)

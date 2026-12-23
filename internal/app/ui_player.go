@@ -249,9 +249,10 @@ func (a *app) tickTimes() {
 	ui.Effect(func() {
 		a.watchPlay()
 		tick.Get()
+		visible := a.watchVisible()
 		active := c.WindowActive().Get()
 		stop()
-		if !a.pl.Playing() || !a.pl.Ready() || !active {
+		if !a.pl.Playing() || !a.pl.Ready() || !active || !visible {
 			a.audioWall = time.Time{}
 			return
 		}
@@ -278,7 +279,7 @@ func (a *app) tickTimes() {
 		cancel = c.After(time.Second-pos%time.Second+10*time.Millisecond, func() {
 			cancel = nil
 			tick.Set(tick.Peek() + 1)
-			a.playChanged()
+			a.clockChanged()
 		})
 	})
 }
@@ -533,11 +534,11 @@ func volumeScroll(ev ui.ScrollEvent) float64 {
 func volumeIcon(v float64) *ui.SVG {
 	switch {
 	case v == 0:
-		return iconMute
+		return iconMute()
 	case v < 0.4:
-		return iconVolumeLow
+		return iconVolumeLow()
 	default:
-		return iconVolume
+		return iconVolume()
 	}
 }
 
@@ -548,9 +549,9 @@ func (a *app) muteButton(color style.Color) {
 			a.watchPlay()
 			a.watchModel()
 			if a.volume == 0 {
-				return iconMute
+				return iconMute()
 			}
-			return iconVolume
+			return iconVolume()
 		}, func(ic *ui.SVG) {
 			ui.Icon(ic).Style(style.Width(16), style.Height(16))
 		})
@@ -668,9 +669,9 @@ func (a *app) transport(color, dim, on style.Color, size float32) {
 			ui.DynamicOn(func() *ui.SVG {
 				a.watchPlay()
 				if pl.Repeat() == player.RepeatOne {
-					return iconRepeat1
+					return iconRepeat1()
 				}
-				return iconRepeat
+				return iconRepeat()
 			}, func(ic *ui.SVG) {
 				ui.Icon(ic).Style(style.Width(size*0.62), style.Height(size*0.62))
 			})

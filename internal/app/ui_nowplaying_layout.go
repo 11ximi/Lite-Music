@@ -168,7 +168,7 @@ func clamp01(v float32) float32 { return min(1, max(0, v)) }
 func lerp(a, b, t float32) float32 { return a + (b-a)*t }
 
 // npActionButton is a static themed action button for playback panes.
-func (a *app) npActionButton(icon *ui.SVG, label string, primary bool, size float32) ui.Element {
+func (a *app) npActionButton(icon func() *ui.SVG, label string, primary bool, size float32) ui.Element {
 	p := a.pal
 	bg, fg := p.hover, p.text
 	hover := p.press

@@ -2,9 +2,8 @@ package app
 
 import (
 	"math"
-	"reflect"
 	"runtime"
-	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,12 +27,35 @@ func (a *app) computeTheme(base *ui.Theme, wallpaper bool) (*ui.Theme, palette) 
 	return a.computeThemeOf(ui.Current(), base, wallpaper)
 }
 
+type themeCacheKey struct {
+	base               ui.Theme
+	wallpaper          bool
+	vibrancy           bool
+	highContrast       bool
+	reduceTransparency bool
+	textScale          float32
+	accent             string
+	font               string
+	material           string
+	opacity            float64
+}
+
 func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
+	prefs := c.Preferences()
+	key := themeCacheKey{
+		base: *base, wallpaper: wallpaper, vibrancy: c.Vibrancy().Get(),
+		highContrast: prefs.HighContrast, reduceTransparency: prefs.ReduceTransparency,
+		textScale: prefs.TextScale, accent: a.settings.AccentColor,
+		font: a.settings.InterfaceFont, material: a.settings.WindowMaterial,
+		opacity: a.settings.MaterialOpacity,
+	}
+	if a.themeCacheValid && a.themeCacheKey == key {
+		return a.themeCacheOut, a.themeCachePal
+	}
 	t := *base
 	p := paletteFor(&t)
 	p = accentPalette(p, a.settings.AccentColor)
 	t.Dark = p.dark
-	prefs := c.Preferences()
 	if prefs.HighContrast {
 		p.muted, p.faint, p.hairline = p.text, p.text, p.controlBorder
 	}
@@ -43,6 +65,7 @@ func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui
 		t.FontSize *= prefs.TextScale
 	}
 	t.Font = interfaceFontStack(a.settings.InterfaceFont)
+	a.themeCacheValid, a.themeCacheKey, a.themeCacheOut, a.themeCachePal = true, key, &t, p
 	return &t, p
 }
 
@@ -61,7 +84,12 @@ func (a *app) view() {
 	initTheme, initPal := initPair.t, initPair.p
 	a.pal = initPal
 	a.glass = ui.Untrack(func() bool { return glassPanes(initWall) })
-	chrome := ui.NewSignalFunc(initTheme, func(x, y *ui.Theme) bool { return reflect.DeepEqual(x, y) })
+	chrome := ui.NewSignalFunc(initTheme, func(x, y *ui.Theme) bool {
+		if x == nil || y == nil {
+			return x == y
+		}
+		return *x == *y
+	})
 
 	// 同步主题、材质、背景色、待发提示与窗口状态。
 	type mainChromeKey struct {
@@ -292,10 +320,24 @@ func (a *app) shortcuts() {
 			a.goForward()
 		}
 	})
-	ui.DynamicOn(func() uint64 {
+	type shortcutKey struct {
+		state      string
+		nowPlaying bool
+		settings   bool
+		tabs       string
+	}
+	ui.DynamicOn(func() shortcutKey {
 		a.watchModel()
-		return a.ensureModelRev().Peek()
-	}, func(uint64) {
+		var tabs strings.Builder
+		for _, tab := range a.npTabs() {
+			tabs.WriteString(strconv.Itoa(tab.pane))
+			tabs.WriteByte(',')
+		}
+		return shortcutKey{
+			state: a.shortcutsStateKey(), nowPlaying: a.nowPlaying,
+			settings: a.settingsOpen, tabs: tabs.String(),
+		}
+	}, func(shortcutKey) {
 		for _, action := range shortcutActions {
 			if action.id == "play" {
 				continue
@@ -448,7 +490,7 @@ func (a *app) trimNow(idle uint64) {
 	a.trimmed = time.Now()
 	free := a.trimFree
 	if free == nil {
-		free = debug.FreeOSMemory
+		free = trimProcessMemory
 	}
 	go free()
 }
@@ -689,13 +731,13 @@ func (a *app) sidebar() {
 	})
 }
 
-func (a *app) navItem(icon *ui.SVG, label string, r route) {
+func (a *app) navItem(icon func() *ui.SVG, label string, r route) {
 	p := a.pal
 	selected := a.route.page == r.page && !a.nowPlaying && (r.page != pageBrowse || a.route.id == r.id)
 	b := ui.ButtonBase().Key(label).Label(label).AccessSelected(selected).Style(
 		s.MinHeight(30), s.Padding(0, 8), s.Gap(7), s.Radius(uiControlRadius),
 		s.Align(s.Center), s.Justify(s.Start),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		s.Dynamic(func() s.Attr {
 			if selected {
 				return s.Of(
@@ -919,12 +961,12 @@ func (a *app) pageTop() {
 				s.Left(s.Px(left)), s.Right(s.Px(right)),
 				s.Align(s.Center), s.Gap(6),
 			).Children(func() {
-				titlebarButton := func(icon *ui.SVG, label string, disabled bool, onClick func()) ui.Element {
+				titlebarButton := func(icon func() *ui.SVG, label string, disabled bool, onClick func()) ui.Element {
 					button := ui.ButtonBase().Label(label).Style(
 						s.Width(28), s.Height(28), s.NoShrink(true), s.Radius(uiControlRadius),
 						s.Align(s.Center), s.Justify(s.Center), s.TextColor(a.pal.muted),
 						s.Background(s.Transparent),
-						ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+						ui.Animate(hoverTransition),
 						s.Hover(s.Background(a.pal.hover)),
 						s.Pressed(s.Background(a.pal.press), s.Scale(0.97)),
 					).Disabled(disabled).OnClick(onClick)
@@ -1199,7 +1241,7 @@ func firstPlayable(tracks []music.Track) int {
 }
 
 type sidebarItem struct {
-	icon  *ui.SVG
+	icon  func() *ui.SVG
 	label string
 	route route
 }
@@ -1211,12 +1253,12 @@ var builtinPages = map[string]struct {
 	label string
 	icon  func() *ui.SVG
 }{
-	"home":            {pageHome, "", "Home", func() *ui.SVG { return iconHome }},
-	"liked":           {pageLiked, "liked", "Liked Songs", func() *ui.SVG { return iconHeart }},
-	"savedAlbums":     {pageSavedAlbums, "savedAlbums", "Saved Albums", func() *ui.SVG { return iconAlbum }},
-	"purchasedAlbums": {pagePurchasedAlbums, "purchasedAlbums", "Purchased Albums", func() *ui.SVG { return iconShoppingBag }},
-	"stations":        {pageStations, "stations", "Radio", func() *ui.SVG { return iconRadio }},
-	"shows":           {pageShows, "shows", "Podcasts", func() *ui.SVG { return iconPodcast }},
+	"home":            {pageHome, "", "Home", iconHome},
+	"liked":           {pageLiked, "liked", "Liked Songs", iconHeart},
+	"savedAlbums":     {pageSavedAlbums, "savedAlbums", "Saved Albums", iconAlbum},
+	"purchasedAlbums": {pagePurchasedAlbums, "purchasedAlbums", "Purchased Albums", iconShoppingBag},
+	"stations":        {pageStations, "stations", "Radio", iconRadio},
+	"shows":           {pageShows, "shows", "Podcasts", iconPodcast},
 }
 
 // sidebarItems 优先采用音源 Navigation，否则按能力生成默认入口。
@@ -1238,7 +1280,7 @@ func (a *app) sidebarItems() []sidebarItem {
 		if !ok || b.needs != "" && !a.can(b.needs) {
 			continue
 		}
-		item := sidebarItem{b.icon(), n.Title, route{page: b.page}}
+		item := sidebarItem{b.icon, n.Title, route{page: b.page}}
 		if item.label == "" {
 			item.label = T(b.label)
 		}
@@ -1286,7 +1328,7 @@ func (a *app) sourceSwitcher() {
 	triggerAttrs := []s.Attr{
 		s.Width(s.Fill), s.Height(height), s.Padding(0, 8), s.Gap(7), s.Radius(uiControlRadius),
 		s.Align(s.Center), s.Justify(s.Start), s.NoShrink(true),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		s.Dynamic(func() s.Attr {
 			if sel.Open() {
 				return s.Of(s.Background(p.shellActive()), s.BorderWidth(1), s.BorderColor(p.hairline))

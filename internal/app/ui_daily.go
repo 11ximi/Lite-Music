@@ -140,14 +140,14 @@ func (a *app) featureCard(sec *music.Section, pageID string, at int, now time.Ti
 
 // heroAction 是首页推荐与电台中可换行增高的整颗动作按钮；标签过长时文字和按钮一起自然增高。
 // 外观沿用设置页动作按钮：28 DIP 最小高、8 DIP 圆角、12.5 DIP/500 文案。
-func (a *app) heroAction(icon *ui.SVG, label string, bg, fg style.Color, primary bool) ui.Element {
+func (a *app) heroAction(icon func() *ui.SVG, label string, bg, fg style.Color, primary bool) ui.Element {
 	p := a.pal
 	hoverFill := bg.Mix(fg, 0.1)
 	attrs := []style.Attr{
 		style.Direction(style.Horizontal), style.Height(style.Auto), style.MinHeight(uiControlHeight),
 		style.MaxWidth(style.Percent(100)), style.Padding(4, 10), style.Gap(6), style.Radius(uiControlRadius),
 		style.Align(style.Center), style.NoShrink(true), style.TextColor(fg), style.Background(bg),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Hover(style.Background(hoverFill)),
 		style.Pressed(style.Scale(0.97)),
 	}
@@ -224,7 +224,7 @@ func (a *app) dailyPlayButton(songs []music.Track, minWidth float32, noPlayable 
 		style.MinWidth(minWidth), style.MaxWidth(style.Percent(100)), style.Padding(4, 10), style.Gap(6),
 		style.Radius(uiControlRadius), style.Align(style.Center), style.NoShrink(true), style.TextColor(p.onAccent),
 		style.Background(p.accent), style.BorderWidth(1), style.BorderColor(p.accent),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.Hover(style.Background(p.accent.Mix(p.onAccent, 0.12))),
 		style.Pressed(style.Background(p.accent.Mix(p.onAccent, 0.2)), style.Scale(0.97)),
 		style.Disabled(style.Opacity(1)),

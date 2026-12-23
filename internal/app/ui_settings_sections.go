@@ -17,10 +17,10 @@ import (
 func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 	s := &a.settings
 	var sections []settingsSection
-	add := func(id, title string, icon *ui.SVG, build func(p *settingsPageBuilder)) {
+	add := func(id, title string, icon func() *ui.SVG, build func(p *settingsPageBuilder)) {
 		sections = append(sections, settingsSection{id: id, title: title, icon: icon, build: build})
 	}
-	addPlain := func(id, title string, icon *ui.SVG, build func(p *settingsPageBuilder)) {
+	addPlain := func(id, title string, icon func() *ui.SVG, build func(p *settingsPageBuilder)) {
 		add(id, title, icon, build)
 		sections[len(sections)-1].plain = true
 	}

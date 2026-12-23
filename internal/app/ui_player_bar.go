@@ -39,7 +39,7 @@ func playerBarReserveOf(c *ui.Context) float32 {
 
 // barButton uses beta.13 ButtonBase for keyboard/accessibility, with the bar's
 // static theme states. The shared roundButton remains available to other panes.
-func (a *app) barButton(icon *ui.SVG, label string, size float32, selected func() bool) ui.Element {
+func (a *app) barButton(icon func() *ui.SVG, label string, size float32, selected func() bool) ui.Element {
 	p := a.pal
 	if selected == nil {
 		selected = func() bool { return false }
@@ -47,7 +47,7 @@ func (a *app) barButton(icon *ui.SVG, label string, size float32, selected func(
 	b := ui.ButtonBase().Label(label).Tooltip(label).AccessSelected(selected).Style(
 		style.Width(size), style.Height(size), style.NoShrink(true), style.Radius(uiControlRadius),
 		style.Align(style.Center), style.Justify(style.Center),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
+		ui.Animate(hoverTransition),
 		style.TextColor(func() style.Color {
 			if selected() {
 				return p.accent
@@ -70,7 +70,7 @@ func (a *app) barButton(icon *ui.SVG, label string, size float32, selected func(
 	return b
 }
 
-func (a *app) barIconButton(icon *ui.SVG, label string, iconSize, target float32, selected func() bool) ui.Element {
+func (a *app) barIconButton(icon func() *ui.SVG, label string, iconSize, target float32, selected func() bool) ui.Element {
 	b := a.barButton(nil, label, target, selected)
 	if icon != nil {
 		b.Children(func() { ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize)) })
@@ -382,13 +382,13 @@ func (a *app) playerBarBody(p palette) {
 					ui.Show(showClocks, func() {
 						attrs := clockAttrs()
 						attrs = append(attrs, style.TextAlign(style.End))
-						ui.Text(func() string { a.watchPlay(); return clock(a.pl.Position()) }).Style(attrs...)
+						ui.Text(func() string { a.watchPlay(); a.watchClock(); return clock(a.pl.Position()) }).Style(attrs...)
 					})
 					a.scrubber(&a.barScrub, p.controlBorder, p.accent, 28, p.accent, true).Key("bar-scrub").
 						Style(style.Grow(1), style.MinWidth(0)).
 						Disabled(func() bool { a.watchPlay(); return a.pl.Current() == nil || a.pl.Duration() <= 0 })
 					ui.Show(showClocks, func() {
-						ui.Text(func() string { a.watchPlay(); return clock(a.pl.Duration()) }).Style(clockAttrs()...)
+						ui.Text(func() string { a.watchPlay(); a.watchClock(); return clock(a.pl.Duration()) }).Style(clockAttrs()...)
 					})
 				})
 			})
