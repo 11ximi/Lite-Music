@@ -364,7 +364,10 @@ func (a *app) playerBarBody(p palette) {
 		style.Radius(uiPanelRadius), style.BorderWidth(1), style.BorderColor(p.hairline),
 		style.Background(p.raised),
 		style.Shadow(style.BoxShadow{Y: 8, Blur: 24, Spread: -6, Color: p.cardShade}),
-	).Children(func() {
+	).MaterialFunc(func() ui.Material {
+		a.watchModel()
+		return a.wallpaperPanelMaterial(c, p)
+	}).Children(func() {
 		showTools := func() bool { return barShowTools(barInnerWidthFor(c.Size().Get().Width)) }
 		ui.Row().Style(style.Grow(1), style.MinHeight(0), style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Box().Style(style.Grow(1), style.Basis(0), style.MinWidth(84), style.MinHeight(0)).Children(a.barInfo)

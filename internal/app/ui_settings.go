@@ -511,7 +511,7 @@ func (a *app) settingsModal() {
 		attrs := append([]style.Attr{}, backdropAttrs()...)
 		attrs = append(attrs, style.Dynamic(func() style.Attr {
 			a.watchModel()
-			return style.Background(dialogScrim(a.pal))
+			return style.Background(a.settingsModalScrim(a.pal))
 		}))
 		backdrop.Style(attrs...)
 		panel.Key("settings-modal").Label(func() string {
@@ -544,6 +544,9 @@ func (a *app) settingsModal() {
 				return nil
 			}
 			p := a.uiPalette(c)
+			if a.wallpaperSettingsGlass(c) {
+				return glass.Blur{Radius: 20}
+			}
 			return glass.Glass{Tint: p.raised.Alpha(panelTintAlpha(p.dark))}
 		})
 		panel.Children(func() {
@@ -562,7 +565,7 @@ func (a *app) settingsBody(standalone bool) {
 		p palette
 	}
 	initPair := ui.Untrack(func() themePair {
-		t, p := a.computeTheme(c.Theme(), false)
+		t, p := a.computeTheme(c.Theme(), !standalone && a.wallpaper.bmp != nil)
 		return themePair{t: t, p: p}
 	})
 	chrome := ui.NewSignalFunc(initPair.t, func(x, y *ui.Theme) bool { return reflect.DeepEqual(x, y) })
@@ -606,7 +609,7 @@ func (a *app) settingsBody(standalone bool) {
 			textScale:          c.Preferences().TextScale,
 		}
 	}, func(_, _ settingsChromeKey) {
-		nextTheme, p := a.computeThemeOf(c, c.Theme(), false)
+		nextTheme, p := a.computeThemeOf(c, c.Theme(), !standalone && a.wallpaper.bmp != nil)
 		palSig.Set(p)
 		chrome.Set(nextTheme)
 		if qSig.Peek() != a.settingsQuery {
@@ -705,6 +708,9 @@ func (a *app) settingsBody(standalone bool) {
 					if !a.settingsOpen || !a.settingsModalGlass(c) {
 						return p.solidShell()
 					}
+					if a.wallpaperSettingsGlass(c) {
+						return p.paper().Alpha(0.80)
+					}
 					return p.sidebar.Alpha(0.92)
 				}),
 			).Children(func() {
@@ -773,6 +779,9 @@ func (a *app) settingsBody(standalone bool) {
 					p := palSig.Get()
 					if !a.settingsOpen || !a.settingsModalGlass(c) {
 						return p.paper()
+					}
+					if a.wallpaperSettingsGlass(c) {
+						return p.paper().Alpha(settingsSurfaceAlpha(p.dark))
 					}
 					return p.paper().Alpha(0.92)
 				}),
@@ -986,6 +995,9 @@ func (a *app) settingsBody(standalone bool) {
 						p := palSig.Get()
 						if !a.settingsOpen || !a.settingsModalGlass(c) {
 							return p.solidShell()
+						}
+						if a.wallpaperSettingsGlass(c) {
+							return p.paper().Alpha(0.80)
 						}
 						return p.sidebar.Alpha(0.92)
 					}),

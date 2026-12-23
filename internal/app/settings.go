@@ -50,7 +50,7 @@ type settings struct {
 	MaterialOpacity float64 `json:"materialOpacity,omitempty"`
 	// Wallpaper 是导入到用户数据目录中的壁纸文件。
 	Wallpaper string `json:"wallpaper,omitempty"`
-	// WallpaperOpacity 控制壁纸在主题背景上的可见度。
+	// WallpaperOpacity 控制壁纸在主题背景上的可见度（0 到 1）。
 	WallpaperOpacity float64 `json:"wallpaperOpacity"`
 	// GrowFromCover 让正在播放从播放栏封面展开并收回；
 	// 关闭时从窗口底部滑入。
@@ -119,10 +119,10 @@ type settings struct {
 }
 
 // settingsVersion 是设置文件的版本；字段含义变化时加一，加载旧文件时据此升级。
-const settingsVersion = 3
+const settingsVersion = 4
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity, WallpaperOpacity: 0.2, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity, WallpaperOpacity: wallpaperDefaultOpacity, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
 }
 
 func settingsPath() (string, error) {
@@ -157,6 +157,16 @@ func loadSettingsAt(path string) settings {
 		return s
 	}
 	s.Version = version
+	if version < 4 {
+		// v3 及更早文件若没有 wallpaperOpacity 字段，旧版默认是 0.2，
+		// 不能让新默认 0.6 直接进入旧范围映射。
+		var raw map[string]json.RawMessage
+		if json.Unmarshal(b, &raw) == nil {
+			if _, ok := raw["wallpaperOpacity"]; !ok {
+				s.WallpaperOpacity = 0.2
+			}
+		}
+	}
 	if err := json.Unmarshal(b, &s); err != nil {
 		s = defaultSettings()
 		s.path = path
@@ -193,6 +203,22 @@ func (s *settings) upgrade() {
 	if s.Version < 3 {
 		migrateThemePreset(s)
 	}
+	if s.Version < 4 {
+		// v3 及更早的壁纸可见度范围是 0..0.5，旧默认 0.2；映射到 0..1，
+		// 保持滑杆相对位置并让遗留默认值直接达到可清楚看见整页壁纸的新默认。
+		old := s.WallpaperOpacity
+		switch {
+		case old <= 0:
+			s.WallpaperOpacity = 0
+		case old <= 0.2:
+			s.WallpaperOpacity = wallpaperDefaultOpacity * old / 0.2
+		case old >= 0.5:
+			s.WallpaperOpacity = wallpaperMaxOpacity
+		default:
+			s.WallpaperOpacity = wallpaperDefaultOpacity + (old-0.2)/(0.5-0.2)*(wallpaperMaxOpacity-wallpaperDefaultOpacity)
+		}
+	}
+	s.WallpaperOpacity = min(max(s.WallpaperOpacity, 0), wallpaperMaxOpacity)
 	s.MaterialOpacity = s.materialOpacityValue()
 	s.Version = settingsVersion
 }

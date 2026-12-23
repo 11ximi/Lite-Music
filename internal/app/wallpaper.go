@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,10 +17,12 @@ import (
 
 // wallpaperState 仅在主线程访问，序号用于丢弃清除或换图前发起的加载。
 type wallpaperState struct {
-	bmp  *ui.Bitmap
-	busy bool
-	gen  uint64
-	err  string
+	bmp     *ui.Bitmap
+	tint    s.Color // 壁纸平均色，用于给中性玻璃染色提供少量协调色。
+	hasTint bool
+	busy    bool
+	gen     uint64
+	err     string
 }
 
 const (
@@ -77,21 +80,25 @@ func prepareWallpaper(path string) ([]byte, error) {
 }
 
 // importWallpaper 在应用目录保存副本，原图移动或删除后仍可使用。
-func importWallpaper(path, dir string) (string, *ui.Bitmap, error) {
+func importWallpaper(path, dir string) (string, *ui.Bitmap, s.Color, error) {
 	data, err := prepareWallpaper(path)
 	if err != nil {
-		return "", nil, err
+		return "", nil, s.Color{}, err
 	}
 	bmp, err := ui.DecodeBitmap(data)
 	if err != nil {
-		return "", nil, err
+		return "", nil, s.Color{}, err
+	}
+	tint, err := wallpaperTint(data)
+	if err != nil {
+		return "", nil, s.Color{}, err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", nil, err
+		return "", nil, s.Color{}, err
 	}
 	f, err := os.CreateTemp(dir, "wallpaper-*.jpg")
 	if err != nil {
-		return "", nil, err
+		return "", nil, s.Color{}, err
 	}
 	_, err = f.Write(data)
 	if closeErr := f.Close(); err == nil {
@@ -99,9 +106,52 @@ func importWallpaper(path, dir string) (string, *ui.Bitmap, error) {
 	}
 	if err != nil {
 		os.Remove(f.Name())
-		return "", nil, err
+		return "", nil, s.Color{}, err
 	}
-	return f.Name(), bmp, nil
+	return f.Name(), bmp, tint, nil
+}
+
+// wallpaperTint 取壁纸的平均色，作为中性玻璃的少量协调色；不直接调用 dominantColor，
+// 避免高饱和局部色相把整窗染色。
+func wallpaperTint(data []byte) (s.Color, error) {
+	img, err := decodeImage(data)
+	if err != nil {
+		return s.Color{}, err
+	}
+	return wallpaperAverageColor(img), nil
+}
+
+// wallpaperAverageColor 在 24×24 缩略图上求平均色，不随原图尺寸增加开销。
+// wallpaperToneDark 判断壁纸整体是否偏暗，用于让浮在壁纸上的中性表面跟随壁纸明暗，
+// 而不是强制沿用应用浅色/深色外观。
+func wallpaperToneDark(c s.Color) bool {
+	channel := func(v uint8) float64 {
+		x := float64(v) / 255
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	lum := 0.2126*channel(c.R) + 0.7152*channel(c.G) + 0.0722*channel(c.B)
+	return lum < 0.22
+}
+
+// wallpaperLightTone 报告已加载壁纸是否为亮色，浅色玻璃需要更少的白色覆盖。
+func (a *app) wallpaperLightTone() bool {
+	return a.wallpaper.hasTint && !wallpaperToneDark(a.wallpaper.tint)
+}
+
+func wallpaperAverageColor(img image.Image) s.Color {
+	small := shrink(img, 24)
+	var r, g, b uint64
+	for i := 0; i < len(small.Pix); i += 4 {
+		r, g, b = r+uint64(small.Pix[i]), g+uint64(small.Pix[i+1]), b+uint64(small.Pix[i+2])
+	}
+	n := uint64(len(small.Pix) / 4)
+	if n == 0 {
+		return s.RGB(0, 0, 0)
+	}
+	return s.RGB(uint8(r/n), uint8(g/n), uint8(b/n))
 }
 
 func (a *app) chooseWallpaper() {
@@ -120,15 +170,19 @@ func (a *app) loadWallpaper(path string, importing bool) {
 	dir := userDataDir("wallpapers")
 	go func() {
 		var bmp *ui.Bitmap
+		var tint s.Color
 		var err error
 		stored := path
 		if importing {
-			stored, bmp, err = importWallpaper(path, dir)
+			stored, bmp, tint, err = importWallpaper(path, dir)
 		} else {
 			var data []byte
 			data, err = prepareWallpaper(path)
 			if err == nil {
 				bmp, err = ui.DecodeBitmap(data)
+			}
+			if err == nil {
+				tint, err = wallpaperTint(data)
 			}
 		}
 		a.post(func() {
@@ -145,6 +199,8 @@ func (a *app) loadWallpaper(path string, importing bool) {
 			}
 			old := a.settings.Wallpaper
 			a.wallpaper.bmp = bmp
+			a.wallpaper.tint = tint
+			a.wallpaper.hasTint = true
 			a.settings.Wallpaper = stored
 			if importing {
 				a.changed()
@@ -167,6 +223,8 @@ func (a *app) clearWallpaper() {
 	a.wallpaper.gen++
 	a.wallpaper.busy = false
 	a.wallpaper.bmp = nil
+	a.wallpaper.tint = s.Color{}
+	a.wallpaper.hasTint = false
 	a.wallpaper.err = ""
 	old := a.settings.Wallpaper
 	a.settings.Wallpaper = ""
@@ -182,9 +240,5 @@ func (a *app) wallpaperBackground() {
 	ui.Image(a.wallpaper.bmp).
 		Fit(ui.Cover).Key("wallpaper").Style(
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
-		s.Opacity(func() float32 {
-			a.watchModel()
-			return float32(max(0, min(a.settings.WallpaperOpacity, 0.5)))
-		}),
 	).IgnoreInput(true)
 }

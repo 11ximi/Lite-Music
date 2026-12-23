@@ -78,28 +78,27 @@ func TestGlassFrames(t *testing.T) {
 	saveFrame(t, dir, "glass-settings.png", st.Image())
 }
 
-// 即使材质不透明度调到下限，玻璃侧栏仍保持足够模糊和完全覆盖，避免壁纸干扰侧栏文字。
-func TestSidebarGlassLowestOpacityStillBlursWallpaper(t *testing.T) {
+// 即使材质不透明度调到下限，玻璃侧栏仍呈现清晰壁纸并保持足够覆盖，文字可读。
+func TestSidebarGlassLowestOpacityStillShowsWallpaper(t *testing.T) {
 	glassFallbackOn(t)
 	assertShellWallpaperIsolation(t, "glass", materialMinOpacity, false)
 }
 
-// 壁纸先画、共享外壳随后模糊它，内容纸面最后遮住壁纸。
-func TestSidebarGlassBlursWallpaper(t *testing.T) {
+// 壁纸先画，共享外壳只叠半透明主题染色，内容纸面留薄主题染色并透出整页清晰壁纸。
+func TestWallpaperShowsWithOpaqueMaterial(t *testing.T) {
 	glassFallbackOn(t)
 	assertShellWallpaperIsolation(t, "opaque", materialDefaultOpacity, false)
 }
 
-// 有系统材质的窗口（Windows 11 22H2 起）有壁纸时，侧栏同样模糊壁纸。系统材质
-// 模糊的是窗口后面的桌面，壁纸画在窗口里，全交给系统的话侧栏只剩一层染色，
-// 和没有系统材质的 Windows 10 看起来不一样。
-func TestSystemMaterialSidebarBlursWallpaper(t *testing.T) {
+// 有系统材质的窗口（Windows 11 22H2 起）有壁纸时，也由窗口内薄染色呈现清晰壁纸；
+// 系统材质处理的是窗口后面的桌面，不应遮住画在窗口里的壁纸。
+func TestSystemMaterialShowsWallpaper(t *testing.T) {
 	glassFallbackOn(t)
 	assertShellWallpaperIsolation(t, "glass", materialDefaultOpacity, true)
 }
 
-// assertShellWallpaperIsolation 同时证明壁纸可见、外壳模糊与纸面隔离，不能用
-// 将整窗涂实色的实现通过此测试。独立对照仍需呈现足够明显的条纹。
+// assertShellWallpaperIsolation 同时证明壁纸清晰可见、外壳半透明染色与整页纸面透出壁纸，
+// 不能用将整窗涂实色或模糊壁纸的实现通过此测试。独立对照仍需呈现足够明显的条纹。
 func assertShellWallpaperIsolation(t *testing.T, material string, opacity float64, vibrancy bool) {
 	t.Helper()
 	a := newTestApp()
@@ -124,15 +123,15 @@ func assertShellWallpaperIsolation(t *testing.T, material string, opacity float6
 	raw := contrast(ref.Image(), region)
 	side := contrast(img, region)
 	if raw < 500 || side*4 > raw {
-		t.Fatalf("外壳模糊不足或对照无效：raw=%.0f shell=%.0f", raw, side)
+		t.Fatalf("外壳染色过重或对照无效：raw=%.0f shell=%.0f", raw, side)
 	}
 	if before.RGBAAt(100, 500) == img.RGBAAt(100, 500) || img.RGBAAt(100, 500).A != 255 {
 		t.Fatal("外壳没有清楚呈现壁纸，或未完全覆盖背景")
 	}
 	for _, point := range [][2]int{{50, 500}, {150, 500}, {50, 650}, {200, 650}} {
 		pixel := img.RGBAAt(point[0], point[1])
-		if ratio := arcContrast(a.pal.muted, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
-			t.Fatalf("壁纸外壳的次级文字对比度不足：point=%v contrast=%.2f", point, ratio)
+		if ratio := arcContrast(a.pal.text, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
+			t.Fatalf("壁纸外壳的主文字对比度不足：point=%v contrast=%.2f", point, ratio)
 		}
 	}
 	if a.pal.contentPaper().A == 255 {
@@ -146,37 +145,43 @@ func assertShellWallpaperIsolation(t *testing.T, material string, opacity float6
 		}
 		return
 	}
-	// 玻璃材质下纸面保留主题染色并轻透出模糊后的壁纸：覆盖完整、无锐利条纹，
-	// 次级文字对比度仍需达到 4.5:1。只比较原先的空白纸面像素，跳过文字与播放栏。
+	// 壁纸模式下整页纸面只保留薄主题染色并透出清晰壁纸：覆盖完整，条纹边缘仍然清晰，
+	// 主文字对比度仍需达到 4.5:1。只比较原先的空白纸面像素，跳过文字与播放栏。
 	blank := before.RGBAAt(860, 520)
 	changed := false
-	minL, maxL := 999, -1
+	maxStep := uint8(0)
 	for y := 500; y < 660; y++ {
+		prev := blank
+		hasPrev := false
 		for x := 850; x < 1100; x++ {
 			pixel := img.RGBAAt(x, y)
 			if pixel.A != 255 {
 				t.Fatalf("玻璃纸面未覆盖背景 (%d,%d)：alpha=%d", x, y, pixel.A)
 			}
 			if before.RGBAAt(x, y) != blank {
+				hasPrev = false
 				continue
 			}
 			if pixel != blank {
 				changed = true
 			}
-			l := int(pixel.R) + int(pixel.G) + int(pixel.B)
-			minL, maxL = min(minL, l), max(maxL, l)
+			if hasPrev {
+				maxStep = max(maxStep, absDiff(pixel.R, prev.R), absDiff(pixel.G, prev.G), absDiff(pixel.B, prev.B))
+			}
+			prev, hasPrev = pixel, true
 		}
 	}
 	if !changed {
-		t.Fatal("玻璃纸面没有透出模糊壁纸的环境色")
+		t.Fatal("玻璃纸面没有透出壁纸色")
 	}
-	if maxL >= 0 && maxL-minL > 72 {
-		t.Fatalf("壁纸条纹未被纸面柔化：亮度范围 %d", maxL-minL)
+	// 自定义壁纸不叠加整窗模糊，黑白条纹边缘应在纸面上保持清晰跳变。
+	if maxStep < 10 {
+		t.Fatalf("壁纸条纹被过度模糊：相邻像素最大跳变 %d", maxStep)
 	}
 	for _, point := range [][2]int{{860, 510}, {950, 600}, {1080, 650}} {
 		pixel := img.RGBAAt(point[0], point[1])
-		if ratio := arcContrast(a.pal.muted, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
-			t.Fatalf("玻璃纸面次级文字对比度不足：point=%v contrast=%.2f", point, ratio)
+		if ratio := arcContrast(a.pal.text, style.RGB(pixel.R, pixel.G, pixel.B)); ratio < 4.5 {
+			t.Fatalf("玻璃纸面主文字对比度不足：point=%v contrast=%.2f", point, ratio)
 		}
 	}
 }

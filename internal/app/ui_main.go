@@ -38,6 +38,50 @@ type themeCacheKey struct {
 	font               string
 	material           string
 	opacity            float64
+	wallTint           s.Color
+	wallTintSet        bool
+}
+
+// wallpaperTonePalette 把壁纸上的中性表面切到与壁纸明暗一致的一套颜色，
+// 并去掉主题中性色自身的蓝绿色偏；强调与状态色在对比不足时回退目标色。
+func wallpaperTonePalette(p palette, dark bool) palette {
+	target := paletteFor(&ui.Theme{Dark: dark})
+	neutral := func(c s.Color) s.Color {
+		lum := uint8(0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B) + 0.5)
+		out := c.Mix(s.RGB(lum, lum, lum), 0.88)
+		out.A = c.A
+		return out
+	}
+	target.bg = neutral(target.bg)
+	target.sidebar = neutral(target.sidebar)
+	target.raised = neutral(target.raised)
+	target.surface = neutral(target.surface)
+	target.text = neutral(target.text)
+	target.muted = neutral(target.muted)
+	target.faint = neutral(target.faint)
+	target.hairline = neutral(target.hairline)
+	target.controlBorder = neutral(target.controlBorder)
+	target.hover = neutral(target.hover)
+	target.press = neutral(target.press)
+	target.selected = neutral(target.selected)
+	keep := func(want, have s.Color) s.Color {
+		if contrastRatio(have, target.raised) >= 3 {
+			return have
+		}
+		return want
+	}
+	target.accent = keep(target.accent, p.accent)
+	target.danger = keep(target.danger, p.danger)
+	target.warning = keep(target.warning, p.warning)
+	target.success = keep(target.success, p.success)
+	target.focus = target.accent
+	if contrastRatio(s.Hex("#ffffff"), target.accent) >= 4.5 {
+		target.onAccent = s.Hex("#ffffff")
+	} else {
+		target.onAccent = s.Hex("#1b1e1e")
+	}
+	target.selected = target.accent.Alpha(0.12).Over(target.surface)
+	return target
 }
 
 func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
@@ -47,7 +91,8 @@ func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui
 		highContrast: prefs.HighContrast, reduceTransparency: prefs.ReduceTransparency,
 		textScale: prefs.TextScale, accent: a.settings.AccentColor,
 		font: a.settings.InterfaceFont, material: a.settings.WindowMaterial,
-		opacity: a.settings.MaterialOpacity,
+		opacity:  a.settings.MaterialOpacity,
+		wallTint: a.wallpaper.tint, wallTintSet: a.wallpaper.hasTint,
 	}
 	if a.themeCacheValid && a.themeCacheKey == key {
 		return a.themeCacheOut, a.themeCachePal
@@ -55,11 +100,50 @@ func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui
 	t := *base
 	p := paletteFor(&t)
 	p = accentPalette(p, a.settings.AccentColor)
+	// 壁纸上的中性表面跟随壁纸自身明暗：浅色模式配暗色壁纸时用深色玻璃与浅色文字，
+	// 不再整窗蒙一层白；深色模式配亮色壁纸时反过来用浅色玻璃与深色文字。
+	if wallpaper && a.wallpaper.bmp != nil && a.wallpaper.hasTint &&
+		!prefs.ReduceTransparency && !prefs.HighContrast {
+		toneDark := wallpaperToneDark(a.wallpaper.tint)
+		p = wallpaperTonePalette(p, toneDark)
+		if p.dark {
+			t = *ui.DarkTheme()
+		} else {
+			t = *ui.LightTheme()
+		}
+	}
 	t.Dark = p.dark
 	if prefs.HighContrast {
 		p.muted, p.faint, p.hairline = p.text, p.text, p.controlBorder
 	}
 	p = a.settings.materialPaletteOf(c, p, wallpaper)
+	// 壁纸模式下以中性表面为底，只取少量壁纸均色协调画面，避免侧栏主题色给
+	// 壁纸染色。
+	if wallpaper && a.wallpaper.bmp != nil && a.wallpaper.hasTint &&
+		!prefs.ReduceTransparency && !prefs.HighContrast {
+		alpha := p.bg.A
+		amount := float32(0.18)
+		if p.dark {
+			amount = 0.12
+		}
+		p.bg = p.bg.Mix(a.wallpaper.tint, amount)
+		p.bg.A = alpha
+		soft := float32(0.08)
+		if p.dark {
+			soft = 0.05
+		}
+		p.raised = p.raised.Mix(a.wallpaper.tint, soft)
+		p.surface = p.surface.Mix(a.wallpaper.tint, soft)
+		p.hover = p.hover.Mix(a.wallpaper.tint, soft)
+		p.press = p.press.Mix(a.wallpaper.tint, soft)
+		// 壁纸表面比纯主题纸面复杂，次级文字略向主文字靠拢保持可读。
+		p.muted = p.muted.Mix(p.text, 0.25)
+		p.faint = p.muted
+		if a.wallpaperLightTone() && !p.dark {
+			// 亮壁纸配浅色玻璃时减薄纸面，避免亮色照片被白色玻璃盖得看不见。
+			p.bg = p.bg.Alpha(wallpaperClearPaper)
+		}
+	}
 	applyTheme(&t, p)
 	if prefs.TextScale > 0 {
 		t.FontSize *= prefs.TextScale
@@ -252,7 +336,7 @@ func (a *app) view() {
 				a.watchModel()
 				c.Theme()
 				if a.settingsOpen {
-					_, p := a.computeThemeOf(c, c.Theme(), false)
+					_, p := a.computeThemeOf(c, c.Theme(), a.wallpaper.bmp != nil)
 					return p
 				}
 				return a.pal

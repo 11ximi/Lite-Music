@@ -54,32 +54,94 @@ func sidebarGlass(p palette, wallpaper bool, s settings) ui.Material {
 	}
 }
 
-// wallpaperShellMaterial 是壁纸模式下主窗外壳的材质：模糊壁纸后只叠一层
-// 主题染色。官方玻璃的固定明度映射和整窗染色会把照片色相压成接近纯色，
-// 改由可见度控制染色强度，既让壁纸真正可见，也保证次级文字在条纹壁纸上
-// 仍保持足够对比度。
+// wallpaperShellMaterial 是壁纸模式下主窗外壳的材质：保留清晰壁纸，只叠一层
+// 半透明主题染色。官方玻璃的固定明度映射和整窗染色会把照片色相压成接近纯色，
+// 自定义插画壁纸也会丢失线稿细节，改由可见度控制染色强度，既让壁纸真正可见，
+// 也让正文文字保持足够对比度。
 type wallpaperShellMaterial struct {
-	blur float32
 	wash style.Color
 }
 
 func (m wallpaperShellMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
-	glass.Blur{Radius: m.blur}.PaintMaterial(p, box, radii)
+	// 自定义壁纸保留清晰画面与线稿细节，只叠一层半透明主题染色。
 	p.FillRadii(box, radii, m.wash)
 }
 
-// wallpaperShell 按当前可见度和材质不透明度计算壁纸外壳的模糊与染色。
-// 可见度越高，壁纸越显色，染色也随之加重以维持文字可读；材质不透明度
-// 只在该范围内轻微改变染色，避免低不透明度时失去对比度。
-func wallpaperShell(p palette, s settings, visibility float64) ui.Material {
-	v := float32(max(0, min(visibility, 0.5)))
-	wash := 0.25 + 1.2*v
+// wallpaperVisibilityValue 把设置中的可见度夹到 0..1。
+func (s settings) wallpaperVisibilityValue() float32 {
+	return float32(min(max(s.WallpaperOpacity, 0), wallpaperMaxOpacity))
+}
+
+// wallpaperWashAlpha 按可见度返回主题染色不透明度：可见度越高，染色越淡，
+// 壁纸色相与细节越清楚；最低可见度仍保留足够压暗或提亮以维持文字对比度。
+// 亮色壁纸配浅色玻璃时本身已有足够亮度承载深色文字，使用更薄的染色。
+func wallpaperWashAlpha(visibility float32, lightTone bool) float32 {
+	v := min(max(visibility, 0), 1)
+	if lightTone {
+		return 0.50 - 0.28*v
+	}
+	return 0.84 - 0.22*v
+}
+
+// frostedPanelMaterial 给悬浮在壁纸上的控件面板加一层背景模糊与主题染色。
+type frostedPanelMaterial struct {
+	blur float32
+	tint style.Color
+}
+
+func (m frostedPanelMaterial) PaintMaterial(p *ui.Painter, box ui.Rect, radii [4]float32) {
+	glass.Blur{Radius: m.blur}.PaintMaterial(p, box, radii)
+	p.FillRadii(box, radii, m.tint)
+}
+
+// wallpaperShell 按当前可见度计算整窗壁纸的半透明主题染色。材质不透明度
+// 只轻微影响染色，避免壁纸在低不透明度时失去可读性。
+func wallpaperShell(p palette, s settings, visibility float64, lightTone bool) ui.Material {
 	t := s.materialStrength()
-	wash *= 0.95 + 0.10*t
+	wash := wallpaperWashAlpha(float32(visibility), lightTone) * (0.95 + 0.10*t)
 	return wallpaperShellMaterial{
-		blur: 16,
 		wash: p.wallpaperWash().Alpha(min(wash, 0.9)),
 	}
+}
+
+// wallpaperPanelTint 返回壁纸模式下悬浮/模态面板的主题托底色不透明度。
+func wallpaperPanelTint(dark bool) float32 {
+	if dark {
+		return 0.84
+	}
+	return 0.86
+}
+
+// wallpaperPanelMaterial 为壁纸模式下的悬浮播放栏提供背景模糊和留白托底。
+func (a *app) wallpaperPanelMaterial(c *ui.Context, p palette) ui.Material {
+	if a.wallpaper.bmp == nil {
+		return nil
+	}
+	prefs := c.Preferences()
+	if prefs.ReduceTransparency || prefs.HighContrast {
+		return nil
+	}
+	return frostedPanelMaterial{blur: 16, tint: p.raised.Alpha(wallpaperPanelTint(p.dark))}
+}
+
+// wallpaperSettingsGlass 报告设置模态在壁纸模式下是否透出壁纸。
+func (a *app) wallpaperSettingsGlass(c *ui.Context) bool {
+	if a.wallpaper.bmp == nil {
+		return false
+	}
+	prefs := c.Preferences()
+	return !prefs.ReduceTransparency && !prefs.HighContrast
+}
+
+// settingsModalScrim 在壁纸模式下减轻压暗，让选图后立即看到整窗壁纸变化。
+func (a *app) settingsModalScrim(p palette) style.Color {
+	if a.wallpaper.bmp != nil {
+		if p.dark {
+			return style.RGBA(0, 0, 0, 0.36)
+		}
+		return style.RGBA(0, 0, 0, 0.24)
+	}
+	return dialogScrim(p)
 }
 
 // panelTintAlpha 返回模态与浮层承托色的不透明度：浅色稍实、深色稍透，
@@ -115,9 +177,20 @@ func (a *app) floatingGlassMaterial(c *ui.Context, pal func() palette) func() ui
 // settingsModalGlass 报告设置模态是否启用玻璃：只有玻璃/透明材质且未开启
 // 透明降低或高对比时生效。
 func (a *app) settingsModalGlass(c *ui.Context) bool {
+	if a.wallpaperSettingsGlass(c) {
+		return true
+	}
 	if !windowMaterialAvailable || !a.settings.materialAdjustable() {
 		return false
 	}
 	prefs := c.Preferences()
 	return !prefs.ReduceTransparency && !prefs.HighContrast
+}
+
+// settingsSurfaceAlpha 返回壁纸模式下设置模态内容面板的薄染色不透明度。
+func settingsSurfaceAlpha(dark bool) float32 {
+	if dark {
+		return 0.74
+	}
+	return 0.72
 }
