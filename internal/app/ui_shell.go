@@ -37,7 +37,7 @@ func (a *app) libraryShell(c *ui.Context) {
 			c.Theme()
 			c.Vibrancy().Get()
 			prefs := c.Preferences()
-			if prefs.ReduceTransparency || prefs.HighContrast || a.pal.opaque {
+			if prefs.ReduceTransparency || prefs.HighContrast {
 				return a.pal.solidShell()
 			}
 			if a.wallpaper.bmp != nil && !a.glass {
@@ -53,7 +53,7 @@ func (a *app) libraryShell(c *ui.Context) {
 		prefs := c.Preferences()
 		npOpen, npSettled := a.npState()
 		switch {
-		case prefs.ReduceTransparency || prefs.HighContrast || a.pal.opaque || npOpen && npSettled:
+		case prefs.ReduceTransparency || prefs.HighContrast || npOpen && npSettled:
 			shell.Material(nil)
 		case a.wallpaper.bmp != nil:
 			// 壁纸模式下先模糊壁纸再叠主题染色，保持照片色相且保证文字对比度。

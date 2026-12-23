@@ -203,8 +203,8 @@ func TestUpdateCardActions(t *testing.T) {
 	a.upd.version = "0.4.0"
 	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
 	settled(tt)
-	// 健康态只有开关和版本行：没有“已是最新”提示，也没有卡片内的检查按钮。
-	if !tt.HasText("Automatic Updates") || tt.HasText("Check for Updates") || tt.HasText("up to date") {
+	// 升级设置包含自动检查、自动安装与版本检查行；健康态不显示已是最新提示。
+	if !tt.HasText("Automatic Checks") || !tt.HasText("Automatic Install") || !tt.HasText("Version Checks") || !tt.HasText("Check for Updates") || tt.HasText("up to date") {
 		t.Fatalf("the updates card is missing or noisy: %q", tt.Texts())
 	}
 
@@ -288,6 +288,16 @@ func TestUpdatesFrames(t *testing.T) {
 		render("updates-"+theme+"-780.png", dark, 780, 640)
 	}
 
+	a.upd = updateState{checking: true}
+	render("updates-checking-dark-780.png", true, 780, 640)
+
+	a.upd = updateState{upToDate: true}
+	render("updates-uptodate-light-780.png", false, 780, 640)
+	render("updates-uptodate-dark-780.png", true, 780, 640)
+
+	a.upd = updateState{available: true, version: "0.4.0"}
+	render("updates-available-light-780.png", false, 780, 640)
+
 	a.upd = updateState{downloading: true, progress: 0.42, version: "0.4.0"}
 	render("updates-downloading-dark-780.png", true, 780, 640)
 
@@ -323,7 +333,159 @@ func TestUpdatesFrames(t *testing.T) {
 	c.upd.unsupported = true
 	ct := newTesterWith(t, c.settingsView, 780, 640, ui.TesterOptions{Dark: false})
 	settled(ct)
-	if ct.HasText("Updates") || ct.HasText("Automatic Updates") {
+	if ct.HasText("Version Checks") || ct.HasText("Automatic Checks") || ct.HasText("Automatic Install") {
 		t.Fatalf("an unsupported build still shows the updates card: %q", ct.Texts())
+	}
+}
+
+// 手动检查在版本行内显示检查中与已是最新状态，按钮在检查期间禁用。
+func TestManualUpdateCheckShowsInlineStatus(t *testing.T) {
+	mygo.App.SetVersion("0.4.1")
+	t.Cleanup(func() { mygo.App.SetVersion("") })
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) { return nil, nil }, nil)
+	a := newTestApp()
+	a.settingsPage = "general"
+	ch := posts(a)
+	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
+	settled(tt)
+	if !tt.HasText("Current version 0.4.1 · amd64") {
+		t.Fatalf("current version line missing: %q", tt.Texts())
+	}
+	if err := tt.Click("Check for Updates"); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if !a.upd.checking || !tt.HasText("Checking for updates…") {
+		t.Fatalf("checking status missing: checking=%v texts=%q", a.upd.checking, tt.Texts())
+	}
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Check for Updates")
+	if !ok || !btn.Disabled {
+		t.Fatalf("check button should be disabled while checking: %+v ok=%v", btn, ok)
+	}
+	settleUpdate(t, a, ch)
+	settled(tt)
+	if !a.upd.upToDate || !tt.HasText("You are up to date (current 0.4.1)") {
+		t.Fatalf("up-to-date status missing: %+v texts=%q", a.upd, tt.Texts())
+	}
+	btn, ok = tt.AccessByRole(ui.RoleButton, "Check for Updates")
+	if !ok || btn.Disabled {
+		t.Fatalf("check button should be enabled when up to date: %+v ok=%v", btn, ok)
+	}
+}
+
+// 关闭自动安装时只提示新版本，点击下载安装后才进入下载与就绪状态。
+func TestAutomaticInstallOffOffersDownload(t *testing.T) {
+	installed := false
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) {
+		return &mygo.Update{Version: "0.4.2"}, nil
+	}, func(context.Context, *mygo.Update, func(int64, int64)) error {
+		installed = true
+		return nil
+	})
+	a := newTestApp()
+	a.settingsPage = "general"
+	a.settings.NoAutoInstall = true
+	ch := posts(a)
+	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
+	settled(tt)
+	a.checkUpdates(true)
+	settleUpdate(t, a, ch)
+	settled(tt)
+	if !a.upd.available || a.upd.downloading || installed {
+		t.Fatalf("available state wrong: %+v installed=%v", a.upd, installed)
+	}
+	if !tt.HasText("Version 0.4.2 is available.") {
+		t.Fatalf("available status missing: %q", tt.Texts())
+	}
+	if err := tt.Click("Download & Install"); err != nil {
+		t.Fatal(err)
+	}
+	settleUpdate(t, a, ch)
+	settled(tt)
+	if !installed || !a.upd.ready || a.upd.available {
+		t.Fatalf("download action did not install: %+v installed=%v", a.upd, installed)
+	}
+	if !tt.HasText("Version 0.4.2 is installed. It starts when Lite restarts.") {
+		t.Fatalf("ready status missing: %q", tt.Texts())
+	}
+}
+
+// 自动安装完成后，播放中等待播放停止再重启；暂停后自动重启。
+func TestAutoRestartWaitsForPlayback(t *testing.T) {
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) {
+		return &mygo.Update{Version: "0.4.2"}, nil
+	}, func(context.Context, *mygo.Update, func(int64, int64)) error { return nil })
+	relaunches := 0
+	updateRelaunch = func() { relaunches++ }
+	a := newTestApp()
+	a.pl.Cue(framesTracks(a))
+	a.pl.Hold(5 * time.Second)
+	ch := posts(a)
+	a.checkUpdates(false)
+	settleUpdate(t, a, ch)
+	if !a.upd.ready || relaunches != 0 {
+		t.Fatalf("playing update restarted early: ready=%v relaunches=%d", a.upd.ready, relaunches)
+	}
+	a.pl.Fail("paused")
+	a.playChanged()
+	if relaunches != 1 {
+		t.Fatalf("paused ready update did not restart: %d", relaunches)
+	}
+}
+
+// 自动检查与自动安装开关分别持久化，自动安装关闭后恢复为开启会立即下载待安装版本。
+func TestUpdateTogglesPersistAndStartPendingDownload(t *testing.T) {
+	installed := false
+	fakeUpdates(t, true, func(context.Context) (*mygo.Update, error) {
+		return &mygo.Update{Version: "0.4.2"}, nil
+	}, func(context.Context, *mygo.Update, func(int64, int64)) error {
+		installed = true
+		return nil
+	})
+	a := newTestApp()
+	a.settingsPage = "general"
+	a.settings.path = t.TempDir() + "/settings.json"
+	ch := posts(a)
+	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
+	settled(tt)
+	check, ok := tt.AccessByRole(ui.RoleSwitch, "Automatic Checks")
+	if !ok {
+		t.Fatalf("automatic checks switch missing: %q", tt.Texts())
+	}
+	tt.ClickAt(check.Bounds.Center())
+	settled(tt)
+	if !a.settings.NoAutoUpdate {
+		t.Fatal("automatic checks switch did not persist")
+	}
+	tt.ClickAt(check.Bounds.Center())
+	settled(tt)
+	if a.settings.NoAutoUpdate {
+		t.Fatal("automatic checks switch did not turn back on")
+	}
+	install, ok := tt.AccessByRole(ui.RoleSwitch, "Automatic Install")
+	if !ok {
+		t.Fatalf("automatic install switch missing: %q", tt.Texts())
+	}
+	tt.ClickAt(install.Bounds.Center())
+	settled(tt)
+	if !a.settings.NoAutoInstall {
+		t.Fatal("automatic install switch did not persist")
+	}
+	// 自动安装关闭时发现版本停在可下载状态。
+	a.checkUpdates(true)
+	settleUpdate(t, a, ch)
+	settled(tt)
+	if !a.upd.available || installed {
+		t.Fatalf("pending update state wrong: %+v installed=%v", a.upd, installed)
+	}
+	tt.ClickAt(install.Bounds.Center())
+	settled(tt)
+	if a.settings.NoAutoInstall {
+		t.Fatal("automatic install switch did not turn back on")
+	}
+	settleUpdate(t, a, ch)
+	settled(tt)
+	if !installed || !a.upd.ready {
+		t.Fatalf("enabling automatic install did not start pending update: %+v installed=%v", a.upd, installed)
 	}
 }

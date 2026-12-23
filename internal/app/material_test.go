@@ -67,8 +67,8 @@ func TestMaterialOpacityBoundsAndModes(t *testing.T) {
 			bg, side := glassS.materialOpacity(false)
 			if c.Vibrancy().Get() {
 				checked = true
-				if bg != 0.94 || side != 0.45 {
-					t.Errorf("glass 最低不透明度 = (%v, %v), want (0.94, 0.45)", bg, side)
+				if math.Abs(float64(bg-glassPaperLight)) > 1e-6 || math.Abs(float64(side-0.58)) > 1e-6 {
+					t.Errorf("glass 最低不透明度 = (%v, %v), want (%v, 0.58)", bg, side, glassPaperLight)
 				}
 			}
 			tBg, tSide := transS.materialOpacity(false)
@@ -103,7 +103,7 @@ func TestMainBackgroundFallbackCoverage(t *testing.T) {
 	}
 }
 
-// 材质不透明度只改变外壳；玻璃纸面保持固定的主题染色透度（浅 0.94），
+// 材质不透明度只改变外壳；玻璃纸面保持固定的中性透度（浅色 glassPaperLight），
 // 切回不透明材质后内容区恢复完全不透明。
 func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	windowMaterialOn(t)
@@ -127,11 +127,11 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	highContent := tt.Image().RGBAAt(1000, 600)
 	_, _, _, highSide := tt.Image().At(16, 680).RGBA()
 
-	if lowContent.A == 255 || lowContent.A < 235 {
+	if lowContent.A == 255 || lowContent.A < 225 {
 		t.Fatalf("玻璃纸面应轻微透底但保持可读：alpha=%d", lowContent.A)
 	}
-	if highContent.A == 255 || highContent.A < 235 {
-		t.Fatalf("玻璃纸面在高不透明度下仍应保持轻微透底：alpha=%d", highContent.A)
+	if highContent.A == 255 || highContent.A < 225 || highContent.A <= lowContent.A {
+		t.Fatalf("玻璃纸面在高不透明度下仍应保持轻微透底且随外壳加深：low=%d high=%d", lowContent.A, highContent.A)
 	}
 	if lowSide >= highSide || lowSide>>8 < 110 {
 		t.Fatalf("外壳未在可读范围内响应不透明度：%d -> %d", lowSide>>8, highSide>>8)

@@ -16,6 +16,8 @@ func (a *app) updateMenuItem(run func(func()) func(*mygo.MenuItem, *mygo.Window)
 		return &mygo.MenuItem{Label: T("Restart"), Click: run(a.restartForUpdate)}
 	case a.upd.downloading:
 		return &mygo.MenuItem{Label: Tf("Downloading update… %s", a.updateProgressLabel()), Disabled: true}
+	case a.upd.available:
+		return &mygo.MenuItem{Label: T("Download & Install"), Click: run(a.downloadUpdate)}
 	case a.upd.checking:
 		return &mygo.MenuItem{Label: T("Checking for updates…"), Disabled: true}
 	}

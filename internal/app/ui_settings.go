@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -1336,106 +1337,151 @@ func (a *app) settingsContent(pal *ui.Signal[palette], sec settingsSection, head
 	}
 }
 
-// updateRow shows the version state and its one follow-up action. The action
-// slot is sized from the longest possible label at this text scale, and moves
-// below the status when the row is narrow.
+// updateRow 按 lite-wsl 的版本检查行展示当前版本、内联状态与「检查更新」按钮；
+// 发现新版本、就绪或失败时在下方保留操作行。
 func (a *app) updateRow(pal *ui.Signal[palette]) {
 	c := ui.Current()
-	status := func() (text string, bad, busy bool, progress float64) {
-		a.watchUpdate()
-		return a.updateStatus()
+	type statusKey struct {
+		rev         uint64
+		available   bool
+		downloading bool
+		checking    bool
+		upToDate    bool
+		ready       bool
+		version     string
+		err         string
+		rolledBack  string
 	}
-	preferred := func(c *ui.Context, scale float32) float32 {
-		// The action buttons lead with a 14 DIP icon and 6 DIP gap; add
-		// the icon width so the slot matches the button's natural width.
-		return max(
-			settingsActionWidth(c, T("Restart"), 12.5, scale)+20,
-			settingsActionWidth(c, T("Retry"), 12.5, scale)+20,
-			settingsActionWidth(c, "100%", 11.5, scale),
-		)
-	}
-	ui.DynamicOn(func() settingsRowMetrics {
-		return a.settingsRowMetricsFor(c, settingsRowRegular, preferred)
-	}, func(m settingsRowMetrics) {
-		statusBlock := func() {
-			ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
-				ui.Text(func() string {
-					text, _, _, _ := status()
-					return text
-				}).Style(style.FontSize(libraryTextSize(12.5)), style.LineHeight(1.35), style.TextColor(func() style.Color {
-					_, bad, _, _ := status()
-					if bad {
-						return pal.Get().accent
-					}
-					return pal.Get().muted
-				}))
-				// The track and fill always exist so the progress line never
-				// changes the row's height.
-				ui.Box().Style(
-					style.Height(3), style.Radius(2), style.Width(style.Fill), style.Overflow(style.Clip),
-					style.Background(func() style.Color {
-						_, _, busy, _ := status()
-						if busy {
-							return pal.Get().hairline
-						}
-						return style.Transparent
-					}),
-				).Children(func() {
-					ui.Box().Style(
-						style.Height(3), style.Radius(2),
-						style.Background(func() style.Color { return pal.Get().accent }),
-						style.Width(func() style.Length {
-							_, _, busy, progress := status()
-							if !busy || progress <= 0 {
-								return style.Px(0)
-							}
-							return style.Percent(float32(progress * 100))
-						}),
-					)
-				})
-			})
-		}
-		actionSlot := func() {
-			ui.Box().Style(
-				style.Width(style.Px(preferred(c, m.scale))), style.NoShrink(true),
-				style.Align(style.Center), style.Justify(style.End),
-			).Children(func() {
-				ui.Show(func() bool {
-					a.watchUpdate()
-					return a.upd.ready
-				}, func() {
-					a.settingsActionButton(pal, settingsButtonPrimary, "restart-update", T("Restart"), iconRefresh, nil, a.restartForUpdate).
-						Style(style.Width(style.Fill))
-				})
-				ui.Show(func() bool {
-					a.watchUpdate()
-					return !a.upd.ready && a.upd.err != "" && !a.upd.checking && !a.upd.downloading
-				}, func() {
-					a.settingsActionButton(pal, settingsButtonSecondary, "retry-update", T("Retry"), iconRefresh, nil, func() { a.checkUpdates(true) }).
-						Style(style.Width(style.Fill))
-				})
-				ui.Show(func() bool {
-					a.watchUpdate()
-					return a.upd.downloading
-				}, func() {
-					ui.Text(func() string {
-						a.watchUpdate()
-						return a.updateProgressLabel()
-					}).Style(style.FontSize(libraryTextSize(11.5)), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return pal.Get().faint }))
-				})
-			})
-		}
-		if m.stacked {
-			ui.Column().Style(style.Padding(9, 16), style.Gap(8), style.Align(style.Start), style.MinHeight(42)).Children(func() {
-				statusBlock()
-				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(actionSlot)
-			})
-			return
-		}
-		ui.Row().Style(style.Padding(9, 16), style.Gap(14), style.Align(style.Start), style.MinHeight(42)).Children(func() {
-			statusBlock()
-			ui.Row().Style(style.NoShrink(true), style.Align(style.Start)).Children(actionSlot)
+	label := func() {
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(T("Version Checks")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
+			ui.Text(func() string {
+				a.watchModel()
+				return fmt.Sprintf("%s %s · %s", T("Current version"), appVersion(), runtime.GOARCH)
+			}).Style(style.FontSize(libraryTextSize(12)), style.LineHeight(1.35),
+				style.TextColor(func() style.Color { return pal.Get().muted }))
 		})
+	}
+	statusCell := func() {
+		ui.DynamicOn(func() statusKey {
+			rev := a.watchUpdate()
+			return statusKey{
+				rev: rev, available: a.upd.available, downloading: a.upd.downloading,
+				checking: a.upd.checking, upToDate: a.upd.upToDate, ready: a.upd.ready,
+				version: a.upd.version, err: a.upd.err, rolledBack: a.upd.rolledBack,
+			}
+		}, func(k statusKey) {
+			p := ui.Untrack(func() palette { return pal.Get() })
+			cell := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start))
+			cell.Children(func() {
+				switch {
+				case k.available:
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
+						ui.Text(Tf("Version %s is available.", k.version)).Tooltip(Tf("Version %s is available.", k.version)).Style(
+							style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true),
+						)
+					})
+				case k.downloading:
+					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+							ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
+							text := Tf("Downloading version %s…", k.version)
+							ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+							ui.Text(func() string {
+								a.watchUpdate()
+								return a.updateProgressLabel()
+							}).Style(style.FontSize(libraryTextSize(11.5)), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoShrink(true))
+						})
+						ui.Box().Style(style.Height(4), style.Radius(2), style.Width(style.Fill), style.Overflow(style.Clip), style.Background(p.hairline)).Children(func() {
+							ui.Box().Style(style.Height(4), style.Radius(2), style.Background(p.accent),
+								style.Width(func() style.Length {
+									a.watchUpdate()
+									return style.Percent(float32(a.upd.progress * 100))
+								}))
+						})
+					})
+				case k.checking:
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Spinner().Label(T("Checking for updates…")).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
+						ui.Text(T("Checking for updates…")).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.SingleLine(true))
+					})
+				case k.upToDate:
+					text := Tf("You are up to date (current %s)", appVersion())
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(p.success), style.NoShrink(true))
+						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.success), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					})
+				case k.ready:
+					text := Tf("Version %s is installed. It starts when Lite restarts.", k.version)
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(p.success), style.NoShrink(true))
+						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					})
+				case k.err != "":
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Icon(iconX).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
+						ui.Text(k.err).Tooltip(k.err).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					})
+				case k.rolledBack != "":
+					text := Tf("Version %s couldn't start, so Lite went back to %s.", k.rolledBack, appVersion())
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						ui.Icon(iconX).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
+						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					})
+				}
+			})
+		})
+	}
+	checkButton := func() ui.Element {
+		return a.settingsActionButton(pal, settingsButtonGhost, "check-updates", T("Check for Updates"), iconRefresh,
+			func() bool {
+				a.watchUpdate()
+				return a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available
+			}, func() { a.checkUpdates(true) })
+	}
+	actionRow := func() {
+		ui.DynamicOn(func() statusKey {
+			rev := a.watchUpdate()
+			return statusKey{
+				rev: rev, available: a.upd.available, downloading: a.upd.downloading,
+				checking: a.upd.checking, upToDate: a.upd.upToDate, ready: a.upd.ready,
+				version: a.upd.version, err: a.upd.err, rolledBack: a.upd.rolledBack,
+			}
+		}, func(k statusKey) {
+			showRetry := k.err != "" && !k.checking && !k.downloading && !k.ready && !k.available
+			if !k.available && !k.ready && !showRetry {
+				return
+			}
+			p := ui.Untrack(func() palette { return pal.Get() })
+			ui.Column().Style(style.Width(style.Fill)).Children(func() {
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
+				ui.Row().Style(style.Width(style.Fill), style.Padding(9, 16), style.Gap(8), style.Align(style.Center), style.Justify(style.End), style.Wrap(true)).Children(func() {
+					switch {
+					case k.available:
+						a.settingsActionButton(pal, settingsButtonPrimary, "download-update", T("Download & Install"), iconDownload, nil, a.downloadUpdate)
+					case k.ready:
+						a.settingsActionButton(pal, settingsButtonPrimary, "restart-update", T("Restart"), iconRefresh, nil, a.restartForUpdate)
+					default:
+						a.settingsActionButton(pal, settingsButtonSecondary, "retry-update", T("Retry"), iconRefresh, nil, func() { a.checkUpdates(true) })
+					}
+				})
+			})
+		})
+	}
+	ui.Column().Style(style.Width(style.Fill)).Children(func() {
+		ui.Column().Key("update-check-row").Style(style.Padding(10, 14), style.Gap(6), style.Align(style.Start), style.MinHeight(44)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
+				label()
+				checkButton()
+			})
+			ui.Box().Style(
+				style.Width(style.Fill), style.MinWidth(0),
+				style.MinHeight(func() style.Length { return style.Px(24 * textScaleNow(c)) }),
+				style.Align(style.Start),
+			).Children(statusCell)
+		})
+		actionRow()
 	})
 }
 

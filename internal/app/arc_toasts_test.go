@@ -566,12 +566,7 @@ func TestArcToastSettingsBottomClearance(t *testing.T) {
 				tt.Scroll(point, 0, 100000)
 				settled(tt)
 				toast := arcToastStatus(t, tt, shortcutErr)
-				status := func() string {
-					a.watchUpdate()
-					text, _, _, _ := a.updateStatus()
-					return text
-				}()
-				last := arcSettingsText(t, tt, status)
+				last := arcSettingsButton(t, tt, T("Check for Updates"))
 				if gap := toast.Y - (last.Y + last.H); gap < 12 {
 					t.Fatalf("%dx%d %s scale %v: last card bottom padding/border covered by toast (gap %.1f): last=%+v toast=%+v", size[0], size[1], map[bool]string{true: "dark", false: "light"}[dark], scale, gap, last, toast)
 				}
