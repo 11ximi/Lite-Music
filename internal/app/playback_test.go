@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 单曲点击遵循队列设置；此前点击另一张歌单中的歌曲会直接丢掉已有队列。

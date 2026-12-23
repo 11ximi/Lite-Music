@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 页面刷新或列数变化后必须重新分行，避免复用旧布局导致新专辑消失或越界。

@@ -1,6 +1,6 @@
 # 版本与发布流程
 
-Lite 使用统一工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml) 与纯 Go 打包工具 [`tools/ci`](tools/ci/main.go) 完成 CI 检查、全平台打包、SHA-256 校验与 GitHub Draft Release 准备。**tag 流水线只准备草稿，不会把版本自动公开**；维护者下载并验收产物后再执行公开步骤。
+Lite Music 使用统一工作流 [`.github/workflows/build.yml`](.github/workflows/build.yml) 与纯 Go 打包工具 [`tools/ci`](tools/ci/main.go) 完成 CI 检查、全平台打包、SHA-256 校验与 GitHub Draft Release 准备。**tag 流水线只准备草稿，不会把版本自动公开**；维护者下载并验收产物后再执行公开步骤。
 
 ## 版本规则（SemVer）
 
@@ -14,12 +14,12 @@ Lite 使用统一工作流 [`.github/workflows/build.yml`](.github/workflows/bui
 
 1. 稳定版开发基于 `origin/main` 切出新分支（`feat/...`、`fix/...`、`chore/...`、`docs/...`）。Arc 2.0 改造基于 `origin/dev/2.0` 派生功能分支，PR 目标为 `dev/2.0`；分期和稳定版修复同步见 [Arc 2.0 开发计划](docs/arc-2.0.md)。
 2. 提交前在本地跑通 `make check`（覆盖 `gofmt --check`、`tools/ci version`、`go mod verify`、`go vet`、`go tool mygo vet .`、全量测试与六平台交叉编译）。
-3. 推送分支并创建 PR。CI 自动运行 `Check and test`、Windows / macOS 平台测试与六平台打包；**PR 阶段即可从 Actions Artifacts 下载安装包（保留 14 天）做真机冒烟**。未配置签名 Secrets 时，PR 安装包会明确标记为 ad-hoc / 未签名构建，仅用于测试。
-4. 审阅通过后，功能 PR 以 squash 合入其目标分支（稳定版为 `main`，Arc 改造为 `dev/2.0`）；`main` 同步到 `dev/2.0` 的专用 PR 用 merge commit 保留祖先关系。两分支的必需检查至少包含 `Check and test`、`Package darwin-arm64` 与 `Package windows-amd64`。
+3. 推送分支并创建 PR。CI 自动运行 `Check and test`；六平台打包只在 `v*` tag 和手动 `workflow_dispatch` 时运行。需要 PR / 分支安装包做真机冒烟时，在 Actions 页面手动运行工作流并从 Actions Artifacts 下载（保留 14 天）。未配置签名 Secrets 时，这些包为 ad-hoc / 未签名构建，仅用于测试。
+4. 审阅通过后，功能 PR 以 squash 合入其目标分支（稳定版为 `main`，Arc 改造为 `dev/2.0`）；`main` 同步到 `dev/2.0` 的专用 PR 用 merge commit 保留祖先关系。两分支的必需检查为 `Check and test`，打包不阻塞合并。
 
 ## Arc 2.0 集成与发布边界
 
-`main` 保持默认分支；`dev/2.0` 通过功能 PR 积累改造，push 和 PR 都执行相同的 CI 与六平台打包。开发测试包从 Actions Artifacts 获取，不为每次集成创建 tag 或 Release。
+`main` 保持默认分支；`dev/2.0` 通过功能 PR 积累改造，push 和 PR 运行 `Check and test`，不自动打包六平台。需要开发测试包时手动触发 `workflow_dispatch` 并从 Actions Artifacts 下载，不为每次集成创建 tag 或 Release。
 
 “2.0”为开发代号，本阶段保持当前包版本；期间稳定版发补丁后，通过同步 PR 带回版本与日志。界面和平台验收完成后，以单独总 PR 将 `dev/2.0` 合入 `main`，随后再用独立 Release Prep PR 确定版本。发版 tag 必须指向已经合入 `origin/main` 的提交，CI 检查祖先关系以阻止未集成的开发提交直接产出 Release 草稿。
 

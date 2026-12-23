@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // coverFileLimit 与 music.Fetch 的读取上限一致，达到上限的远程响应可能被截断，不落盘。

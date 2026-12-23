@@ -8,9 +8,9 @@ import (
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
-	"github.com/YisuCoder/Lite-Music/internal/music"
-	"github.com/YisuCoder/Lite-Music/internal/speech"
+	"github.com/11ximi/lite-music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/music"
+	"github.com/11ximi/lite-music/internal/speech"
 )
 
 // arcNPFrame 创建指定窗口/主题/文字缩放的测试器并保存截图，可在稳定后调整焦点或指针。

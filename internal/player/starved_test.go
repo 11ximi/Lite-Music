@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // onServer 对每个曲目返回同一首歌；服务器先发送四分之一，其余在 rest 关闭后发送。

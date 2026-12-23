@@ -14,7 +14,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 //go:embed ui_nowplaying.go ui_nowplaying_layout.go ui_wall.go ui_stage.go ui_stage_styles.go ui_cover.go ui_comments.go ui_captions.go ui_quiet.go ui_skeleton.go ui_podcast.go

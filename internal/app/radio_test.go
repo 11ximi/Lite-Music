@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // sourced 将歌曲标为播放器使用的 fake 音源。

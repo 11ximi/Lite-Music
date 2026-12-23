@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/i18n"
 )
 
 // 时长按分秒显示，计数按用户语言使用简写。

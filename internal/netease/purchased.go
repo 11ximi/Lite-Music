@@ -3,8 +3,8 @@ package netease
 import (
 	"errors"
 
-	"github.com/YisuCoder/Lite-Music/internal/i18n"
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/i18n"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // PurchasedAlbums 读取购买记录，不能用收藏接口或普通专辑的付费标记代替。

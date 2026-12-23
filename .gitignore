@@ -3,5 +3,7 @@
 /.mygo/
 mygo_windows_*.syso
 /Lite-Music
+/LiteMusic
+/lite-music
 /node_modules/
 /.pi-*

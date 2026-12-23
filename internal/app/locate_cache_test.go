@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 定位缓存必须随切歌、追加歌曲和替换列表失效，不能继续滚到旧歌曲的位置。

@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/YisuCoder/Lite-Music/internal/lyrics"
+	"github.com/11ximi/lite-music/internal/lyrics"
 )
 
 // 字幕按字符数限制长度：句末换行，足够长时可在逗号处断行，超长时优先在空格处断行。

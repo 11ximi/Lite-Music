@@ -1,6 +1,6 @@
 package qqmusic
 
-import "github.com/YisuCoder/Lite-Music/internal/music"
+import "github.com/11ximi/lite-music/internal/music"
 
 // 未支持的能力始终返回明确错误，不提供空成功结果。
 type unsupported struct{}

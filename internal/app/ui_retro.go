@@ -7,7 +7,7 @@ import (
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 播放页可用唱盘或磁带代替封面，并保留倾斜、拖动和甩动手势。

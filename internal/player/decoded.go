@@ -6,7 +6,7 @@ import (
 	"math"
 	"sync"
 
-	_ "github.com/YisuCoder/Lite-Music/internal/aac" // MP4 中的 AAC（Linux 保持纯 Go）
+	_ "github.com/11ximi/lite-music/internal/aac" // MP4 中的 AAC（Linux 保持纯 Go）
 	"github.com/egoist/mygo/audio"
 	"github.com/egoist/mygo/audio/flac"
 	"github.com/egoist/mygo/audio/mp4"

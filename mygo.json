@@ -1,18 +1,19 @@
 {
-  "name": "Lite",
+  "name": "LiteMusic",
   "slug": "lite-music",
-  "identifier": "app.suyu.lite",
-  "version": "0.4.3",
+  "identifier": "io.lite-music.desktop",
+  "version": "0.5.1",
   "license": "AGPL-3.0",
   "out": "dist",
   "resourcesExclude": ["icon.png", "icon-dev.png"],
   "updates": {
     "publicKey": "qujpi2qTmn/SKe6asgHLqEhtlyCxZGfxTmkAPlG572I=",
-    "github": "11ximi/Lite-Music"
+    "github": "11ximi/lite-music",
+    "deltas": 0
   },
   "windows": {
-    "displayName": "Lite",
-    "installDirName": "Lite"
+    "displayName": "Lite Music",
+    "installDirName": "LiteMusic"
   },
   "macos": {
     "icon": "icon/AppIcon.icon",
@@ -20,7 +21,7 @@
     "signingIdentity": "-"
   },
   "linux": {
-    "comment": "Lite music player",
+    "comment": "Lite Music player",
     "categories": ["AudioVideo", "Audio", "Player"],
     "webview": false
   }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"github.com/YisuCoder/Lite-Music/internal/music"
+	"github.com/11ximi/lite-music/internal/music"
 )
 
 // 大量单集此前逐一构建；现在视口外不构建，滚到末尾点击仍从正确单集播放完整队列。
