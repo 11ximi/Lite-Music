@@ -195,11 +195,12 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 					a.changeAppIcon()
 				})
 			}
-			// 更新在后台静默完成；这里只有开关和一行状态，健康时不占额外空间。
+			// 升级设置沿用 lite-wsl 的布局：自动检查、自动安装两个开关，
+			// 下方版本检查行同排显示当前版本、状态与「检查更新」按钮。
 			// 开发版与包管理器安装的版本不能自更新，整块内容都不出现。
 			if !a.upd.unsupported {
-				g.row(T("Automatic Updates"), T("Downloads and installs updates in the background. Playback isn't interrupted."), func() {
-					a.settingsSwitch(pal, "auto-update", T("Automatic Updates"), func() bool { return !s.NoAutoUpdate },
+				g.row(T("Automatic Checks"), T("Checks signed stable releases from GitHub."), func() {
+					a.settingsSwitch(pal, "auto-check", T("Automatic Checks"), func() bool { return !s.NoAutoUpdate },
 						func() bool { return a.upd.unsupported }, func(on bool) {
 							s.NoAutoUpdate = !on
 							a.changed()
@@ -208,7 +209,17 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 							}
 						})
 				}, settingsRowToggleOption())
-				g.block(T("Updates"), func() { a.updateRow(pal) })
+				g.row(T("Automatic Install"), T("Installs signed updates and restarts; waits for running tasks."), func() {
+					a.settingsSwitch(pal, "auto-install", T("Automatic Install"), func() bool { return !s.NoAutoInstall },
+						func() bool { return a.upd.unsupported }, func(on bool) {
+							s.NoAutoInstall = !on
+							a.changed()
+							if on {
+								a.downloadUpdate()
+							}
+						})
+				}, settingsRowToggleOption())
+				g.block(T("Version Checks")+" "+T("Current version"), func() { a.updateRow(pal) })
 			}
 		})
 

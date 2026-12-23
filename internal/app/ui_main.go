@@ -31,7 +31,6 @@ func (a *app) computeTheme(base *ui.Theme, wallpaper bool) (*ui.Theme, palette) 
 func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui.Theme, palette) {
 	t := *base
 	p := paletteFor(&t)
-	p = themePalette(p, a.settings.ThemePreset)
 	p = accentPalette(p, a.settings.AccentColor)
 	t.Dark = p.dark
 	prefs := c.Preferences()
@@ -97,9 +96,9 @@ func (a *app) view() {
 		a.glass = glassPanesOf(c, wallpaper)
 		chrome.Set(nextTheme)
 		switch {
-		case a.settings.translucentOf(c) && !wallpaper && !p.opaque:
+		case a.settings.translucentOf(c) && !wallpaper:
 			c.Root().Style(s.Background(s.Transparent))
-		case wallpaper || p.opaque:
+		case wallpaper:
 			// 壁纸是窗口内内容，底层必须不透明，避免外壳模糊后仍透出桌面。
 			c.Root().Style(s.Background(p.solidShell()))
 		default:
@@ -141,9 +140,9 @@ func (a *app) view() {
 
 	// 初始背景色。
 	switch {
-	case ui.Untrack(func() bool { return a.settings.translucent() && !initWall && !initPal.opaque }):
+	case ui.Untrack(func() bool { return a.settings.translucent() && !initWall }):
 		c.Root().Style(s.Background(s.Transparent))
-	case initWall || initPal.opaque:
+	case initWall:
 		c.Root().Style(s.Background(initPal.solidShell()))
 	default:
 		c.Root().Style(s.Background(initPal.sidebar))

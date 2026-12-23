@@ -27,11 +27,11 @@ func TestArcSettingsSaveFailureIsSurfacedAndCleared(t *testing.T) {
 	a.settingsPage = "appearance"
 	tt := newTesterWith(t, a.settingsView, 780, 640, ui.TesterOptions{})
 	settled(tt)
-	if err := tt.Click("#5e81ac"); err != nil {
+	if err := tt.Click("#5e8bff"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
-	if a.settings.AccentColor != "#5e81ac" {
+	if a.settings.AccentColor != "#5e8bff" {
 		t.Fatalf("accent change was not applied: %q", a.settings.AccentColor)
 	}
 	if a.settingsSaveErr != "disk full" {
@@ -45,7 +45,7 @@ func TestArcSettingsSaveFailureIsSurfacedAndCleared(t *testing.T) {
 	}
 
 	renameSettings = old
-	if err := tt.Click("#9f352f"); err != nil {
+	if err := tt.Click("#8b7cff"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)

@@ -9,60 +9,23 @@ import (
 	"github.com/YisuCoder/Lite-Music/internal/theme"
 )
 
-type themePreset struct {
-	id, label string
-	theme     theme.Theme
-	swatches  []string
-}
-
-var arcThemePreset = themePreset{
-	id:    "arc",
-	label: "Arc Neutral",
-	theme: theme.Theme{
-		ID: "arc", Name: "Arc Neutral", Appearance: "dark",
-		Page: "#1f2122", Sidebar: "#172f33", Surface: "#252829", Raise: "#2b2d2e", Border: "#394143",
-		Text: "#f1f2f1", Muted: "#a9b2b0", Accent: "#f09a91", Selection: "#313b3d",
-		Success: "#91c5a5", Warning: "#e7c27c", Danger: "#f09a91",
-	},
-	swatches: []string{"#f09a91", "#91c5a5", "#e7c27c", "#f09a91", "#f1f2f1", "#252829"},
-}
-
-// themePresets is rebuilt from the same Classic/Extra registry used by the
-// theme resolver, while retaining Arc Neutral as Lite-Music's migration-safe default.
-var themePresets = buildThemePresets()
-
-func buildThemePresets() []themePreset {
-	presets := []themePreset{arcThemePreset}
-	appendTheme := func(t theme.Theme) {
-		presets = append(presets, themePreset{
-			id: t.ID, label: t.Name, theme: t,
-			swatches: []string{t.Accent, t.Success, t.Warning, t.Danger, t.Text, t.Surface},
-		})
+// migrateThemePreset 把旧版经典主题选择映射到保留的浅色/深色外观，并清除预设 ID。
+// 已移除的预设不再覆盖外壳、玻璃或语义色，避免旧配置继续掩盖透明玻璃。
+func migrateThemePreset(s *settings) {
+	if s.ThemePreset == "" {
+		return
 	}
-	for _, id := range theme.Classic {
-		if t, ok := theme.Lookup(id); ok {
-			appendTheme(t)
+	if s.ThemePreset != "arc" {
+		if t, ok := theme.Lookup(s.ThemePreset); ok && (s.Appearance == "" || s.Appearance == "system") {
+			switch t.Appearance {
+			case "light":
+				s.Appearance = "light"
+			case "dark":
+				s.Appearance = "dark"
+			}
 		}
 	}
-	for _, t := range theme.Extra {
-		appendTheme(t)
-	}
-	return presets
-}
-
-func presetByID(id string) (themePreset, bool) {
-	for _, p := range themePresets {
-		if p.id == id {
-			return p, true
-		}
-	}
-	return themePreset{}, false
-}
-
-// opaqueTheme 报告当前主题是否要求忽略窗口透明材质。
-func (a *app) opaqueTheme() bool {
-	p, ok := presetByID(a.settings.ThemePreset)
-	return ok && p.theme.Opaque
+	s.ThemePreset = ""
 }
 
 func normalizeAccentHex(raw string) (string, bool) {
@@ -78,59 +41,16 @@ func normalizeAccentHex(raw string) (string, bool) {
 	return raw, true
 }
 
+// applyAccentPalette 只覆盖强调色及其焦点/选中点缀，保留语义状态色和中性玻璃表面。
 func applyAccentPalette(p palette, accent style.Color) palette {
 	p.accent = accent
-	p.danger = accent
 	p.focus = accent
 	if contrastRatio(style.Hex("#ffffff"), accent) >= 4.5 {
 		p.onAccent = style.Hex("#ffffff")
 	} else {
 		p.onAccent = style.Hex("#1b1e1e")
 	}
-	p.selected = accent.Alpha(0.14).Over(p.surface)
-	return p
-}
-
-func themePalette(p palette, id string) palette {
-	if id == "" || id == "arc" {
-		return p
-	}
-	preset, ok := presetByID(id)
-	if !ok {
-		return p
-	}
-	t := preset.theme
-	p.dark = t.Appearance == "dark"
-	p.opaque = t.Opaque
-	p.bg = style.Hex(t.Page)
-	p.sidebar = style.Hex(t.Sidebar)
-	p.surface = style.Hex(t.Surface)
-	p.raised = style.Hex(t.Raise)
-	p.hairline = style.Hex(t.Border)
-	p.controlBorder = style.Hex(t.Border)
-	p.text = style.Hex(t.Text)
-	p.muted = style.Hex(t.Muted)
-	p.faint = p.muted
-	p.accent = style.Hex(t.Accent)
-	p.selected = style.Hex(t.Selection)
-	p.success = style.Hex(t.Success)
-	p.warning = style.Hex(t.Warning)
-	p.danger = style.Hex(t.Danger)
-	p.focus = p.accent
-	if contrastRatio(style.Hex("#ffffff"), p.accent) >= 4.5 {
-		p.onAccent = style.Hex("#ffffff")
-	} else {
-		p.onAccent = style.Hex("#1b1e1e")
-	}
-	if p.dark {
-		p.hover = p.surface.Mix(style.Hex("#ffffff"), 0.08)
-		p.press = p.surface.Mix(style.Hex("#ffffff"), 0.14)
-		p.cardShade = style.RGBA(0, 0, 0, 0.42)
-	} else {
-		p.hover = p.surface.Mix(style.Hex("#000000"), 0.04)
-		p.press = p.surface.Mix(style.Hex("#000000"), 0.08)
-		p.cardShade = style.RGBA(20, 32, 34, 0.14)
-	}
+	p.selected = accent.Alpha(0.12).Over(p.surface)
 	return p
 }
 
