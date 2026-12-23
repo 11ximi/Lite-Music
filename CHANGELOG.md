@@ -4,6 +4,28 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-23
+
+本次补丁修复窗口拖动问题，简化外观主题并让升级设置与 Lite-WSL 对齐。
+
+### Fixed
+
+- 修复主窗口顶部标题栏标题右侧空白与页头不同位置无法拖动窗口的问题；标题文本不再覆盖整段空白拖动区，长标题继续单行截断并避开系统窗口按钮（[#56](https://github.com/11ximi/Lite-Music/pull/56)）。
+- 修复桌面歌词窗口无法拖动的问题：拆分焦点/悬停层与纯窗口拖动句柄，歌词画布和空白区域均可拖动，工具栏按钮仍可点击（[#56](https://github.com/11ximi/Lite-Music/pull/56)）。
+
+### Changed
+
+- 外观设置移除经典主题预设，仅保留跟随系统、浅色与深色；旧配置中的经典主题按明暗迁移并清除预设 ID，设置文件版本升至 3（[#57](https://github.com/11ximi/Lite-Music/pull/57)）。
+- 主题色改为单行展示（预设色块、hex 输入、应用/恢复默认），输入框默认回填当前生效强调色；强调色只用于按钮、焦点与选中点缀，保留错误/成功/警告语义色（[#57](https://github.com/11ximi/Lite-Music/pull/57)）。
+- 主题调色板改为中性 Arc 浅/深色并降低玻璃外壳与内容纸面染色不透明度，让透明玻璃成为主体，主题与强调色只作轻量点缀（[#57](https://github.com/11ximi/Lite-Music/pull/57)）。
+- 升级设置与 Lite-WSL 对齐：提供自动检查与自动安装开关、版本检查行内联状态/下载进度与检查更新按钮；关闭自动安装时发现新版本改为手动下载，自动安装完成后无播放任务自动重启、播放中等待停止（[#57](https://github.com/11ximi/Lite-Music/pull/57)）。
+
+### Notes
+
+- 本次 tag 流水线使用已配置的 `MYGO_UPDATER_PRIVATE_KEY` 生成签名更新清单、更新归档与增量补丁；Draft 产物需核对六个平台的 `update-<target>.json`、归档、增量补丁与 `SHA256SUMS.txt`，并完成一次真实的检查→下载→验签→安装→重启流程后才可公开。
+- 当前未配置 Apple Developer ID/公证凭据：macOS 安装包为 ad-hoc 签名且未公证，首次打开需手动放行；Windows 安装包暂无代码签名，首次运行可能出现 SmartScreen 提示。
+- 已验证范围：发布前完成 Linux 全量测试、六平台（Windows/macOS/Linux × amd64/arm64）交叉编译、默认窗口 `MM_FRAMES` 截图与产品经理复核；tag 流水线执行 Windows/macOS 平台测试、六平台打包与更新清单校验。Windows 11 真机（标题栏与桌面歌词拖动、设置 v3/主题迁移、升级设置、自动更新端到端流程）以及 macOS、Linux、Windows arm64 实机验收尚未在本版本完成，按实际验证范围标注为实验性支持。
+
 ## [0.4.1] - 2026-12-22
 
 本次补丁修复 0.4.0 发布后反馈的问题，并完成 MyGo 1.0 迁移与 Arc 2.0 改造的发布后全面审计。
@@ -174,3 +196,4 @@ Lite 的变更记录在这里。版本遵循 [Semantic Versioning](https://semve
 [0.3.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.3.1
 [0.4.0]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.0
 [0.4.1]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.1
+[0.4.2]: https://github.com/11ximi/Lite-Music/releases/tag/v0.4.2
