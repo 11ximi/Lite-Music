@@ -378,10 +378,10 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 				style.Width(84), style.MinHeight(28), style.FontSize(libraryTextSize(12.5)), style.FontFeatures("tnum"),
 				ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true}),
 			)
-			a.accentActionButton(pal, settingsButtonSecondary, "apply-accent", T("Apply"), iconCheck, apply).
+			a.settingsCompactActionButton(pal, settingsButtonSecondary, "apply-accent", T("Apply"), iconCheck, nil, apply).
 				Label(T("Apply") + " " + T("Accent Color"))
 			if a.settings.AccentColor != "" {
-				a.accentActionButton(pal, settingsButtonGhost, "reset-accent", T("Restore Defaults"), iconRefresh, func() {
+				a.settingsCompactActionButton(pal, settingsButtonGhost, "reset-accent", T("Restore Defaults"), iconRefresh, nil, func() {
 					value.Set(defaultHex)
 					errText.Set("")
 					a.settings.AccentColor = ""
@@ -398,51 +398,4 @@ func (a *app) drawAccentSetting(pal *ui.Signal[palette], desc string) {
 			)
 		})
 	})
-}
-
-// accentActionButton 是主题色单行里的紧凑操作按钮：保留图标与文字，
-// 缩小内边距和字号，让色块、输入框、应用和恢复默认在标准设置宽度内同排。
-func (a *app) accentActionButton(pal *ui.Signal[palette], kind settingsButtonKind, key, label string, icon *ui.SVG, onClick func()) ui.Element {
-	b := ui.ButtonBase().Key(key).Label(label).Style(
-		style.MinHeight(28), style.Height(style.Auto), style.Padding(4, 6), style.Gap(4),
-		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
-		style.NoShrink(true),
-		ui.Animate(&ui.Transition{Animation: hoverAnim, Colors: true, Pose: true}),
-		style.Dynamic(func() style.Attr {
-			p := pal.Get()
-			focus := style.FocusVisible(style.BorderColor(p.focus))
-			switch kind {
-			case settingsButtonPrimary:
-				return style.Of(focus,
-					style.Background(p.accent), style.TextColor(p.onAccent),
-					style.Hover(style.Background(p.accent.Mix(style.RGB(255, 255, 255), 0.12))),
-					style.Pressed(style.Background(p.accent.Mix(style.RGB(0, 0, 0), 0.12)), style.Scale(0.97)),
-				)
-			case settingsButtonGhost:
-				return style.Of(focus,
-					style.Background(style.Transparent), style.TextColor(p.muted),
-					style.Hover(style.Background(p.hover), style.TextColor(p.text)),
-					style.Pressed(style.Background(p.press), style.Scale(0.97)),
-				)
-			default:
-				return style.Of(focus,
-					style.Background(p.surface), style.TextColor(p.text),
-					style.BorderWidth(1), style.BorderColor(p.hairline),
-					style.Hover(style.Background(p.hover)),
-					style.Pressed(style.Background(p.press), style.Scale(0.97)),
-				)
-			}
-		}),
-	)
-	b.Children(func() {
-		if icon != nil {
-			ui.Icon(icon).Style(style.Width(12), style.Height(12), style.NoShrink(true))
-		}
-		ui.Text(label).Style(
-			style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.LineHeight(1.25),
-			style.SingleLine(true),
-		)
-	})
-	b.OnClick(onClick)
-	return b
 }

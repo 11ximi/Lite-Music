@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"runtime"
 	"testing"
 	"time"
@@ -223,6 +224,10 @@ func TestUpdateCardActions(t *testing.T) {
 	a.upd.ready, a.upd.err = false, "Couldn't check for updates."
 	a.bumpUpdate()
 	settled(tt)
+	rowCheck, ok := tt.AccessByRole(ui.RoleButton, "Check for Updates")
+	if !ok || !rowCheck.Disabled {
+		t.Fatalf("inline check button should be disabled in error state: %+v ok=%v", rowCheck, ok)
+	}
 	updateCheck = func(context.Context) (*mygo.Update, error) { calls++; return nil, nil }
 	ch := posts(a)
 	if err := tt.Click("Retry"); err != nil {
@@ -245,7 +250,7 @@ func TestUpdateRowKeepsItsPlace(t *testing.T) {
 	a.upd.downloading, a.upd.progress, a.upd.version = true, 0.42, "0.4.0"
 	a.bumpUpdate()
 	settled(tt)
-	busy, ok := tt.Find("Downloading version 0.4.0…")
+	busy, ok := tt.Find("Downloading 0.4.0…")
 	if !ok {
 		t.Fatal("no downloading row")
 	}
@@ -253,7 +258,7 @@ func TestUpdateRowKeepsItsPlace(t *testing.T) {
 	a.upd.ready = true
 	a.bumpUpdate()
 	settled(tt)
-	ready, ok := tt.Find("Version 0.4.0 is installed. It starts when Lite restarts.")
+	ready, ok := tt.Find("Update 0.4.0 installed · restart")
 	if !ok {
 		t.Fatal("no ready row")
 	}
@@ -366,12 +371,23 @@ func TestManualUpdateCheckShowsInlineStatus(t *testing.T) {
 	}
 	settleUpdate(t, a, ch)
 	settled(tt)
-	if !a.upd.upToDate || !tt.HasText("You are up to date (current 0.4.1)") {
+	if !a.upd.upToDate || !tt.HasText("Up to date (current 0.4.1)") {
 		t.Fatalf("up-to-date status missing: %+v texts=%q", a.upd, tt.Texts())
 	}
 	btn, ok = tt.AccessByRole(ui.RoleButton, "Check for Updates")
 	if !ok || btn.Disabled {
 		t.Fatalf("check button should be enabled when up to date: %+v ok=%v", btn, ok)
+	}
+	// 版本检查行在标准设置宽度下保持左侧版本、中间状态、右侧检查按钮同行。
+	versionLine := fmt.Sprintf("Current version 0.4.1 · %s", runtime.GOARCH)
+	versionRect := arcSettingsText(t, tt, versionLine)
+	statusRect := arcSettingsText(t, tt, "Up to date (current 0.4.1)")
+	rowButton := arcSettingsButton(t, tt, "Check for Updates")
+	if statusRect.X < versionRect.X+versionRect.W-1 || statusRect.X+8 >= rowButton.X {
+		t.Fatalf("status is not inline between version info and check button: version=%+v status=%+v button=%+v", versionRect, statusRect, rowButton)
+	}
+	if math.Abs(float64(statusRect.Y+statusRect.H/2-(rowButton.Y+rowButton.H/2))) > 10 {
+		t.Fatalf("status not vertically aligned in version row: status=%+v button=%+v", statusRect, rowButton)
 	}
 }
 
@@ -396,7 +412,7 @@ func TestAutomaticInstallOffOffersDownload(t *testing.T) {
 	if !a.upd.available || a.upd.downloading || installed {
 		t.Fatalf("available state wrong: %+v installed=%v", a.upd, installed)
 	}
-	if !tt.HasText("Version 0.4.2 is available.") {
+	if !tt.HasText("Version 0.4.2 available") {
 		t.Fatalf("available status missing: %q", tt.Texts())
 	}
 	if err := tt.Click("Download & Install"); err != nil {
@@ -407,7 +423,7 @@ func TestAutomaticInstallOffOffersDownload(t *testing.T) {
 	if !installed || !a.upd.ready || a.upd.available {
 		t.Fatalf("download action did not install: %+v installed=%v", a.upd, installed)
 	}
-	if !tt.HasText("Version 0.4.2 is installed. It starts when Lite restarts.") {
+	if !tt.HasText("Update 0.4.2 installed · restart") {
 		t.Fatalf("ready status missing: %q", tt.Texts())
 	}
 }
