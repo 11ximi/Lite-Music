@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"runtime"
 	"testing"
 	"time"
 
@@ -348,7 +350,7 @@ func TestManualUpdateCheckShowsInlineStatus(t *testing.T) {
 	ch := posts(a)
 	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
 	settled(tt)
-	if !tt.HasText("Current version 0.4.1 · amd64") {
+	if !tt.HasText(fmt.Sprintf("Current version 0.4.1 · %s", runtime.GOARCH)) {
 		t.Fatalf("current version line missing: %q", tt.Texts())
 	}
 	if err := tt.Click("Check for Updates"); err != nil {
