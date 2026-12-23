@@ -915,7 +915,7 @@ func (a *app) pageTop() {
 		}, func(k topKey) {
 			left := max(float32(16), k.bar.Left+8-mainContentLeft())
 			right := max(float32(16), k.bar.Right+8)
-			ui.Row().Key("main-titlebar-context").Style(
+			ui.Row().Key("main-titlebar-context").PassThrough(true).Style(
 				s.Position(s.Absolute), s.Top(0), s.Bottom(0),
 				s.Left(s.Px(left)), s.Right(s.Px(right)),
 				s.Align(s.Center), s.Gap(6),
@@ -946,7 +946,7 @@ func (a *app) pageTop() {
 					s.FontSize(libraryTextSize(12)), s.SingleLine(true), s.NoShrink(true), s.TextColor(k.pal.hairline),
 				)
 				ui.Text(k.title).TooltipTruncated().Label(k.title).Style(
-					s.Grow(1), s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(13.5)), s.FontWeight(600),
+					s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(13.5)), s.FontWeight(600),
 					s.SingleLine(true), s.TextColor(k.pal.text),
 				)
 			})

@@ -173,6 +173,22 @@ func TestArcMainTitleBarSafeAreaAndDrag(t *testing.T) {
 				t.Fatalf("bar=%+v empty header did not drag window: point=%+v region=%t", bar, dragPoint, canDrag)
 			}
 		}
+		if bar.Right > 0 {
+			// The truncated page title must not grow its hit box over the empty
+			// header band between the text and the system window buttons.
+			dragPoint := ui.Point{X: titleRect.X + titleRect.W + 24, Y: titleRect.Y + titleRect.H/2}
+			contextRight := panel.X + panel.W - (bar.Right + 8)
+			if dragPoint.X >= contextRight-8 {
+				t.Fatalf("bar=%+v title left no empty drag band: title=%+v point=%+v right=%v", bar, titleRect, dragPoint, contextRight)
+			}
+			before := tt.WindowDrags()
+			canDrag := tt.DragRegionAt(dragPoint)
+			tt.Press(dragPoint, 0)
+			tt.Release(dragPoint)
+			if !canDrag || tt.WindowDrags() != before+1 {
+				t.Fatalf("bar=%+v blank header beside title did not drag window: point=%+v region=%t title=%+v", bar, dragPoint, canDrag, titleRect)
+			}
+		}
 	}
 }
 

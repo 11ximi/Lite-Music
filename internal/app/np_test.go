@@ -368,3 +368,38 @@ func TestLyricsFillATallWindow(t *testing.T) {
 		}
 	}
 }
+
+// 正在播放页顶部空白带拖动窗口，关闭按钮仍正常点击。
+func TestNowPlayingTopBandDrag(t *testing.T) {
+	a := newTestApp()
+	a.pl.Cue([]music.Track{song("1", "宝船", "DOUDOU")})
+	a.pl.SetLyrics(nil)
+	a.nowPlaying = true
+	tt := newTester(t, a.view, 1200, 800)
+	settled(tt)
+	for _, p := range []ui.Point{{X: 400, Y: 20}, {X: 600, Y: 20}, {X: 1000, Y: 20}} {
+		before := tt.WindowDrags()
+		if !tt.DragRegionAt(p) {
+			t.Fatalf("now playing top band point %v did not drag window", p)
+		}
+		tt.Press(p, 0)
+		tt.Release(p)
+		if tt.WindowDrags() != before+1 {
+			t.Fatalf("now playing drag at %v moved window %d times", p, tt.WindowDrags()-before)
+		}
+	}
+	close, ok := tt.Find(T("Close"))
+	if !ok {
+		t.Fatalf("now playing close button missing: %q", tt.Texts())
+	}
+	if tt.DragRegionAt(close.Center()) {
+		t.Fatal("now playing close button became a drag region")
+	}
+	if err := tt.Click(T("Close")); err != nil {
+		t.Fatal(err)
+	}
+	settled(tt)
+	if a.nowPlaying {
+		t.Fatal("now playing close button did not close")
+	}
+}
