@@ -264,9 +264,7 @@ func (a *app) desktopLyricsView() {
 		var root ui.Element
 		root = ui.Column().Ref(&root).Style(
 			style.Width(style.Fill), style.Height(style.Fill),
-			style.Justify(style.Start), style.Align(style.Center),
-			style.Padding(desktopLyricsPadding, 28),
-		).DragWindow().Focusable().Label(T("Desktop Lyrics")).OnHover(func(in bool) {
+		).Focusable().Label(T("Desktop Lyrics")).OnHover(func(in bool) {
 			hoveredSig.Set(in)
 		})
 		// 指针移入歌词窗口时显示样式工具栏；焦点仍在工具栏里时保持显示，
@@ -292,34 +290,40 @@ func (a *app) desktopLyricsView() {
 			return max(0, space)
 		}
 		root.Children(func() {
-			ui.Box().Key("lyrics-space").Style(
-				style.Height(func() style.Length { return style.Px(spaceFn()) }),
-				style.NoShrink(true),
-			)
-			a.drawDesktopLyrics(lookSig, tickSig)
-			ui.Show(func() bool {
-				a.watchModel()
-				return !a.settings.DesktopLyricsLocked && hoverFn()
-			}, func() {
-				a.desktopLyricsToolbar(lookSig, modeMenuSig, colorsSig, root)
-			})
-			ui.Show(func() bool {
-				a.watchModel()
-				return a.settings.DesktopLyricsLocked && a.desktop.notice != ""
-			}, func() {
-				ui.Row().Key("lyrics-lock-notice").Style(
-					style.Position(style.Absolute), style.Bottom(10), style.Left(0), style.Right(0), style.Justify(style.Center),
-				).Children(func() {
-					ui.Text(func() string {
-						a.watchModel()
-						return a.desktop.notice
-					}).Style(
-						style.FontSize(12),
-						style.TextColor(func() style.Color { return lookSig.Get().text }),
-						style.Padding(6, 12), style.Radius(8),
-						style.Background(func() style.Color { return lookSig.Get().panel }),
-						style.BorderWidth(1), style.BorderColor(func() style.Color { return lookSig.Get().pal.hairline }),
-					)
+			ui.Column().Key("lyrics-drag").DragWindow().Style(
+				style.Width(style.Fill), style.Height(style.Fill),
+				style.Justify(style.Start), style.Align(style.Center),
+				style.Padding(desktopLyricsPadding, 28),
+			).Children(func() {
+				ui.Box().Key("lyrics-space").Style(
+					style.Height(func() style.Length { return style.Px(spaceFn()) }),
+					style.NoShrink(true),
+				)
+				a.drawDesktopLyrics(lookSig, tickSig)
+				ui.Show(func() bool {
+					a.watchModel()
+					return !a.settings.DesktopLyricsLocked && hoverFn()
+				}, func() {
+					a.desktopLyricsToolbar(lookSig, modeMenuSig, colorsSig, root)
+				})
+				ui.Show(func() bool {
+					a.watchModel()
+					return a.settings.DesktopLyricsLocked && a.desktop.notice != ""
+				}, func() {
+					ui.Row().Key("lyrics-lock-notice").Style(
+						style.Position(style.Absolute), style.Bottom(10), style.Left(0), style.Right(0), style.Justify(style.Center),
+					).Children(func() {
+						ui.Text(func() string {
+							a.watchModel()
+							return a.desktop.notice
+						}).Style(
+							style.FontSize(12),
+							style.TextColor(func() style.Color { return lookSig.Get().text }),
+							style.Padding(6, 12), style.Radius(8),
+							style.Background(func() style.Color { return lookSig.Get().panel }),
+							style.BorderWidth(1), style.BorderColor(func() style.Color { return lookSig.Get().pal.hairline }),
+						)
+					})
 				})
 			})
 		})
