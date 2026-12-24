@@ -1405,7 +1405,6 @@ func (a *app) settingsUpdateBlock(pal *ui.Signal[palette]) {
 		case k.ready:
 			kind = updateui.KindReady
 		}
-		a.syncUpdateSignals()
 		updateui.Section(updateui.Config{
 			Tokens: d,
 			Lang:   k.lang,
@@ -1425,7 +1424,6 @@ func (a *app) settingsUpdateBlock(pal *ui.Signal[palette]) {
 				RolledBack:     k.rolledBack,
 			},
 			ProgressSig: a.ensureUpdateProgressSig(),
-			StageSig:    a.ensureUpdateStageSig(),
 			OnAutoCheck: func(on bool) error {
 				a.settings.NoAutoUpdate = !on
 				if a.updCtrl != nil {
