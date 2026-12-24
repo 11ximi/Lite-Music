@@ -226,7 +226,6 @@ type app struct {
 	updCtrl        *kitupdater.Controller // lite-kit 自动更新状态机
 	updCancel      context.CancelFunc     // 退出时停止后台检查循环
 	updProgressSig *ui.Signal[float64]    // 细粒度下载进度信号（0..1）
-	updStageSig    *ui.Signal[string]     // 细粒度下载阶段文案信号
 
 	// 测试中由 postFn 接收主线程任务，无需真实窗口。
 	postFn func(func())
@@ -416,37 +415,24 @@ func (a *app) ensureUpdateProgressSig() *ui.Signal[float64] {
 	return a.updProgressSig
 }
 
-func (a *app) ensureUpdateStageSig() *ui.Signal[string] {
-	if a.updStageSig == nil {
-		a.updStageSig = ui.NewSignal("")
+// syncUpdateProgress 只在主线程事件回调中同步下载进度信号，
+// 不在视图构建期间写信号，避免触发 MyGo 的视图写入违规。
+func (a *app) syncUpdateProgress() {
+	if a.updProgressSig == nil {
+		return
 	}
-	return a.updStageSig
-}
-
-func (a *app) syncUpdateSignals() {
-	if a.updProgressSig != nil {
-		want := a.upd.progress
-		if !a.upd.downloading && !a.upd.ready {
-			want = 0
-		}
-		if a.updProgressSig.Peek() != want {
-			a.updProgressSig.Set(want)
-		}
+	want := a.upd.progress
+	if !a.upd.downloading && !a.upd.ready {
+		want = 0
 	}
-	if a.updStageSig != nil {
-		stage := ""
-		if a.upd.downloading {
-			stage = Tf("Downloading %s…", a.upd.version)
-		}
-		if a.updStageSig.Peek() != stage {
-			a.updStageSig.Set(stage)
-		}
+	if a.updProgressSig.Peek() != want {
+		a.updProgressSig.Set(want)
 	}
 }
 
 // bumpUpdate 唤醒更新卡片与菜单入口，不触发整页重建。
 func (a *app) bumpUpdate() {
-	a.syncUpdateSignals()
+	a.syncUpdateProgress()
 	rev := a.ensureUpdateRev()
 	rev.Set(rev.Peek() + 1)
 }

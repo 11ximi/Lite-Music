@@ -291,27 +291,34 @@ func TestUpdatesFrames(t *testing.T) {
 			theme = "dark"
 		}
 		a.upd = updateState{}
+		a.bumpUpdate()
 		render("updates-"+theme+"-780.png", dark, 780, 640)
 	}
 
 	a.upd = updateState{checking: true}
+	a.bumpUpdate()
 	render("updates-checking-dark-780.png", true, 780, 640)
 
 	a.upd = updateState{upToDate: true}
+	a.bumpUpdate()
 	render("updates-uptodate-light-780.png", false, 780, 640)
 	render("updates-uptodate-dark-780.png", true, 780, 640)
 
 	a.upd = updateState{available: true, version: "0.4.0"}
+	a.bumpUpdate()
 	render("updates-available-light-780.png", false, 780, 640)
 
 	a.upd = updateState{downloading: true, progress: 0.42, version: "0.4.0"}
+	a.bumpUpdate()
 	render("updates-downloading-dark-780.png", true, 780, 640)
 
 	a.upd = updateState{ready: true, version: "0.4.0"}
+	a.bumpUpdate()
 	render("updates-ready-light-780.png", false, 780, 640)
 	render("updates-ready-640x420.png", false, 640, 420)
 
 	a.upd = updateState{err: "Couldn't check for updates."}
+	a.bumpUpdate()
 	tt := render("updates-error-dark-780.png", true, 780, 640)
 	if a.settingsToast != "" {
 		t.Fatal("a restored error state toasted on its own")
@@ -322,6 +329,7 @@ func TestUpdatesFrames(t *testing.T) {
 	render("updates-error-640x420.png", true, 640, 420)
 
 	a.upd = updateState{rolledBack: "0.4.1"}
+	a.bumpUpdate()
 	render("updates-rollback-light-780.png", false, 780, 640)
 
 	// 下载完成后的就绪提示只出现一次，不遮播放岛。
