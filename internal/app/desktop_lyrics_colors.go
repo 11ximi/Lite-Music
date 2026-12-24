@@ -22,7 +22,7 @@ func (a *app) desktopLyricsStyleControls(look *ui.Signal[desktopLyricsLook], bac
 			focusCancel()
 		}
 	})
-	b := desktopLyricsButton(look, T("Back"), 32).Key("lyrics-colors-back").AutoFocus()
+	b := desktopLyricsButton(look, T("Back"), 32).Key("lyrics-colors-back").AutoFocus().Style(style.MarginRight(4))
 	b.Children(func() { ui.Icon(iconBack).Style(style.Width(16), style.Height(16), style.NoShrink(true)) })
 	b.OnClick(func() {
 		if editor.Peek() {
@@ -34,7 +34,7 @@ func (a *app) desktopLyricsStyleControls(look *ui.Signal[desktopLyricsLook], bac
 			focusCancel = c.After(time.Millisecond, func() {
 				focusCancel = nil
 				if customSwatch.Valid() {
-					customSwatch.Focus(ui.FocusOptions{FocusVisible: true})
+					customSwatch.Focus()
 				}
 			})
 			return

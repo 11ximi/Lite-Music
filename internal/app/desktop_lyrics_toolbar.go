@@ -10,6 +10,7 @@ import (
 
 // desktopLyricsButton 是工具栏与颜色面板共用的安静圆形按钮：
 // 只保留 32px 命中区和悬停反馈，不放边框与常驻底色。
+// 焦点环向内收，避免相邻按钮的环压到旁边色点上。
 func desktopLyricsButton(look *ui.Signal[desktopLyricsLook], label string, width float32) ui.Element {
 	return ui.ButtonBase().Label(label).Style(
 		style.Width(width), style.Height(32), style.NoShrink(true), style.Padding(0),
@@ -19,7 +20,7 @@ func desktopLyricsButton(look *ui.Signal[desktopLyricsLook], label string, width
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.Pressed(style.Background(style.Palette.SurfacePressed)),
 		style.Disabled(style.Opacity(0.35)),
-	)
+	).FocusRingOffset(-3)
 }
 
 // desktopLyricsIconButton 是纯图标控件，名称由 Label 供读屏与测试使用。
@@ -32,7 +33,7 @@ func desktopLyricsIconButton[V ui.SVGValue](look *ui.Signal[desktopLyricsLook], 
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.Pressed(style.Background(style.Palette.SurfacePressed)),
 		style.Disabled(style.Opacity(0.35)),
-	)
+	).FocusRingOffset(-3)
 	b.Children(func() {
 		ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
 	})
@@ -72,7 +73,7 @@ func (a *app) desktopLyricsToolbar(look *ui.Signal[desktopLyricsLook], modeOpen,
 		}
 		focusCancel = c.After(time.Millisecond, func() {
 			focusCancel = nil
-			colorTrigger.Focus(ui.FocusOptions{FocusVisible: true})
+			colorTrigger.Focus()
 		})
 	}
 	ui.Row().Key("lyrics-toolbar-slot").Style(
@@ -108,19 +109,45 @@ func (a *app) desktopLyricsToolbar(look *ui.Signal[desktopLyricsLook], modeOpen,
 					Placement: ui.Placement{Side: ui.SideTop, Align: style.Start, EdgeMargin: 8}, Open: modeOpen,
 				})
 
-				lines := desktopLyricsIconButton(look, T("Desktop Lyrics Lines"), func() *ui.SVG {
-					a.watchModel()
-					if s.DesktopLyricsSingle {
-						return iconLyricsOne()
+				// 单行与双行用文字分段，选中项带强调色底，比只有图标更好认。
+				ui.Row().Key("lyrics-lines").Style(
+					style.Gap(2), style.Align(style.Center), style.NoShrink(true),
+				).Children(func() {
+					lineButton := func(key, label string, single bool) {
+						chosen := func() bool {
+							a.watchModel()
+							return s.DesktopLyricsSingle == single
+						}
+						b := ui.ButtonBase().Label(T(label)).Key(key).Style(
+							style.Height(28), style.Padding(0, 10), style.NoShrink(true), style.Radius(14),
+							style.Align(style.Center), style.Justify(style.Center),
+							style.Background(func() style.Color {
+								if chosen() {
+									return look.Get().accent.Alpha(0.2)
+								}
+								return style.Transparent
+							}),
+							style.TextColor(func() style.Color {
+								if chosen() {
+									return look.Get().accent
+								}
+								return look.Get().muted
+							}),
+							style.Hover(style.Background(style.Palette.SurfaceHover)),
+							style.Pressed(style.Background(style.Palette.SurfacePressed)),
+						).FocusRingOffset(-3).AccessSelected(chosen)
+						b.Children(func() {
+							ui.Text(T(label)).Style(style.FontSize(12), style.SingleLine(true), style.Font(brandFont))
+						})
+						b.OnClick(func() {
+							if s.DesktopLyricsSingle != single {
+								s.DesktopLyricsSingle = single
+								a.changed()
+							}
+						})
 					}
-					return iconLyricsTwo()
-				}, 32, 16).Key("lyrics-lines").AccessSelected(func() bool {
-					a.watchModel()
-					return !s.DesktopLyricsSingle
-				})
-				lines.OnClick(func() {
-					s.DesktopLyricsSingle = !s.DesktopLyricsSingle
-					a.changed()
+					lineButton("lyrics-one-line", "One Line", true)
+					lineButton("lyrics-two-lines", "Two Lines", false)
 				})
 
 				desktopLyricsDivider(look)
@@ -157,7 +184,8 @@ func (a *app) desktopLyricsToolbar(look *ui.Signal[desktopLyricsLook], modeOpen,
 				})
 				colorTrigger.OnClick(func() {
 					modeOpen.Set(false)
-					host.Focus(ui.FocusOptions{FocusVisible: true})
+					// 只把焦点交给面板，不强行点亮焦点环，鼠标打开时界面更安静。
+					host.Focus()
 					a.desktop.colors = true
 					colors.Set(true)
 				})
