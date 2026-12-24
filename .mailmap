@@ -1,0 +1,8 @@
+# 统一维护者身份显示：同一个 GitHub 账号（ID 113878444）在不同时期的提交邮箱、
+# 早期不带数字 ID 的 noreply 邮箱，以及由代理工具代为提交时使用的署名，
+# 统一归并到当前 GitHub 账号。
+# 只影响本地与仓库内的作者显示（git shortlog / git log --use-mailmap / git blame），
+# 不改写任何已存在的提交对象。上游作者 hi@egoist.dev 不在映射范围内。
+11ximi <113878444+11ximi@users.noreply.github.com> <113878444+YisuCoder@users.noreply.github.com>
+11ximi <113878444+11ximi@users.noreply.github.com> <1ximi@users.noreply.github.com>
+11ximi <113878444+11ximi@users.noreply.github.com> <noreply@anthropic.com>
