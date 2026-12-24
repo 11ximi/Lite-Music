@@ -25,14 +25,14 @@ func TestArcAppearanceControlsAndFrames(t *testing.T) {
 				t.Fatalf("removed theme preset %q still shown", name)
 			}
 		}
-		if err := tt.Click("#5e8bff"); err != nil {
+		if err := tt.Click("Accent #5e8bff"); err != nil {
 			t.Fatal(err)
 		}
 		if a.settings.AccentColor != "#5e8bff" {
 			t.Fatalf("accent choice not saved: %q", a.settings.AccentColor)
 		}
 		// 主题色控件在标准设置宽度下必须同排展示，而不是色块一排、输入与按钮另一排。
-		swatch, ok := tt.Find("#5e8bff")
+		swatch, ok := tt.Find("Accent #5e8bff")
 		if !ok {
 			t.Fatal("accent swatch missing")
 		}
@@ -44,7 +44,7 @@ func TestArcAppearanceControlsAndFrames(t *testing.T) {
 		if !ok {
 			t.Fatal("accent apply button missing")
 		}
-		reset, ok := tt.AccessByRole(ui.RoleButton, T("Restore Defaults")+" "+T("Accent Color"))
+		reset, ok := tt.AccessByRole(ui.RoleButton, "Reset")
 		if !ok {
 			t.Fatal("accent reset button missing")
 		}

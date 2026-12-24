@@ -34,6 +34,9 @@ func Language() string { return catalog.Language() }
 // T 返回当前语言的译文。
 func T(text string) string { return catalog.T(text) }
 
+// Translate 返回指定语言代码对应的译文，不改变当前全局语言。
+func Translate(lang, text string) string { return catalog.Translate(lang, text) }
+
 // TC 按上下文区分同一原文的译法，词条键为 "text|context"。
 func TC(text, context string) string { return catalog.TC(text, context) }
 

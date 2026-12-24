@@ -85,6 +85,53 @@ func TestAutoStartSettingFailureRevertsAndToasts(t *testing.T) {
 	}
 }
 
+func TestAutoStartSilentSettingTogglesRegistry(t *testing.T) {
+	origSupported, origRead, origEnabled, origSetSilent, origSet, origExe := autoStartSupported, autoStartReadFn, autoStartEnabledFn, autoStartSetSilentFn, autoStartSetFn, autoStartExecutableFn
+	t.Cleanup(func() {
+		autoStartSupported, autoStartReadFn, autoStartEnabledFn, autoStartSetSilentFn, autoStartSetFn, autoStartExecutableFn = origSupported, origRead, origEnabled, origSetSilent, origSet, origExe
+	})
+	autoStartSupported = true
+	enabled, silent := false, false
+	autoStartReadFn = func() (bool, bool) { return enabled, silent }
+	autoStartEnabledFn = func() bool { return enabled }
+	autoStartSetSilentFn = func(_ string, on, sil bool) error {
+		enabled, silent = on, on && sil
+		return nil
+	}
+	autoStartSetFn = func(exe string, on bool) error { return autoStartSetSilentFn(exe, on, false) }
+	autoStartExecutableFn = func() (string, error) { return `C:\Apps\LiteMusic\LiteMusic.exe`, nil }
+
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settingsPage = "general"
+	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
+	settled(tt)
+
+	silInfo, ok := tt.AccessByRole(ui.RoleSwitch, "Start minimized")
+	if !ok || !silInfo.Disabled || silInfo.Checked {
+		t.Fatalf("start minimized should be disabled while auto-start is off: ok=%v info=%+v", ok, silInfo)
+	}
+	startInfo, _ := tt.AccessByRole(ui.RoleSwitch, "Start with Windows")
+	tt.ClickAt(startInfo.Bounds.Center())
+	settled(tt)
+	silInfo, _ = tt.AccessByRole(ui.RoleSwitch, "Start minimized")
+	if silInfo.Disabled || silInfo.Checked {
+		t.Fatalf("start minimized should become enabled once auto-start is on: %+v", silInfo)
+	}
+	tt.ClickAt(silInfo.Bounds.Center())
+	settled(tt)
+	if !enabled || !silent {
+		t.Fatalf("enabling start minimized failed: enabled=%v silent=%v", enabled, silent)
+	}
+	// Turning auto-start off clears silent start too.
+	startInfo, _ = tt.AccessByRole(ui.RoleSwitch, "Start with Windows")
+	tt.ClickAt(startInfo.Bounds.Center())
+	settled(tt)
+	if enabled || silent {
+		t.Fatalf("disabling auto-start should clear silent start: enabled=%v silent=%v", enabled, silent)
+	}
+}
+
 func TestAutoStartSettingFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
