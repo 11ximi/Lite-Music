@@ -4,6 +4,7 @@ import (
 	"math"
 	"runtime"
 
+	kitplatform "github.com/11ximi/lite-kit/platform"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,8 +19,8 @@ const (
 
 	// 玻璃材质下内容纸面的主题染色不透明度：浅色只轻透一点（0.94），
 	// 深色更明显（0.86）；在滑杆上下限内次级文字对比度仍高于 4.5:1。
-	glassPaperLight = 0.80
-	glassPaperDark  = 0.72
+	glassPaperLight = 0.70
+	glassPaperDark  = 0.60
 
 	// 模态与选项弹窗的玻璃承托色不透明度：既不与背后文字混在一起，
 	// 也不用一整块纯色盖住玻璃。
@@ -42,7 +43,11 @@ var windowMaterialAvailable = runtime.GOOS != "linux"
 // systemMaterial 报告平台是否提供系统窗口材质：macOS，或 Windows 11 22H2 起。
 // 更低版本的 Windows 没有 DWM 背景材质，扩展框架只会留下局部透明。
 func systemMaterial(platform string, build uint32) bool {
-	return platform == "darwin" || platform == "windows" && build >= 22621
+	return kitplatform.SupportsSystemMaterialFor(platform, build)
+}
+
+func systemVibrancy() bool {
+	return kitplatform.SupportsSystemMaterial()
 }
 
 // initialVibrancy 是窗口创建时的材质，之后由设置切换。
@@ -166,9 +171,9 @@ func (s settings) shellOpacityOf(c *ui.Context, wallpaper bool) float32 {
 			// 透明玻璃是主表面；滑杆只在较轻的范围内调节染色，避免主题色盖住玻璃。
 			t := s.materialStrength()
 			if c.Theme().Dark {
-				return 0.20 + 0.25*t
+				return 0.16 + 0.22*t
 			}
-			return 0.58 + 0.25*t
+			return 0.54 + 0.24*t
 		}
 	case "transparent":
 		if s.translucentOf(c) {
@@ -217,7 +222,24 @@ func (s settings) materialPalette(p palette, wallpaper bool) palette {
 	return s.materialPaletteOf(ui.Current(), p, wallpaper)
 }
 
+// neutralGlassSurface 把表面色向自身亮度灰混合，去掉大部分主题色相：
+// 系统材质透出的是桌面，主题色只作前景点缀，中性玻璃避免把整窗桌面染色。
+func neutralGlassSurface(c style.Color, amount float32) style.Color {
+	lum := uint8(0.2126*float64(c.R) + 0.7152*float64(c.G) + 0.0722*float64(c.B) + 0.5)
+	out := c.Mix(style.RGB(lum, lum, lum), amount)
+	out.A = c.A
+	return out
+}
+
 func (s settings) materialPaletteOf(c *ui.Context, p palette, wallpaper bool) palette {
+	prefs := c.Preferences()
+	glass := s.materialMode() == "glass" && c.Vibrancy().Get() && !prefs.ReduceTransparency && !prefs.HighContrast
+	if !wallpaper && glass {
+		// 非自定义壁纸（系统材质透出桌面）也采用中性表面方向；壁纸模式由
+		// wallpaperTonePalette 依据图片明暗与均色处理，不在这里重复。
+		p.bg = neutralGlassSurface(p.bg, 0.85)
+		p.sidebar = neutralGlassSurface(p.sidebar, 0.85)
+	}
 	p.bg = p.bg.Alpha(s.paperOpacityOf(c, p.dark, wallpaper))
 	shell := p.sidebar
 	if !p.dark && s.materialMode() == "glass" && c.Vibrancy().Get() && !wallpaper {

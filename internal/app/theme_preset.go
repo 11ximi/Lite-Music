@@ -1,13 +1,30 @@
 package app
 
 import (
-	"math"
-	"strings"
-
+	kittheme "github.com/11ximi/lite-kit/theme"
 	"github.com/egoist/mygo/style"
-
-	"github.com/11ximi/lite-music/internal/theme"
 )
+
+// legacyThemeAppearance 保留历史经典主题的深浅外观映射，用于一次性迁移旧配置；
+// 完整经典主题表已移除，不再维护冗余配色数据。
+var legacyThemeAppearance = map[string]string{
+	"catppuccin-latte":   "light",
+	"github-light":       "light",
+	"solarized-light":    "light",
+	"rose-pine-dawn":     "light",
+	"opaque-glass-light": "light",
+	"everforest-dark":    "dark",
+	"kanagawa-wave":      "dark",
+	"rose-pine":          "dark",
+	"ayu-mirage":         "dark",
+	"opaque-glass":       "dark",
+	"one-dark-pro":       "dark",
+	"catppuccin-mocha":   "dark",
+	"nord":               "dark",
+	"gruvbox-dark":       "dark",
+	"tokyo-night":        "dark",
+	"dracula":            "dark",
+}
 
 // migrateThemePreset 把旧版经典主题选择映射到保留的浅色/深色外观，并清除预设 ID。
 // 已移除的预设不再覆盖外壳、玻璃或语义色，避免旧配置继续掩盖透明玻璃。
@@ -15,30 +32,17 @@ func migrateThemePreset(s *settings) {
 	if s.ThemePreset == "" {
 		return
 	}
-	if s.ThemePreset != "arc" {
-		if t, ok := theme.Lookup(s.ThemePreset); ok && (s.Appearance == "" || s.Appearance == "system") {
-			switch t.Appearance {
-			case "light":
-				s.Appearance = "light"
-			case "dark":
-				s.Appearance = "dark"
-			}
+	if s.ThemePreset != "arc" && (s.Appearance == "" || s.Appearance == "system") {
+		if appearance, ok := legacyThemeAppearance[s.ThemePreset]; ok {
+			s.Appearance = appearance
 		}
 	}
 	s.ThemePreset = ""
 }
 
 func normalizeAccentHex(raw string) (string, bool) {
-	raw = strings.ToLower(strings.TrimSpace(raw))
-	if len(raw) != 7 || raw[0] != '#' {
-		return "", false
-	}
-	for _, r := range raw[1:] {
-		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
-			return "", false
-		}
-	}
-	return raw, true
+	norm := kittheme.NormalizeAccent(raw)
+	return norm, norm != ""
 }
 
 // applyAccentPalette 只覆盖强调色及其焦点/选中点缀，保留语义状态色和中性玻璃表面。
@@ -63,16 +67,5 @@ func accentPalette(p palette, raw string) palette {
 }
 
 func contrastRatio(a, b style.Color) float64 {
-	lum := func(c style.Color) float64 {
-		channel := func(v uint8) float64 {
-			x := float64(v) / 255
-			if x <= 0.04045 {
-				return x / 12.92
-			}
-			return math.Pow((x+0.055)/1.055, 2.4)
-		}
-		return 0.2126*channel(c.R) + 0.7152*channel(c.G) + 0.0722*channel(c.B)
-	}
-	x, y := lum(a), lum(b)
-	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+	return kittheme.ContrastRatio(a.R, a.G, a.B, b.R, b.G, b.B)
 }

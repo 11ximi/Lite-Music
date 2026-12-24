@@ -35,9 +35,9 @@ PE 节表（基线 → 最终，单位字节）：
 ### 实现
 
 - 安装包改为极薄 NSIS 自解压壳：`SilentInstall silent`、`SetCompressor /SOLID lzma`、`SetCompressorDictSize 8`，不含 MUI2/nsExec/tasklist/WriteUninstaller；只解压载荷到 `$PLUGINSDIR\payload` 后 `ExecWait` 主程序 `--setup`，退出后删除载荷并透传退出码。`/S` 转为 `--silent`，`/D=` 仍由 NSIS 解析为安装目录，因此静默升级命令保持兼容。
-- 安装/卸载引擎在 `internal/setup`，纯 Go、不依赖 UI 或 mygo，可在 Linux 单测。安装按 `.mygo-files` 联合清单受管：非 exe 先写、主 exe 最后原子替换，清理历史旧文件名、旧卸载器与 legacy 注册表键，保留用户未受管文件；写 HKCU `Uninstall` 项与纯 Go 生成的 `.lnk` 快捷方式。
+- 安装/卸载引擎现由共享库 `github.com/11ximi/lite-kit/setup` 实现，`internal/setup` 只保留本应用配置适配（exe 名、安装目录、legacy 键与快捷方式、开机自启注册表入口），仍是纯 Go、不依赖 UI 或 mygo，可在 Linux 单测。安装按 `.mygo-files` 联合清单受管：非 exe 先写、主 exe 最后原子替换，清理历史旧文件名与 legacy 注册表键，保留用户未受管文件，同时刷新安装目录内作为卸载入口的 `Uninstall.exe` 副本；写 HKCU `Uninstall` 项与纯 Go 生成的 `.lnk` 快捷方式，并按需写入 `HKCU\...\Run` 开机自启项。主程序、自动更新状态机、打包工具、原子写盘与主题/字体/i18n 辅助也统一复用 lite-kit v0.5.0。
 - 卸载优先走快速路径：在安装目录仍可访问时把正在运行的主程序移动到临时目录或安装目录的同卷父目录，原地完成清单/目录/注册表/快捷方式清理，再由延时命令删除临时副本；移动失败时才回退到复制 worker 进程。进程检查使用 Toolhelp32 单遍枚举，排除自身 PID，检测到运行中的主程序或旧版进程会返回友好错误，绝不强杀。
-- 图形安装器/卸载器位于 `internal/app/setup_ui.go`，560×420 无原生标题栏、保留系统三键，浅/深主题跟随设置与系统，支持中英切换、升级识别、目录选择、快捷方式开关、运行中冲突提示与重试、进度与完成页立即启动。`--setup` / `--uninstall` / `--uninstall-worker` 之外的正常启动不注册任何额外路径。
+- 图形安装器/卸载器位于 `internal/app/setup_ui.go`，560×480 无原生标题栏、保留系统三键，浅/深主题跟随设置与系统，支持中英切换、升级识别、目录选择（磁盘根目录自动落到其下的 `LiteMusic` 子目录）、快捷方式与开机自启开关、运行中冲突提示与重试、进度与完成页立即启动；设置页 General > Behavior 与应用图标复用同一入口。`--setup` / `--uninstall` / `--uninstall-worker` 之外的正常启动不注册任何额外路径。
 - macOS、Linux 不提供该自研安装器；这两个平台的发布方式与之前相同，相关行为未在本次验证。
 
 ### 实测结果（Windows 11，隔离沙箱）
@@ -104,6 +104,6 @@ PE 节表（基线 → 最终，单位字节）：
 
 ## 行为回归与未验证项
 
-- `internal/setup` 单元测试覆盖清单校验、原子安装/升级、进程冲突、快捷方式/注册表、快速自移动卸载与失败回退；`tools/ci` 覆盖薄 NSIS 脚本约束、清单收集、构建参数与本机 `makensis` 编译；`internal/app/setup_ui_test.go` 覆盖安装/升级/目录切换/冲突重试/卸载选项/语言切换与浅深主题帧图。
+- `internal/setup` 适配层与上游 lite-kit 单测覆盖清单校验、原子安装/升级、进程冲突、快捷方式/注册表/开机自启、快速自移动卸载与失败回退；`tools/ci` 覆盖薄 NSIS 脚本约束、清单收集、构建参数与本机 `makensis` 编译；`internal/app/setup_ui_test.go` 覆盖安装/升级/目录切换/冲突重试/卸载选项/开机自启开关/语言切换与浅深主题帧图，`internal/app/auto_start_test.go` 覆盖设置页开关与失败回退。
 - `internal/app/performance_test.go` 覆盖隐藏后延迟裁剪只执行一次、重新显示后取消过期裁剪。
 - 尚未验证：Windows 实机从托盘恢复后的完整长期内存曲线、多屏 DPI、Windows arm64 安装器、macOS/Linux 安装器（本就不提供）以及真实系统托盘隐藏路径的 Windows 实测。

@@ -5,23 +5,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 type fakeSystem struct {
-	root        string
-	running     []RunningProcess
-	info        RegistryInfo
-	registryOn  bool
-	shortcuts   []string
-	launched    []string
-	workerExe   string
-	workerArgs  []string
-	deleted     []string
-	waitedPID   int
-	existingDir string
+	root         string
+	running      []RunningProcess
+	info         RegistryInfo
+	registryOn   bool
+	shortcuts    []string
+	launched     []string
+	workerExe    string
+	workerArgs   []string
+	deleted      []string
+	waitedPID    int
+	existingDir  string
+	autoStart    bool
+	autoStartExe string
 }
 
 func newFakeSystem(t *testing.T) *fakeSystem {
@@ -79,6 +82,11 @@ func (f *fakeSystem) ScheduleDelete(path string) error {
 func (f *fakeSystem) UserDataDirs() []string {
 	return []string{filepath.Join(f.root, "appdata", "Lite Music"), filepath.Join(f.root, "cache", "Lite Music")}
 }
+func (f *fakeSystem) AutoStartEnabled() bool { return f.autoStart }
+func (f *fakeSystem) SetAutoStart(exe string, enabled bool) error {
+	f.autoStart, f.autoStartExe = enabled, exe
+	return nil
+}
 
 func writeTestFile(t *testing.T, path, content string) {
 	t.Helper()
@@ -111,6 +119,21 @@ func TestParseArgs(t *testing.T) {
 	if opts.StartMenu != true || opts.Desktop != false {
 		t.Fatalf("silent defaults should create start menu only: %+v", opts)
 	}
+	if _, ok, _ := Parse([]string{"--setup", "--autostart"}); !ok {
+		t.Fatal("setup --autostart should parse")
+	}
+	if opts, _, _ := Parse([]string{"--setup", "--autostart"}); !opts.AutoStart || !opts.AutoStartSet {
+		t.Fatalf("autostart flag ignored: %+v", opts)
+	}
+	if opts, _, _ := Parse([]string{"--setup", "--no-autostart"}); opts.AutoStart || !opts.AutoStartSet {
+		t.Fatalf("no-autostart flag ignored: %+v", opts)
+	}
+	if opts, _, _ := Parse([]string{"--setup"}); opts.AutoStart || opts.AutoStartSet {
+		t.Fatalf("autostart should stay untouched without a flag: %+v", opts)
+	}
+	if !IsUninstallerName(`C:\Apps\LiteMusic\Uninstall.exe`) || IsUninstallerName(`C:\Apps\LiteMusic\LiteMusic.exe`) {
+		t.Fatal("uninstaller name detection failed")
+	}
 	if _, ok, err := Parse([]string{"--some-app-flag"}); ok || err != nil {
 		t.Fatalf("normal launch must not enter setup: ok=%v err=%v", ok, err)
 	}
@@ -136,6 +159,28 @@ func TestValidateInstallDir(t *testing.T) {
 	}
 }
 
+func TestResolveInstallDir(t *testing.T) {
+	root := string(filepath.Separator)
+	if runtime.GOOS == "windows" {
+		root = `D:\`
+	}
+	got, err := ResolveInstallDir(root)
+	want := filepath.Join(root, InstallDirName)
+	if err != nil || got != want {
+		t.Fatalf("ResolveInstallDir(%q) = %q, %v; want %q", root, got, err, want)
+	}
+	dir := filepath.Join(t.TempDir(), "Lite Music")
+	got, err = ResolveInstallDir(dir)
+	if err != nil || got != filepath.Clean(dir) {
+		t.Fatalf("ResolveInstallDir(%q) = %q, %v; want %q", dir, got, err, filepath.Clean(dir))
+	}
+	for _, bad := range []string{"", "relative/path", "   "} {
+		if _, err := ResolveInstallDir(bad); !errors.Is(err, ErrInvalidDir) {
+			t.Fatalf("ResolveInstallDir(%q) err=%v, want ErrInvalidDir", bad, err)
+		}
+	}
+}
+
 func TestManifestRejectsTraversal(t *testing.T) {
 	for _, body := range []string{"../evil\n", "/etc/passwd\n", "a/../../b\n", "C:/Windows/x\n"} {
 		if _, err := ParseManifest([]byte(body)); err == nil {
@@ -155,7 +200,7 @@ func TestInstallFreshAndUninstallClean(t *testing.T) {
 	src := makePayload(t, "v1", "exe-v1")
 	dir := filepath.Join(fake.root, "Apps", "Lite Music")
 	var labels []string
-	err := eng.Install(Options{Mode: ModeInstall, Source: src, Dir: dir, StartMenu: true}, func(p Progress) {
+	err := eng.Install(Options{Mode: ModeInstall, Source: src, Dir: dir, StartMenu: true, AutoStart: true, AutoStartSet: true}, func(p Progress) {
 		labels = append(labels, p.Label)
 	})
 	if err != nil {
@@ -164,10 +209,16 @@ func TestInstallFreshAndUninstallClean(t *testing.T) {
 	if got := readFile(t, filepath.Join(dir, AppExeName)); got != "exe-v1" {
 		t.Fatalf("exe = %q", got)
 	}
+	if got := readFile(t, filepath.Join(dir, UninstallExeName)); got != "exe-v1" {
+		t.Fatalf("uninstaller = %q", got)
+	}
+	if !fake.autoStart || fake.autoStartExe != filepath.Join(dir, AppExeName) {
+		t.Fatalf("autostart not enabled: on=%v exe=%q", fake.autoStart, fake.autoStartExe)
+	}
 	if got := readFile(t, filepath.Join(dir, "licenses", "nested", "NOTICE.txt")); got != "notice-v1" {
 		t.Fatalf("nested file = %q", got)
 	}
-	if got := readFile(t, filepath.Join(dir, ManifestName)); !strings.Contains(got, ".mygo-files") || !strings.Contains(got, "licenses") {
+	if got := readFile(t, filepath.Join(dir, ManifestName)); !strings.Contains(got, ".mygo-files") || !strings.Contains(got, "licenses") || !strings.Contains(got, UninstallExeName) {
 		t.Fatalf("manifest = %q", got)
 	}
 	if !fake.registryOn || fake.info.Dir != dir || fake.info.Version != "1.2.3" || !strings.Contains(fake.info.Exe, AppExeName) {
@@ -213,10 +264,27 @@ func TestInstallFreshAndUninstallClean(t *testing.T) {
 	if fake.registryOn {
 		t.Fatal("registry entry not removed")
 	}
+	if fake.autoStart {
+		t.Fatal("auto-start entry not removed on uninstall")
+	}
 	for _, lnk := range fake.shortcuts {
 		if _, err := os.Stat(lnk); !os.IsNotExist(err) {
 			t.Fatalf("shortcut left behind: %s", lnk)
 		}
+	}
+}
+
+func TestInstallWithoutAutoStartFlagKeepsExistingState(t *testing.T) {
+	fake := newFakeSystem(t)
+	fake.autoStart = true
+	eng := New(fake)
+	dir := filepath.Join(fake.root, "Apps", "Lite Music")
+	src := makePayload(t, "v1", "exe-v1")
+	if err := eng.Install(Options{Mode: ModeInstall, Source: src, Dir: dir}, nil); err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if !fake.autoStart {
+		t.Fatal("install without an auto-start choice should preserve the existing entry")
 	}
 }
 
@@ -249,10 +317,13 @@ func TestInstallUpgradeRemovesLegacyAndBlockedByRunning(t *testing.T) {
 	if got := readFile(t, filepath.Join(dir, AppExeName)); got != "exe-v2" {
 		t.Fatalf("exe = %q", got)
 	}
-	for _, gone := range []string{"obsolete.txt", "Lite.exe", "Uninstall.exe"} {
+	for _, gone := range []string{"obsolete.txt", "Lite.exe"} {
 		if _, err := os.Stat(filepath.Join(dir, gone)); !os.IsNotExist(err) {
 			t.Fatalf("%s should be removed on upgrade", gone)
 		}
+	}
+	if got := readFile(t, filepath.Join(dir, UninstallExeName)); got != "exe-v2" {
+		t.Fatalf("uninstaller should be refreshed on upgrade: %q", got)
 	}
 	if got := readFile(t, filepath.Join(dir, "user-notes.txt")); got != "keep" {
 		t.Fatalf("unmanaged user file should survive upgrade: %q", got)

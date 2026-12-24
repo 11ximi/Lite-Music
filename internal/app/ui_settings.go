@@ -318,6 +318,10 @@ func (a *app) settingsSwitch(pal *ui.Signal[palette], key, label string, get fun
 		next := !on.Peek()
 		on.Set(next)
 		onChange(next)
+		// 外部写入失败时立即回到实际状态，避免开关停在未生效的位置。
+		if applied := get(); applied != next {
+			on.Set(applied)
+		}
 	})
 }
 

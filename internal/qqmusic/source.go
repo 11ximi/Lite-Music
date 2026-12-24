@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"github.com/11ximi/lite-music/internal/i18n"
 	"github.com/11ximi/lite-music/internal/music"
 )
@@ -111,25 +112,7 @@ func (s *Source) saveLocked(next stored) error {
 	if os.MkdirAll(filepath.Dir(s.path), 0700) != nil {
 		return failure(music.ErrSetup, "Could not create the QQ Music data directory")
 	}
-	f, err := os.CreateTemp(filepath.Dir(s.path), ".session-*.tmp")
-	if err != nil {
-		return failure(music.ErrSetup, "Could not save the QQ Music account file")
-	}
-	defer os.Remove(f.Name())
-	if err = f.Chmod(0600); err == nil {
-		_, err = f.Write(b)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	ce := f.Close()
-	if err == nil {
-		err = ce
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), s.path)
-	}
-	if err != nil {
+	if err = atomicfile.WriteFile(s.path, b, 0o600); err != nil {
 		return failure(music.ErrSetup, "Could not save the QQ Music account file")
 	}
 	s.state = next
