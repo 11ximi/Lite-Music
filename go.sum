@@ -1,7 +1,7 @@
 github.com/11ximi/lite-kit v0.5.0 h1:Q2ar8FWLjKPMXncQXG8nqrzt0bwim5zQZpQrjx43Yjg=
 github.com/11ximi/lite-kit v0.5.0/go.mod h1:Rwlw9m6NQaCscLj64qVuq6/Pkqo+QQzMMst8+iHFj4U=
-github.com/11ximi/lite-ui v0.5.1 h1:mtHQZrY0tHMIgI5WWv6MQnv2QyEQFviR8n+tyRIi0rs=
-github.com/11ximi/lite-ui v0.5.1/go.mod h1:jrOjbMEWLE//5JYxkjV9shLEyIDYlUAninkn5gnoIWU=
+github.com/11ximi/lite-ui v0.6.0 h1:C242rjR89vogABbCdSzJt1hJOnR/W/54A6yF4ucY+t0=
+github.com/11ximi/lite-ui v0.6.0/go.mod h1:zk9ynaAeki2o1jQpm62bdhm1/0FTAW/tT1+9zK4Fmzk=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/cloudflare/circl v1.6.2 h1:hL7VBpHHKzrV5WTfHCaBsgx/HGbBYlgrwvNXEVDYYsQ=
@@ -10,8 +10,8 @@ github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8 h1:OtSeLS5y0Uy01jaKK4m
 github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8/go.mod h1:apkPC/CR3s48O2D7Y++n1XWEpgPNNCjXYga3PPbJe2E=
 github.com/ebitengine/purego v0.11.1 h1:2zpWRSQNVKN4eKsKO9eM1ILDgWfYMY9GwqRmK6XeQ/0=
 github.com/ebitengine/purego v0.11.1/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
-github.com/egoist/mygo v1.0.0-beta.13 h1:dm93nt6oGi/tKuE1SwSRmkal+0FlxH2P7eBYuHtCTQA=
-github.com/egoist/mygo v1.0.0-beta.13/go.mod h1:Ix43RZN0SpQ1RvK34nomLe0t/cbZ68/qaPB0TQ0tirA=
+github.com/egoist/mygo v1.0.0-beta.15 h1:td46pVP1Sg49AETthIay9Dy0QLgZqptZaue7WibU0Dc=
+github.com/egoist/mygo v1.0.0-beta.15/go.mod h1:n36WkzLCQcZyfVJ2I5oIN55EilQSkf0urk0t20nQZoY=
 github.com/go-text/typesetting v0.3.5 h1:XZPUooClHY0Vf/rFyUyuPRNEkawARaFzLMQcXLSEyPk=
 github.com/go-text/typesetting v0.3.5/go.mod h1:XZO1hD+nQVyvVa5IicQk7FsCa4PFQaJ2soWAP1f//68=
 github.com/go-text/typesetting-utils v0.0.0-20260419141703-4ffe8874dabc h1:8FGo2It5K75XkavhTiCKExUfVaVDS1feBnLCru5qeoY=

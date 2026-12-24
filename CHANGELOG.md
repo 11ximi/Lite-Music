@@ -4,6 +4,22 @@ Lite Music 的变更记录在这里。版本遵循 [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-24
+
+### Changed
+
+- 升级到 `Go 1.27.4`、`github.com/egoist/mygo v1.0.0-beta.15` 与 `github.com/11ximi/lite-ui v0.6.0`，与 `lite-ui`、`lite-wsl` 保持同一工具链版本。
+- 设置页「窗口材质（玻璃 / 透明 / 不透明）」与「材质不透明度（50%–95%）」迁移至共享 `lite-ui/appearanceui.MaterialRows`。
+
+### Fixed
+
+- 通过 `lite-ui v0.6.0` 修复 Windows 11 安装/卸载窗口右上角三键重影、首次打开安装器时「更改…」按钮处于禁用态的问题，并在通过目录选择器选择父目录或盘符根目录时自动追加 `LiteMusic` 子目录。
+- 适配 MyGo `v1.0.0-beta.15` 滚轮减速至底部的行为，修正 `TestArcCollectionsGeometryAndVirtualization` 滚动到底判断条件。
+
+### Notes
+
+- 已在 Linux 完成全量自动测试、`go vet`、`go tool mygo vet .` 与 Windows amd64 交叉编译；Windows 实机安装器标题栏三键与目录选择弹窗仍需下载 Draft 产物人工验收。
+
 ## [0.6.1] - 2026-12-24
 
 ### Added
