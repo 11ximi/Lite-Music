@@ -72,11 +72,17 @@ func TestDesktopLyricsToolbar(t *testing.T) {
 	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("Desktop Lyrics Lines"); err != nil {
+	if err := tt.Click("One Line"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.DesktopLyricsSingle {
 		t.Error("the toolbar did not switch to one line")
+	}
+	if one, ok := tt.AccessNamed("One Line"); !ok || !one.Selected {
+		t.Error("the one-line button did not show its selected state")
+	}
+	if two, ok := tt.AccessNamed("Two Lines"); !ok || two.Selected {
+		t.Error("the two-line button stayed selected after switching")
 	}
 	size := a.settings.desktopLyricsSize()
 	if err := tt.Click("Larger Lyrics"); err != nil {
@@ -127,14 +133,14 @@ func TestDesktopLyricsWindowDrag(t *testing.T) {
 	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 	tt.Advance(time.Second)
 	tt.Frame()
-	one, ok := tt.Find("Desktop Lyrics Lines")
+	one, ok := tt.Find("One Line")
 	if !ok {
 		t.Fatalf("desktop lyrics toolbar button missing: %q", tt.Texts())
 	}
 	if tt.DragRegionAt(one.Center()) {
 		t.Fatal("desktop lyrics toolbar button became a drag region")
 	}
-	if err := tt.Click("Desktop Lyrics Lines"); err != nil {
+	if err := tt.Click("One Line"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.DesktopLyricsSingle {
