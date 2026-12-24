@@ -34,6 +34,7 @@ func (a *app) libraryShell(c *ui.Context) {
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0),
 		s.Background(func() s.Color {
 			a.watchModel()
+			a.watchOpacity()
 			c.Theme()
 			c.Vibrancy().Get()
 			prefs := c.Preferences()
@@ -48,6 +49,7 @@ func (a *app) libraryShell(c *ui.Context) {
 	).DragWindow()
 	ui.Effect(func() {
 		a.watchModel()
+		a.watchOpacity()
 		c.Theme()
 		c.Vibrancy().Get()
 		prefs := c.Preferences()
@@ -93,6 +95,7 @@ func (a *app) libraryShell(c *ui.Context) {
 					s.BorderWidth(shellBorder),
 					s.Background(func() s.Color {
 						a.watchModel()
+						a.watchOpacity()
 						c.Theme()
 						return a.pal.contentPaper()
 					}),

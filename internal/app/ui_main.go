@@ -178,6 +178,7 @@ func (a *app) view() {
 	// 同步主题、材质、背景色、待发提示与窗口状态。
 	type mainChromeKey struct {
 		rev                uint64
+		opacity            uint64
 		play               uint64
 		dark               bool
 		vibrancy           bool
@@ -189,6 +190,7 @@ func (a *app) view() {
 	ui.Watch(func() mainChromeKey {
 		return mainChromeKey{
 			rev:                a.watchModel(),
+			opacity:            a.watchOpacity(),
 			play:               a.watchPlay(),
 			dark:               c.Theme().Dark,
 			vibrancy:           c.Vibrancy().Get(),
@@ -828,13 +830,13 @@ func (a *app) navItem(icon func() *ui.SVG, label string, r route) {
 					s.Background(p.shellActive()),
 					s.BorderWidth(1), s.BorderColor(p.hairline),
 					s.Hover(s.Background(p.shellActive()), s.BorderColor(p.controlBorder)),
-					s.Pressed(s.Background(p.press), s.Scale(0.97)),
+					s.Pressed(s.Background(p.shellActive()), s.Scale(0.97)),
 					s.FocusVisible(s.BorderColor(p.focus)),
 				)
 			}
 			return s.Of(
 				s.Hover(s.Background(p.shellHover())),
-				s.Pressed(s.Background(p.press), s.Scale(0.97)),
+				s.Pressed(s.Background(p.shellActive()), s.Scale(0.97)),
 				s.FocusVisible(s.BorderColor(p.focus)),
 			)
 		}),

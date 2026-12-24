@@ -4,6 +4,19 @@ Lite Music 的变更记录在这里。版本遵循 [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-24
+
+### Changed
+
+- 升级共享 UI 库至 `github.com/11ximi/lite-ui v0.6.1`，与 `lite-wsl` 保持同一版本基线。
+
+### Fixed
+
+- 拆分细粒度 `opacityRev` 信号驱动材质不透明度与壁纸可见度滑杆（`changedOpacity`），拖动滑杆不再递增全局 `modelRev` 重建背后主内容区，也不再在设置搜索同时命中音源/播客页时中途销毁滑杆。
+- 缓存底层窗口上次写入的 `Vibrancy` 与 `BackgroundColor`，避免滑杆拖动或修改无关设置时重复触发底层 DWM 重绘。
+- 统一玻璃侧栏与设置导航按钮的按下态底色为半透明 `shellActive()`，避免在透明侧栏上闪出不透明色块；补全设置搜索关键词使「玻璃 / 透明 / 不透明」可直接检索到窗口材质。
+- 修复无窗口测试环境下切换主题模式误调 `mygo.Theme.SetSource` 阻塞的问题，并新增滑杆拖动与设置弹窗稳定性回归测试。
+
 ## [0.6.2] - 2026-12-24
 
 ### Changed

@@ -76,14 +76,21 @@ func (a *app) applyWindowMaterial() {
 	vib := a.settings.windowVibrancy()
 	mode := a.settings.materialMode()
 	if a.win != nil {
-		a.win.SetVibrancy(vib)
 		bg := materialBackground
 		// 只有真正启用了原生透明材质时才设透明底色；Linux 与 Win10 等
 		// 没有系统材质的平台保持不透明，避免首帧/缩放闪烁。
 		if windowMaterialAvailable && (mode == "transparent" || mode == "glass" && systemVibrancy()) {
 			bg = "#00000000"
 		}
-		a.win.SetBackgroundColor(bg)
+		if !a.materialApplied || vib != a.appliedVibrancy {
+			a.win.SetVibrancy(vib)
+			a.appliedVibrancy = vib
+		}
+		if !a.materialApplied || bg != a.appliedWinBg {
+			a.win.SetBackgroundColor(bg)
+			a.appliedWinBg = bg
+		}
+		a.materialApplied = true
 	}
 	a.material = mode
 }
