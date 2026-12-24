@@ -9,6 +9,13 @@ import (
 	"testing"
 )
 
+func TestBuildOutputBaseOmitsTarget(t *testing.T) {
+	root := t.TempDir()
+	if got, want := buildOutputBase(root, config{Out: "dist"}), filepath.Join(root, "dist"); got != want {
+		t.Fatalf("build output base = %q, want %q", got, want)
+	}
+}
+
 func TestRunKeepsBuildAliasAndNotesArity(t *testing.T) {
 	if err := run([]string{"build"}); err == nil || !strings.Contains(err.Error(), "usage:") {
 		t.Fatalf("build alias missing: %v", err)
