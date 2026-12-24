@@ -112,6 +112,12 @@ func run(args []string) error {
 	}
 }
 
+// buildOutputBase 是传给 `mygo build -o` 的基准目录；MyGo 会自己在其下创建
+// <goos>-<goarch> 子目录，因此不能再预先拼上 target。
+func buildOutputBase(root string, c config) string {
+	return filepath.Join(root, c.OutDir())
+}
+
 func packageTarget(root string, c config, target string, extra []string) error {
 	if !slices.Contains(supportedPlatforms, target) {
 		return fmt.Errorf("unsupported platform %q", target)
@@ -143,7 +149,7 @@ func packageTarget(root string, c config, target string, extra []string) error {
 			buildEnv = withEnv(buildEnv, map[string]string{"GOFLAGS": strings.TrimSpace(goflags + " -gcflags=all=-l")})
 		}
 	}
-	if err := runCmd(context.Background(), root, buildEnv, "go", mygoBuildArgs(outDir, target, extra)...); err != nil {
+	if err := runCmd(context.Background(), root, buildEnv, "go", mygoBuildArgs(buildOutputBase(root, c), target, extra)...); err != nil {
 		return err
 	}
 	if goos == "windows" {
