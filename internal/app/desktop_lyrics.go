@@ -24,8 +24,6 @@ const (
 	desktopLyricsToolbarHeight = 44
 	desktopLyricsToolbarGap    = 14
 	desktopLyricsPadding       = 10
-	// 调色条原位替换工具栏，不改变歌词画布或窗口尺寸。
-	desktopLyricsToolbarWidth = 748
 )
 
 // desktopLyricColors 是桌面歌词当前行的预设颜色；设置里保存 id。
