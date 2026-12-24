@@ -23,6 +23,7 @@ Lite Music 的变更记录在这里。版本遵循 [Semantic Versioning](https:/
 
 - 修复卸载完成后卸载窗口卡在卸载页、无法关闭的问题：主动关闭前清除进行中状态，窗口关闭拦截只在真正的进行中工作生效，并在卸载期间显示进度页。
 - 修复 `tools/ci` 迁移后丢失 `build` 子命令别名、`notes` 版本参数与 Windows `-gcflags=all=-l` 注入导致 tag 打包流水线失效的问题。
+- 修复打包工具传给 `mygo build -o` 的输出目录多拼了一层 `<target>`，导致各平台打包任务找不到安装包与可执行文件的问题。
 
 ### Notes
 
