@@ -4,6 +4,27 @@ Lite Music 的变更记录在这里。版本遵循 [Semantic Versioning](https:/
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-24
+
+### Added
+
+- 新增 Windows 开机静默启动：设置页“开机自动启动”下新增“静默启动”联动开关，安装器同步提供“Launch at startup”与“Start minimized”选项并在升级时沿用现有注册表状态；`HKCU\...\Run` 携带 `--minimized`，主程序隐藏主窗口仅驻留托盘，托盘不可用时回退显示主窗口。
+
+### Changed
+
+- 设置页语言、外观、开机自启与软件更新卡片，以及安装/卸载窗口迁移到共享 `github.com/11ximi/lite-ui v0.5.1`（`languageui`、`appearanceui`、`startupui`、`updateui`、`setupui` 与统一设计 token）；`internal/app` 保留本应用配置、引擎桥接与材质配色。
+- 更新卡片改用细粒度下载进度信号刷新；语言设置搜索覆盖全部可选语言名称（English / 简体中文）。
+- 安装器界面文案与交互由共享 `setupui` 提供，保留 0.6.0 的卸载完成即关闭与进行中防关闭行为。
+
+### Fixed
+
+- 修复 `settingsUpdateBlock` 在视图重建期间写更新信号的问题：下载进度只在主线程更新事件中同步，阶段文案随界面语言重建，不再触发 MyGo 视图内信号写入违规。
+
+### Notes
+
+- 已在 Linux 完成全量自动测试、`go vet`、`go tool mygo vet`、六平台交叉编译与安装器/设置页/更新卡片 `MM_FRAMES` 截图目检；Windows 实机静默启动、托盘驻留、安装器开关与自动更新完整路径仍需下载 Draft 产物人工验收。
+- Windows 安装包未签名、macOS 包为 ad-hoc 签名且未公证；发布产物包含各平台更新清单与更新归档。
+
 ## [0.6.0] - 2026-12-24
 
 ### Added
