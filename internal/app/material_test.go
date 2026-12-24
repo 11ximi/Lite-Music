@@ -266,3 +266,147 @@ func TestSystemGlassUsesNeutralTranslucentSurfaces(t *testing.T) {
 		}
 	}
 }
+
+// 拖动设置模态中的「材质不透明度」滑杆不得递增全局 modelRev（避免重建背后主内容区或
+// 在搜索命中 sources/podcasts 时中途销毁滑杆），且主窗外壳像素透明度应实时跟随变化。
+func TestMaterialOpacitySliderDragKeepsModalAndMainContentMounted(t *testing.T) {
+	windowMaterialOn(t)
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settings.WindowMaterial = "glass"
+	a.settings.MaterialOpacity = materialDefaultOpacity
+	a.settingsPage = "general"
+	a.openSettings()
+
+	tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: true})
+	tt.SetVibrancy(true)
+	settled(tt)
+
+	slider, ok := tt.AccessByRole(ui.RoleSlider, T("Adjust Material Opacity"))
+	if !ok {
+		t.Fatalf("material opacity slider missing: %v", tt.Texts())
+	}
+	beforeRev := a.ensureModelRev().Peek()
+	beforeSideA := tt.Image().RGBAAt(16, 680).A
+
+	tt.Drag(
+		ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.5, Y: slider.Bounds.Center().Y},
+		ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.94, Y: slider.Bounds.Center().Y},
+	)
+	tt.Frame()
+
+	if !a.settingsOpen {
+		t.Fatal("dragging opacity slider closed settings modal")
+	}
+	if a.settings.MaterialOpacity <= 0.80 {
+		t.Fatalf("dragging opacity slider right did not increase opacity: %.2f", a.settings.MaterialOpacity)
+	}
+	if gotRev := a.ensureModelRev().Peek(); gotRev != beforeRev {
+		t.Fatalf("dragging opacity slider bumped modelRev (%d -> %d), rebuilding main content behind modal", beforeRev, gotRev)
+	}
+	if afterSideA := tt.Image().RGBAAt(16, 680).A; afterSideA <= beforeSideA {
+		t.Fatalf("shell alpha did not increase with opacity drag: before=%d after=%d", beforeSideA, afterSideA)
+	}
+
+	// 搜索词同时命中 Material Opacity 与 sources/podcasts 时，拖动滑杆仍不得重建。
+	a.setSettingsQuery("a")
+	settled(tt)
+	slider, ok = tt.AccessByRole(ui.RoleSlider, T("Adjust Material Opacity"))
+	if !ok {
+		t.Fatalf("material opacity slider missing under search 'a': %v", tt.Texts())
+	}
+	searchRev := a.ensureModelRev().Peek()
+	tt.Drag(
+		ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.90, Y: slider.Bounds.Center().Y},
+		ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.08, Y: slider.Bounds.Center().Y},
+	)
+	tt.Frame()
+	if !a.settingsOpen {
+		t.Fatal("search-mode drag closed settings modal")
+	}
+	if a.settings.MaterialOpacity >= 0.65 {
+		t.Fatalf("search-mode drag left did not decrease opacity: %.2f", a.settings.MaterialOpacity)
+	}
+	if gotRev := a.ensureModelRev().Peek(); gotRev != searchRev {
+		t.Fatalf("search-mode drag bumped modelRev (%d -> %d)", searchRev, gotRev)
+	}
+
+	// 搜索材质选项名（如 Glass / Opaque）也能命中窗口材质设置。
+	a.setSettingsQuery(T("Glass"))
+	settled(tt)
+	if _, ok := tt.AccessByRole(ui.RoleSlider, T("Adjust Material Opacity")); !ok {
+		t.Fatalf("searching %q did not match Window Material block: %v", T("Glass"), tt.Texts())
+	}
+}
+
+// 切换设置弹窗内的窗口材质、主题模式与语言时，DialogBase 始终保持挂载不闪回主页。
+func TestSettingsModalControlsStayMountedAcrossThemeMaterialLanguage(t *testing.T) {
+	windowMaterialOn(t)
+	a := newTestApp()
+	a.settings.path = filepath.Join(t.TempDir(), "settings.json")
+	a.settings.WindowMaterial = "glass"
+	a.settingsPage = "general"
+	a.openSettings()
+
+	tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: true})
+	tt.SetVibrancy(true)
+	settled(tt)
+
+	assertAlive := func(step string) {
+		t.Helper()
+		if !a.settingsOpen {
+			t.Fatalf("%s: settingsOpen became false", step)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleDialog, T("Settings")); !ok {
+			t.Fatalf("%s: settings dialog unmounted; texts=%v", step, tt.Texts())
+		}
+		if got := tt.Image().RGBAAt(590, 390).A; got < 180 {
+			t.Fatalf("%s: settings dialog flashed/remounted (center alpha=%d)", step, got)
+		}
+	}
+
+	for _, tc := range []struct {
+		label string
+		want  string
+	}{
+		{T("Transparent"), "transparent"},
+		{T("Opaque"), "opaque"},
+		{T("Glass"), "glass"},
+	} {
+		btn, ok := tt.AccessNamed(tc.label)
+		if !ok {
+			t.Fatalf("material button %q missing: %v", tc.label, tt.Texts())
+		}
+		tt.ClickAt(btn.Bounds.Center())
+		tt.Frame()
+		if a.settings.WindowMaterial != tc.want {
+			t.Fatalf("WindowMaterial = %q, want %q", a.settings.WindowMaterial, tc.want)
+		}
+		assertAlive("material " + tc.want)
+	}
+
+	appBtn, ok := tt.AccessNamed(T("Appearance"))
+	if !ok {
+		t.Fatalf("Appearance nav item missing: %v", tt.Texts())
+	}
+	tt.ClickAt(appBtn.Bounds.Center())
+	settled(tt)
+	for _, tc := range []struct {
+		label string
+		want  string
+	}{
+		{T("Light"), "light"},
+		{T("Dark"), "dark"},
+	} {
+		btn, ok := tt.AccessNamed(tc.label)
+		if !ok {
+			t.Fatalf("theme button %q missing: %v", tc.label, tt.Texts())
+		}
+		tt.ClickAt(btn.Bounds.Center())
+		tt.Frame()
+		if a.settings.Appearance != tc.want {
+			t.Fatalf("Appearance = %q, want %q", a.settings.Appearance, tc.want)
+		}
+		assertAlive("appearance " + tc.want)
+	}
+}

@@ -191,17 +191,20 @@ type app struct {
 	sig                   playerSig
 	quitting              bool
 
-	settings     settings
-	settingsOpen bool
-	lyricsWin    *mygo.Window // 独立桌面歌词窗口，关闭时销毁
-	desktop      desktopLyricsState
-	material     string      // 已应用的窗口材质
-	cacheUsed    int64       // 歌曲缓存占用字节数，测量前为 -1
-	trim         *time.Timer // 切页后归还空闲堆，连续切页时推迟
-	trimmed      time.Time   // 上次归还空闲堆的时间
-	trimFree     func()      // 归还空闲堆，测试中替换以免真的回收
-	trayTrim     *time.Timer // 隐藏到托盘后的延迟工作集裁剪
-	trayTrimGen  *atomic.Uint64
+	settings        settings
+	settingsOpen    bool
+	lyricsWin       *mygo.Window // 独立桌面歌词窗口，关闭时销毁
+	desktop         desktopLyricsState
+	material        string        // 已应用的窗口材质
+	materialApplied bool          // 是否已向底层窗口写入过材质与背景色
+	appliedVibrancy mygo.Vibrancy // 上次写入窗口的 Vibrancy，避免滑杆拖动或无关设置重复触发 DWM 重绘
+	appliedWinBg    string        // 上次写入窗口的 BackgroundColor
+	cacheUsed       int64         // 歌曲缓存占用字节数，测量前为 -1
+	trim            *time.Timer   // 切页后归还空闲堆，连续切页时推迟
+	trimmed         time.Time     // 上次归还空闲堆的时间
+	trimFree        func()        // 归还空闲堆，测试中替换以免真的回收
+	trayTrim        *time.Timer   // 隐藏到托盘后的延迟工作集裁剪
+	trayTrimGen     *atomic.Uint64
 
 	stageShapeCache map[stageShapeKey][]wordShape
 
@@ -210,12 +213,13 @@ type app struct {
 	sessionDue   bool   // 是否该保存会话
 
 	// 响应式信号：MyGo 1.0 视图只挂载一次，通过修订号与细粒度信号驱动局部更新。
-	modelRev  *ui.Signal[uint64]
-	playRev   *ui.Signal[uint64]
-	clockRev  *ui.Signal[uint64]
-	updateRev *ui.Signal[uint64]
-	dialogRev *ui.Signal[uint64]
-	visible   *ui.Signal[bool]
+	modelRev   *ui.Signal[uint64]
+	opacityRev *ui.Signal[uint64]
+	playRev    *ui.Signal[uint64]
+	clockRev   *ui.Signal[uint64]
+	updateRev  *ui.Signal[uint64]
+	dialogRev  *ui.Signal[uint64]
+	visible    *ui.Signal[bool]
 
 	themeCacheValid bool
 	themeCacheKey   themeCacheKey
@@ -244,6 +248,23 @@ func (a *app) watchModel() uint64 {
 
 func (a *app) modelChanged() {
 	rev := a.ensureModelRev()
+	rev.Set(rev.Peek() + 1)
+}
+
+func (a *app) ensureOpacityRev() *ui.Signal[uint64] {
+	if a.opacityRev == nil {
+		a.opacityRev = ui.NewSignal(uint64(0))
+	}
+	return a.opacityRev
+}
+
+// watchOpacity 仅追踪材质与壁纸不透明度滑杆变化，不触发主内容区或设置页重建。
+func (a *app) watchOpacity() uint64 {
+	return a.ensureOpacityRev().Get()
+}
+
+func (a *app) opacityChanged() {
+	rev := a.ensureOpacityRev()
 	rev.Set(rev.Peek() + 1)
 }
 

@@ -604,13 +604,13 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 					style.Background(p.shellActive()),
 					style.BorderWidth(1), style.BorderColor(p.hairline),
 					style.Hover(style.Background(p.shellActive()), style.BorderColor(p.controlBorder)),
-					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+					style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 					style.FocusVisible(style.BorderColor(p.focus)),
 				)
 			} else {
 				attrs = append(attrs,
 					style.Hover(style.Background(p.shellHover())),
-					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+					style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 					style.FocusVisible(style.BorderColor(p.focus)),
 				)
 			}

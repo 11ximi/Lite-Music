@@ -93,7 +93,9 @@ func (a *app) changed() {
 	} else {
 		a.settingsSaveErr = ""
 	}
-	a.settings.applyAppearance()
+	if a.win != nil {
+		a.settings.applyAppearance()
+	}
 	if a.notch != nil {
 		a.notch.setEnabled(a.settings.Notch)
 	}
@@ -105,6 +107,22 @@ func (a *app) changed() {
 		a.desktopForegroundChanged()
 	}
 	a.redraw()
+}
+
+// changedOpacity 仅保存并刷新外壳材质或壁纸不透明度，不触发整页内容重建、
+// 搜索态滑杆重建或重复调用底层 DWM SetVibrancy，确保滑杆连续平滑拖动。
+func (a *app) changedOpacity() {
+	if err := a.settings.save(); err != nil {
+		a.settingsSaveErr = err.Error()
+		a.showSettingsToast(Tf("Couldn't save settings: %s", err), true)
+		a.redraw()
+		return
+	}
+	if a.settingsSaveErr != "" {
+		a.settingsSaveErr = ""
+		a.modelChanged()
+	}
+	a.opacityChanged()
 }
 
 // settingsFooterStatus summarizes persisted settings and unresolved shortcut
@@ -1164,13 +1182,13 @@ func (a *app) settingsNavItem(pal *ui.Signal[palette], sec settingsSection, sele
 					style.Background(p.shellActive()),
 					style.BorderWidth(1), style.BorderColor(p.hairline),
 					style.Hover(style.Background(p.shellActive()), style.BorderColor(p.controlBorder)),
-					style.Pressed(style.Background(p.press), style.Scale(0.97)),
+					style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 					style.FocusVisible(style.BorderColor(p.focus)),
 				)
 			}
 			return style.Of(
 				style.Hover(style.Background(p.shellHover())),
-				style.Pressed(style.Background(p.press), style.Scale(0.97)),
+				style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 				style.FocusVisible(style.BorderColor(p.focus)),
 			)
 		}),

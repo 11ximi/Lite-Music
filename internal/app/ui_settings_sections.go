@@ -51,7 +51,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 		p.group(T("Window"), func(g settingsGroup) {
 			// 材质依赖系统合成器，Linux 只保留不透明外观。
 			if windowMaterialAvailable {
-				g.block(T("Window Material")+" "+materialDescription()+" "+T("Material Opacity")+" "+T("Higher opacity keeps text easier to read."), func() {
+				g.block(T("Window Material")+" "+T("Glass")+" "+T("Transparent")+" "+T("Opaque")+" "+materialDescription()+" "+T("Material Opacity")+" "+T("Higher opacity keeps text easier to read."), func() {
 					pl := ui.Untrack(func() palette { return pal.Get() })
 					d := litetokens.ForMode(s.Appearance, pl.dark, s.AccentColor)
 					appearanceui.MaterialRows(appearanceui.MaterialConfig{
@@ -64,14 +64,14 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 						SliderLabel:  T("Adjust Material Opacity"),
 						Mode:         func() string { return s.materialMode() },
 						Opacity:      func() float64 { return s.materialOpacityValue() },
-						Watch:        func() uint64 { return a.watchModel() },
+						Watch:        func() uint64 { return a.watchModel() + a.watchOpacity() },
 						OnModeChange: func(mode string) {
 							s.WindowMaterial = mode
 							a.changed()
 						},
 						OnOpacityChange: func(op float64) {
 							s.MaterialOpacity = op
-							a.changed()
+							a.changedOpacity()
 						},
 					})
 				})
@@ -102,6 +102,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 				opSig := ui.NewSignal(s.WallpaperOpacity)
 				ui.Watch(func() float64 {
 					a.watchModel()
+					a.watchOpacity()
 					return s.WallpaperOpacity
 				}, func(v, _ float64) {
 					if opSig.Peek() != v {
@@ -117,7 +118,7 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 					}).
 					OnChange(func() {
 						s.WallpaperOpacity = opSig.Peek()
-						a.changed()
+						a.changedOpacity()
 					})
 			})
 		})

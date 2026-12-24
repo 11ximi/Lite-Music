@@ -1,7 +1,7 @@
 github.com/11ximi/lite-kit v0.5.0 h1:Q2ar8FWLjKPMXncQXG8nqrzt0bwim5zQZpQrjx43Yjg=
 github.com/11ximi/lite-kit v0.5.0/go.mod h1:Rwlw9m6NQaCscLj64qVuq6/Pkqo+QQzMMst8+iHFj4U=
-github.com/11ximi/lite-ui v0.6.0 h1:C242rjR89vogABbCdSzJt1hJOnR/W/54A6yF4ucY+t0=
-github.com/11ximi/lite-ui v0.6.0/go.mod h1:zk9ynaAeki2o1jQpm62bdhm1/0FTAW/tT1+9zK4Fmzk=
+github.com/11ximi/lite-ui v0.6.1 h1:XukBRY2qz61VKvRlsgXNCX91dpJ9pifGoX7rTfyrD24=
+github.com/11ximi/lite-ui v0.6.1/go.mod h1:zk9ynaAeki2o1jQpm62bdhm1/0FTAW/tT1+9zK4Fmzk=
 github.com/ProtonMail/go-crypto v1.4.1 h1:9RfcZHqEQUvP8RzecWEUafnZVtEvrBVL9BiF67IQOfM=
 github.com/ProtonMail/go-crypto v1.4.1/go.mod h1:e1OaTyu5SYVrO9gKOEhTc+5UcXtTUa+P3uLudwcgPqo=
 github.com/cloudflare/circl v1.6.2 h1:hL7VBpHHKzrV5WTfHCaBsgx/HGbBYlgrwvNXEVDYYsQ=
