@@ -1,15 +1,15 @@
 module github.com/11ximi/lite-music
 
-go 1.27.3
+go 1.27.4
 
 tool github.com/egoist/mygo/cmd/mygo
 
 require (
 	github.com/11ximi/lite-kit v0.5.0
-	github.com/11ximi/lite-ui v0.5.1
+	github.com/11ximi/lite-ui v0.6.0
 	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	github.com/ebitengine/purego v0.11.1
-	github.com/egoist/mygo v1.0.0-beta.13
+	github.com/egoist/mygo v1.0.0-beta.15
 	github.com/hajimehoshi/go-mp3 v0.3.4
 	github.com/jfreymuth/oggvorbis v1.0.6
 	github.com/tphakala/go-aac v0.7.1
@@ -32,5 +32,4 @@ require (
 	github.com/ulikunitz/xz v0.5.15 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
-	golang.org/x/net v0.59.0 // indirect
 )

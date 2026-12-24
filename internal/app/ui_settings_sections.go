@@ -2,10 +2,10 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"runtime"
 	"strings"
 
+	"github.com/11ximi/lite-ui/appearanceui"
 	"github.com/11ximi/lite-ui/languageui"
 	litetokens "github.com/11ximi/lite-ui/tokens"
 	"github.com/egoist/mygo/style"
@@ -51,60 +51,28 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 		p.group(T("Window"), func(g settingsGroup) {
 			// 材质依赖系统合成器，Linux 只保留不透明外观。
 			if windowMaterialAvailable {
-				materials := []struct{ id, label string }{{"glass", "Glass"}, {"transparent", "Transparent"}, {"opaque", "Opaque"}}
-				materialLabels := make([]string, len(materials))
-				for i, m := range materials {
-					materialLabels[i] = m.label
-				}
-				a.choiceRow(g.row, T("Window Material"), materialDescription(), "material", T("Window Material"), materialLabels, func() int {
-					at := 2
-					for i, m := range materials {
-						if m.id == s.WindowMaterial {
-							at = i
-						}
-					}
-					return at
-				}, func(i int) {
-					s.WindowMaterial = materials[i].id
-					a.changed()
-				})
-				g.row(T("Material Opacity"), T("Higher opacity keeps text easier to read."), func() {
-					opSig := ui.NewSignal(s.materialOpacityValue())
-					ui.Watch(func() float64 {
-						a.watchModel()
-						return s.materialOpacityValue()
-					}, func(v, _ float64) {
-						if opSig.Peek() != v {
-							opSig.Set(v)
-						}
-					})
-					ui.Row().Style(a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsDefaultControlWidth), style.Gap(8), style.Align(style.Center)).Children(func() {
-						ui.StepSlider(opSig, materialMinOpacity, materialMaxOpacity, materialOpacityStep).Key("material-opacity").
-							Style(style.Grow(1), style.MinWidth(0)).
-							Label(T("Adjust Material Opacity")).
-							Disabled(func() bool {
-								a.watchModel()
-								return !s.materialAdjustable()
-							}).
-							OnChange(func() {
-								s.MaterialOpacity = opSig.Peek()
-								s.MaterialOpacity = s.materialOpacityValue()
-								a.changed()
-							})
-						ui.Text(func() string {
-							a.watchModel()
-							return fmt.Sprintf("%d%%", int(math.Round(s.materialOpacityValue()*100)))
-						}).Style(
-							style.Width(func() style.Length { return style.Px(34 * textScaleNow(ui.Current())) }), style.FontSize(libraryTextSize(12)), style.SingleLine(true), style.NoShrink(true),
-							style.TextColor(func() style.Color {
-								a.watchModel()
-								p := pal.Get()
-								if !s.materialAdjustable() {
-									return p.faint
-								}
-								return p.muted
-							}),
-						)
+				g.block(T("Window Material")+" "+materialDescription()+" "+T("Material Opacity")+" "+T("Higher opacity keeps text easier to read."), func() {
+					pl := ui.Untrack(func() palette { return pal.Get() })
+					d := litetokens.ForMode(s.Appearance, pl.dark, s.AccentColor)
+					appearanceui.MaterialRows(appearanceui.MaterialConfig{
+						Tokens:       d,
+						Lang:         i18n.Language(),
+						ModeTitle:    T("Window Material"),
+						ModeDesc:     materialDescription(),
+						OpacityTitle: T("Material Opacity"),
+						OpacityDesc:  T("Higher opacity keeps text easier to read."),
+						SliderLabel:  T("Adjust Material Opacity"),
+						Mode:         func() string { return s.materialMode() },
+						Opacity:      func() float64 { return s.materialOpacityValue() },
+						Watch:        func() uint64 { return a.watchModel() },
+						OnModeChange: func(mode string) {
+							s.WindowMaterial = mode
+							a.changed()
+						},
+						OnOpacityChange: func(op float64) {
+							s.MaterialOpacity = op
+							a.changed()
+						},
 					})
 				})
 			}
