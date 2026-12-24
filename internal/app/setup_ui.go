@@ -16,7 +16,7 @@ import (
 
 const (
 	setupWindowWidth  = 560
-	setupWindowHeight = 420
+	setupWindowHeight = 480
 )
 
 type setupStage int
@@ -72,16 +72,18 @@ type setupUI struct {
 	pal          *ui.Signal[palette]
 	desktop      *ui.Signal[bool]
 	startMenu    *ui.Signal[bool]
+	autoStart    *ui.Signal[bool]
 	removeData   *ui.Signal[bool]
 	launch       *ui.Signal[bool]
 
 	// 以下回调可由测试替换，生产环境使用系统对话框、窗口退出与真实文件系统检查。
-	closeFn     func()
-	post        func(func())
-	pickDir     func(done func(string, error))
-	isInstalled func(string) bool
-	runAsync    func(func())
-	quit        func()
+	closeFn          func()
+	post             func(func())
+	pickDir          func(done func(string, error))
+	isInstalled      func(string) bool
+	autoStartEnabled func() bool
+	runAsync         func(func())
+	quit             func()
 }
 
 func newSetupUI(opts setup.Options, eng setupEngine) *setupUI {
@@ -97,6 +99,7 @@ func newSetupUI(opts setup.Options, eng setupEngine) *setupUI {
 		progressText: ui.NewSignal(""),
 		desktop:      ui.NewSignal(opts.Desktop),
 		startMenu:    ui.NewSignal(opts.StartMenu),
+		autoStart:    ui.NewSignal(opts.AutoStart),
 		removeData:   ui.NewSignal(opts.RemoveUserData),
 		launch:       ui.NewSignal(true),
 	}
@@ -112,6 +115,7 @@ func newSetupUI(opts setup.Options, eng setupEngine) *setupUI {
 		}
 	}
 	u.isInstalled = setup.IsInstalled
+	u.autoStartEnabled = setup.AutoStartEnabled
 	u.runAsync = func(fn func()) { go fn() }
 	u.post = func(fn func()) {
 		if u.ctx != nil {
@@ -154,6 +158,15 @@ func (u *setupUI) refreshInstallState() {
 	u.upgrade = u.isInstalled != nil && u.isInstalled(u.dir)
 }
 
+// initAutoStart 在升级时沿用现有开机自启状态；全新安装默认关闭。
+func (u *setupUI) initAutoStart() {
+	if u.opts.AutoStartSet {
+		u.autoStart.Set(u.opts.AutoStart)
+		return
+	}
+	u.autoStart.Set(u.upgrade && u.autoStartEnabled != nil && u.autoStartEnabled())
+}
+
 func (u *setupUI) bump() {
 	u.rev.Set(u.rev.Peek() + 1)
 }
@@ -181,7 +194,7 @@ func (u *setupUI) startInstall() {
 	if u.busy {
 		return
 	}
-	dir, err := setup.ValidateInstallDir(u.dir)
+	dir, err := setup.ResolveInstallDir(u.dir)
 	if err != nil {
 		u.setError(i18n.T("Choose a valid install folder."))
 		return
@@ -201,6 +214,8 @@ func (u *setupUI) startInstall() {
 		DesktopSet:   true,
 		StartMenu:    u.startMenu.Peek(),
 		StartMenuSet: true,
+		AutoStart:    u.autoStart.Peek(),
+		AutoStartSet: true,
 	}
 	u.runAsync(func() {
 		err := u.eng.Install(opts, func(p setup.Progress) {
@@ -317,7 +332,7 @@ func (u *setupUI) chooseDir() {
 		if dir == "" {
 			return
 		}
-		clean, err := setup.ValidateInstallDir(dir)
+		clean, err := setup.ResolveInstallDir(dir)
 		if err != nil {
 			u.setError(i18n.T("Choose a valid install folder."))
 			return
@@ -421,7 +436,7 @@ func (u *setupUI) header(c *ui.Context, p palette, bar ui.TitleBar) {
 		s.Height(s.Px(max(float32(40), bar.Height))),
 		s.Padding(0, max(float32(22), bar.Right+10), 0, max(float32(22), bar.Left+10)),
 	).Children(func() {
-		ui.Icon(iconNote).Style(s.Width(14), s.Height(14), s.TextColor(p.muted), s.NoShrink(true))
+		setupAppIcon(16)
 		ui.Text("Lite Music").Style(s.FontSize(libraryTextSize(12.5)), s.FontWeight(600), s.TextColor(p.muted), s.SingleLine(true))
 		ui.Box().Style(s.Grow(1))
 		ui.Text(i18n.Tf("Version %s", appVersion())).Style(
@@ -436,7 +451,7 @@ func (u *setupUI) body(c *ui.Context, p palette, bar ui.TitleBar) {
 	).Children(func() {
 		ui.Column().Style(
 			s.Width(s.Fill), s.Grow(1), s.MinHeight(0),
-			s.Padding(26, 2, 26, 8), s.Gap(10),
+			s.Padding(22, 22, 8, 22), s.Gap(10),
 		).Children(func() {
 			if u.opts.Mode == setup.ModeUninstall {
 				u.uninstallBody(c, p)
@@ -485,16 +500,42 @@ func (u *setupUI) errorSlot(p palette) ui.Element {
 	})
 }
 
+func setupDivider(p palette) ui.Element {
+	return ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(p.hairline))
+}
+
+// optionRow 是带标题、说明和右侧开关的一行；整行内容不依赖说明换行。
+func (u *setupUI) optionRow(p palette, key, title, desc string, on *ui.Signal[bool]) ui.Element {
+	return ui.Row().Key(key+"-row").Style(
+		s.Width(s.Fill), s.MinHeight(44), s.Padding(0, 12), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
+	).Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(1)).Children(func() {
+			ui.Text(title).Style(
+				s.FontSize(libraryTextSize(12.5)), s.FontWeight(560), s.TextColor(p.text), s.SingleLine(true),
+			)
+			if desc != "" {
+				ui.Text(desc).Style(
+					s.FontSize(libraryTextSize(11.5)), s.LineHeight(1.3), s.TextColor(p.muted), s.SingleLine(true),
+				)
+			}
+		})
+		ui.Switch(on, "").Key(key).Label(title).Style(s.NoShrink(true))
+	})
+}
+
 func (u *setupUI) installReadyBody(c *ui.Context, p palette) {
 	title := i18n.T("Install Lite Music")
-	subtitle := i18n.T("Install Lite Music on this computer. Your music and settings stay untouched.")
+	subtitle := i18n.T("Installs Lite Music on this computer.")
 	if u.upgrade {
 		title = i18n.T("Update Lite Music")
-		subtitle = i18n.T("Update the existing installation in place. Your music and settings stay untouched.")
+		subtitle = i18n.T("Your music, playlists, and settings stay untouched.")
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
-		setupTitle(title, p)
-		setupSubtitle(subtitle, p)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		setupAppIcon(40)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			setupTitle(title, p)
+			setupSubtitle(subtitle, p)
+		})
 	})
 
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
@@ -515,11 +556,14 @@ func (u *setupUI) installReadyBody(c *ui.Context, p palette) {
 	})
 
 	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(12, 12), s.Gap(8), s.NoShrink(true),
+		s.Width(s.Fill), s.NoShrink(true),
 		s.Background(p.raised), s.BorderWidth(1), s.BorderColor(p.hairline), s.Radius(uiControlRadius),
 	).Children(func() {
-		ui.Checkbox(u.desktop, i18n.T("Create a desktop shortcut")).Key("setup-desktop").Style(s.Gap(8))
-		ui.Checkbox(u.startMenu, i18n.T("Create a Start menu shortcut")).Key("setup-start-menu").Style(s.Gap(8))
+		u.optionRow(p, "setup-desktop", i18n.T("Desktop shortcut"), i18n.T("Add a shortcut on your desktop"), u.desktop)
+		setupDivider(p)
+		u.optionRow(p, "setup-start-menu", i18n.T("Start menu shortcut"), i18n.T("Add Lite Music to the Start menu"), u.startMenu)
+		setupDivider(p)
+		u.optionRow(p, "setup-auto-start", i18n.T("Start with Windows"), i18n.T("Open Lite Music when you sign in"), u.autoStart)
 	})
 
 	u.errorSlot(p)
@@ -562,12 +606,7 @@ func (u *setupUI) installDoneBody(c *ui.Context, p palette) {
 		subtitle = i18n.T("Lite Music has been updated successfully.")
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-		ui.Box().Style(
-			s.Width(54), s.Height(54), s.Radius(27), s.Background(p.accent),
-			s.Align(s.Center), s.Justify(s.Center),
-		).Children(func() {
-			ui.Icon(iconCheck).Style(s.Width(26), s.Height(26), s.TextColor(p.onAccent))
-		})
+		setupAppIcon(58)
 		ui.Text(title).Role(ui.RoleHeading).Level(1).Style(
 			s.FontSize(libraryTextSize(20)), s.FontWeight(650), s.TextColor(p.text), s.TextAlign(s.Center),
 		)
@@ -575,15 +614,18 @@ func (u *setupUI) installDoneBody(c *ui.Context, p palette) {
 			s.FontSize(libraryTextSize(13)), s.LineHeight(1.45), s.TextColor(p.muted), s.TextAlign(s.Center),
 		)
 		ui.Box().Style(s.Height(2))
-		ui.Checkbox(u.launch, i18n.T("Launch Lite Music")).Key("setup-launch")
+		ui.Switch(u.launch, i18n.T("Launch Lite Music")).Key("setup-launch")
 	})
 	u.errorSlot(p)
 }
 
 func (u *setupUI) uninstallBody(c *ui.Context, p palette) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
-		setupTitle(i18n.T("Uninstall Lite Music"), p)
-		setupSubtitle(i18n.T("Remove Lite Music from this computer? Your music library files will not be deleted."), p)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		setupAppIcon(40)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
+			setupTitle(i18n.T("Uninstall Lite Music"), p)
+			setupSubtitle(i18n.T("This removes Lite Music and its shortcuts. Your music files are never deleted."), p)
+		})
 	})
 
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
@@ -601,13 +643,10 @@ func (u *setupUI) uninstallBody(c *ui.Context, p palette) {
 	})
 
 	ui.Column().Style(
-		s.Width(s.Fill), s.Padding(12, 12), s.Gap(4), s.NoShrink(true),
+		s.Width(s.Fill), s.NoShrink(true),
 		s.Background(p.raised), s.BorderWidth(1), s.BorderColor(p.hairline), s.Radius(uiControlRadius),
 	).Children(func() {
-		ui.Checkbox(u.removeData, i18n.T("Also delete my settings and cache")).Key("setup-remove-data")
-		ui.Text(i18n.T("Your music files are never deleted.")).Style(
-			s.FontSize(libraryTextSize(12)), s.TextColor(p.muted), s.Padding(0, 0, 0, 24),
-		)
+		u.optionRow(p, "setup-remove-data", i18n.T("Also delete settings and cache"), i18n.T("Removes saved sign-ins and local cache."), u.removeData)
 	})
 
 	ui.Box().Style(s.Grow(1))
@@ -618,7 +657,7 @@ func (u *setupUI) footer(c *ui.Context, p palette) {
 	isUninstall := u.opts.Mode == setup.ModeUninstall
 	busy := u.busy
 	ui.Row().Style(
-		s.Width(s.Fill), s.NoShrink(true), s.Padding(26, 10, 26, 20),
+		s.Width(s.Fill), s.NoShrink(true), s.Padding(12, 22, 18, 22),
 		s.Align(s.Center), s.Gap(8),
 	).Children(func() {
 		if !busy {
@@ -626,7 +665,7 @@ func (u *setupUI) footer(c *ui.Context, p palette) {
 			if i18n.Language() == i18n.Chinese {
 				langName = i18n.Languages[0].Name
 			}
-			u.button(p, "setup-language", langName, nil, false, false, u.toggleLanguage)
+			u.button(p, "setup-language", langName, iconGlobe, false, false, u.toggleLanguage)
 		}
 		ui.Box().Style(s.Grow(1))
 		switch {
@@ -641,7 +680,7 @@ func (u *setupUI) footer(c *ui.Context, p palette) {
 			if u.upgrade {
 				label = i18n.T("Update")
 			}
-			u.button(p, "setup-install", label, iconDownload, true, false, u.startInstall)
+			u.button(p, "setup-install", label, nil, true, false, u.startInstall)
 		case u.stage == setupStageDone:
 			u.button(p, "setup-finish", i18n.T("Finish"), nil, true, false, u.finish)
 		}
@@ -652,7 +691,7 @@ func (u *setupUI) button(p palette, key, label string, icon func() *ui.SVG, prim
 	bg := p.surface
 	fg := p.text
 	attrs := []s.Attr{
-		s.Height(s.Auto), s.MinHeight(30), s.Padding(4, 12), s.Gap(6),
+		s.Height(s.Auto), s.MinHeight(32), s.Padding(4, 12), s.Gap(6),
 		s.Radius(uiControlRadius), s.Align(s.Center), s.Justify(s.Center),
 		s.NoShrink(true), ui.Animate(hoverTransition),
 	}
@@ -703,6 +742,7 @@ func runSetupWindow(opts setup.Options) error {
 			u.dir = u.eng.DefaultDir()
 		}
 		u.refreshInstallState()
+		u.initAutoStart()
 		bg := materialBackground
 		if windowMaterialAvailable && u.settings.windowVibrancy() != mygo.VibrancyNone {
 			bg = "#00000000"

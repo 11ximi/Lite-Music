@@ -1,6 +1,6 @@
 # 功能 TODO
 
-更新日期：2026年12月23日。
+更新日期：2026年12月24日。
 
 记录当前工作、待验证事项与已完成摘要；除明确标注的 Arc 2.0 主线外，排列顺序不表示优先级或发布时间。维护规则见 [AGENTS.md 的 TODO 维护规范](AGENTS.md#todo-维护规范)。详细设计与验证记录放在对应文档，历史验收不自动覆盖 MyGo 1.0 或 Arc 新界面。
 
@@ -14,6 +14,8 @@ Arc 风格改造实现已随总 PR [#41](https://github.com/11ximi/lite-music/pu
 ## 待验证与后续工作
 
 ### 性能与 Windows 安装器（来源：用户 2026-12-23 需求）
+
+- [x] 共享 lite-kit 实现与开机自启：安装/卸载引擎、自动更新状态机、打包 CI、原子写盘、主题/字体/i18n、空闲内存裁剪与系统材质判定改为复用 `github.com/11ximi/lite-kit v0.5.0`，`internal/setup` 仅保留本应用配置适配；安装器界面重排为应用图标与 Switch 选项行（560×480，新增开机自启，升级沿用现有注册表状态），设置页 General > Behavior 新增开机自启开关，非壁纸玻璃改用中性表面并支持减少动效偏好，移除 `internal/theme` 经典主题表但保留旧配置深浅外观迁移。已验证 Linux 全量测试、`go vet`/`go tool mygo vet`、六平台交叉编译与 MM_FRAMES 截图；Windows 实机安装器、开机自启注册表与自动更新路径待验收。来源：用户 2026-12-24 需求。
 
 - [x] 打包体积优化：Windows 构建启用 `-gcflags=all=-l`（保留 `-B` 与默认边界检查）、便携 zip 最高压缩、SVG 图标按需懒解析；Windows amd64 实测二进制约 -7.1%、安装包 -15.1%、便携 zip -16.1%，数据与校验和见[打包、安装器与内存验证](docs/windows-setup-performance.md)。未使用 UPX。
 - [x] 运行内存优化：隐藏到托盘延迟裁剪工作集并暂停非必要 UI 采样、主题/过渡/舞台排版缓存、拆分每秒时钟刷新、收紧 GC 目标与软内存上限；Windows 11 实测启动 17 秒后 WorkingSet64 62.3→13.6 MiB、任务管理器工作集 28.2→4.7 MiB，恢复 2 秒后仍低于基线，见[验证记录](docs/windows-setup-performance.md)。

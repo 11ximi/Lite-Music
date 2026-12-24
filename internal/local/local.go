@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -19,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"github.com/11ximi/lite-music/internal/i18n"
 	"github.com/11ximi/lite-music/internal/music"
 )
@@ -631,21 +631,10 @@ func (s *Source) change(fn func() error, notify bool) error {
 
 // writeAtomic 先写同目录临时文件，再重命名替换，避免留下半个文件。
 func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.Write(data)
-	err = errors.Join(err, f.Close())
-	if err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	return atomicfile.WriteFileWith(path, data, atomicfile.Options{
+		DirPerm:  0o755,
+		FilePerm: 0o644,
+	})
 }
 
 var (

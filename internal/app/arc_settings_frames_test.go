@@ -76,6 +76,9 @@ func TestArcSettingsFrames(t *testing.T) {
 	oldDesktop := desktopLyricsAvailable
 	desktopLyricsAvailable = func() bool { return true }
 	defer func() { desktopLyricsAvailable = oldDesktop }()
+	oldAutoStart := autoStartSupported
+	autoStartSupported = true
+	defer func() { autoStartSupported = oldAutoStart }()
 	oldCaptions := captionsAvailable
 	captionsAvailable = func() bool { return true }
 	defer func() { captionsAvailable = oldCaptions }()

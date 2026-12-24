@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"github.com/egoist/mygo"
 
 	"github.com/11ximi/lite-music/internal/player"
@@ -35,7 +36,7 @@ func (a *app) saveSession() {
 	if err != nil {
 		return
 	}
-	if os.WriteFile(path+".part", b, 0o600) == nil && os.Rename(path+".part", path) == nil {
+	if atomicfile.WriteFile(path, b, 0o600) == nil {
 		a.savedSession = string(b)
 	}
 }

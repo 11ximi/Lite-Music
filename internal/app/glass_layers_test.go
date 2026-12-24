@@ -30,7 +30,8 @@ func TestGlassPaperTranslucency(t *testing.T) {
 		tt.SetVibrancy(true)
 		a.modelChanged()
 		settled(tt)
-		wantLayer := uint8(math.Round(float64(tc.layer) * 255))
+		// 与 style.Color.Alpha 的 float32 量化保持一致，避免 0.70*255 的浮点边界误差。
+		wantLayer := uint8(math.Round(float64(float32(tc.layer) * 255)))
 		if got := a.pal.contentPaper().A; got != wantLayer {
 			t.Fatalf("dark=%t paper layer alpha=%d, want %d", tc.dark, got, wantLayer)
 		}

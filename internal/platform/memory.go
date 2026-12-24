@@ -1,15 +1,7 @@
-// Package platform 封装各平台系统调用，供应用层调用。
+// Package platform delegates OS-level runtime helpers to github.com/11ximi/lite-kit/platform.
 package platform
 
-import (
-	"runtime"
-	"runtime/debug"
-)
+import kitplatform "github.com/11ximi/lite-kit/platform"
 
-// TrimProcessMemory 在归还堆内存后请求系统回收工作集。
-// Windows 额外调用 SetProcessWorkingSetSizeEx，把空闲页交还内核。
-func TrimProcessMemory() {
-	runtime.GC()
-	debug.FreeOSMemory()
-	trimWorkingSet()
-}
+// TrimProcessMemory returns unused Go heap pages and requests OS working-set trimming.
+func TrimProcessMemory() { kitplatform.TrimProcessMemory() }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"github.com/egoist/mygo/style"
 	"math"
 	"os"
 	"path/filepath"
@@ -67,8 +68,8 @@ func TestMaterialOpacityBoundsAndModes(t *testing.T) {
 			bg, side := glassS.materialOpacity(false)
 			if c.Vibrancy().Get() {
 				checked = true
-				if math.Abs(float64(bg-glassPaperLight)) > 1e-6 || math.Abs(float64(side-0.58)) > 1e-6 {
-					t.Errorf("glass 最低不透明度 = (%v, %v), want (%v, 0.58)", bg, side, glassPaperLight)
+				if math.Abs(float64(bg-glassPaperLight)) > 1e-6 || math.Abs(float64(side-0.54)) > 1e-6 {
+					t.Errorf("glass 最低不透明度 = (%v, %v), want (%v, 0.54)", bg, side, glassPaperLight)
 				}
 			}
 			tBg, tSide := transS.materialOpacity(false)
@@ -127,7 +128,7 @@ func TestMaterialOpacityAppliesToMainView(t *testing.T) {
 	highContent := tt.Image().RGBAAt(1000, 600)
 	_, _, _, highSide := tt.Image().At(16, 680).RGBA()
 
-	if lowContent.A == 255 || lowContent.A < 225 {
+	if lowContent.A == 255 || lowContent.A < 215 {
 		t.Fatalf("玻璃纸面应轻微透底但保持可读：alpha=%d", lowContent.A)
 	}
 	if highContent.A == 255 || highContent.A < 225 || highContent.A <= lowContent.A {
@@ -216,5 +217,52 @@ func TestSidebarGlassFollowsMaterialOpacity(t *testing.T) {
 	opaqueWall := sidebarGlass(p, true, settings{WindowMaterial: "opaque", MaterialOpacity: materialMinOpacity}).(glass.Glass)
 	if opaqueWall != (glass.Glass{}) {
 		t.Fatalf("不透明材质不应受玻璃滑杆影响：%+v", opaqueWall)
+	}
+}
+
+// 非自定义壁纸（系统材质透出桌面）使用中性半透明表面：不再让主题色给整窗染色，
+// 同时比壁纸模式更实以保持文字可读。
+func TestSystemGlassUsesNeutralTranslucentSurfaces(t *testing.T) {
+	windowMaterialOn(t)
+	s := settings{WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity}
+	span := func(c style.Color) int {
+		hi, lo := c.R, c.R
+		for _, v := range []uint8{c.G, c.B} {
+			if v > hi {
+				hi = v
+			}
+			if v < lo {
+				lo = v
+			}
+		}
+		return int(hi) - int(lo)
+	}
+	for _, dark := range []bool{false, true} {
+		base := paletteFor(&ui.Theme{Dark: dark})
+		checked := false
+		tt := newTester(t, func() {
+			ui.Effect(func() {
+				c := ui.Current()
+				if !c.Vibrancy().Get() {
+					return
+				}
+				checked = true
+				p := s.materialPalette(base, false)
+				if span(p.bg) > 8 || span(p.sidebar) > 8 {
+					t.Fatalf("dark=%t 玻璃表面仍带明显主题色偏: bg=%+v sidebar=%+v", dark, p.bg, p.sidebar)
+				}
+				if a := float32(p.bg.A) / 255; a < 0.60 || a > 0.75 {
+					t.Fatalf("dark=%t 玻璃纸面透度异常: alpha=%v", dark, a)
+				}
+				if a := float32(p.sidebar.A) / 255; a < 0.50 || a > 0.80 {
+					t.Fatalf("dark=%t 玻璃外壳透度异常: alpha=%v", dark, a)
+				}
+			})
+		}, 200, 120)
+		tt.SetVibrancy(true)
+		tt.Frame()
+		if !checked {
+			t.Fatalf("dark=%t vibrancy check did not run", dark)
+		}
 	}
 }

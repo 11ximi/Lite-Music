@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"log"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	kitplatform "github.com/11ximi/lite-kit/platform"
+	kitupdater "github.com/11ximi/lite-kit/updater"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
@@ -219,7 +222,9 @@ type app struct {
 	themeCacheOut   *ui.Theme
 	themeCachePal   palette
 
-	upd updateState // 自动更新状态
+	upd       updateState            // 自动更新状态
+	updCtrl   *kitupdater.Controller // lite-kit 自动更新状态机
+	updCancel context.CancelFunc     // 退出时停止后台检查循环
 
 	// 测试中由 postFn 接收主线程任务，无需真实窗口。
 	postFn func(func())
@@ -623,20 +628,28 @@ func Run() error {
 		if runtime.GOOS == "darwin" {
 			a.notch = newNotch(a)
 		}
+		hideTrimmer := kitplatform.NewIdleTrimmer(kitplatform.DefaultIdleTrimDelay, func() bool {
+			return !a.quitting && a.win != nil && (!a.win.IsVisible() || a.win.IsMinimized())
+		})
 		// 仅菜单栏模式下，窗口显示时才显示 Dock 图标。
 		a.syncDock()
 		a.win.OnShow(func() {
+			hideTrimmer.Cancel()
 			a.syncDock()
 			a.setWindowVisible(true)
 		})
 		a.win.OnHide(func() {
 			a.syncDock()
 			a.setWindowVisible(false)
+			hideTrimmer.Schedule()
 		})
 		// 启动时读取目录、歌单并解码封面留下较大的临时堆，安静后归还系统。
 		time.AfterFunc(12*time.Second, func() { trimProcessMemory() })
 		// 窗口显示或重新激活且缓存过期时刷新内容。
-		a.win.OnFocus(a.freshenHome)
+		a.win.OnFocus(func() {
+			hideTrimmer.Cancel()
+			a.freshenHome()
+		})
 		a.applyTray()
 		if shotHook != nil {
 			shotHook(a)
@@ -649,6 +662,9 @@ func Run() error {
 			e.PreventDefault()
 			a.requestMainClose()
 		})
+		mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+			hideTrimmer.Close()
+		})
 	})
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 		a.quitting = true
@@ -658,6 +674,7 @@ func Run() error {
 	})
 	// Windows 退出后托盘图标可能残留，直到指针经过；主动移除。
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.stopUpdates()
 		a.stopGlobalShortcuts()
 		a.releaseDesktopLyricsUnlock()
 		if a.tray != nil {
