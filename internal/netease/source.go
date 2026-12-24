@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"github.com/11ximi/lite-music/internal/i18n"
 	"github.com/11ximi/lite-music/internal/music"
 )
@@ -125,22 +126,7 @@ func (s *Source) saveLocked(next stored) error {
 	if err = os.MkdirAll(filepath.Dir(s.path), 0700); err != nil {
 		return errors.New(i18n.T("Could not create the NetEase data directory"))
 	}
-	f, err := os.CreateTemp(filepath.Dir(s.path), ".session-*.tmp")
-	if err != nil {
-		return errors.New(i18n.T("Could not save the NetEase account file"))
-	}
-	defer os.Remove(f.Name())
-	if err = f.Chmod(0600); err == nil {
-		_, err = f.Write(data)
-	}
-	if err == nil {
-		err = f.Sync()
-	}
-	err = errors.Join(err, f.Close())
-	if err == nil {
-		err = os.Rename(f.Name(), s.path)
-	}
-	if err != nil {
+	if err = atomicfile.WriteFile(s.path, data, 0o600); err != nil {
 		return errors.New(i18n.T("Could not save the NetEase account file"))
 	}
 	s.state = next

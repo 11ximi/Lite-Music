@@ -198,11 +198,19 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 			// 升级设置沿用 lite-wsl 的布局：自动检查、自动安装两个开关，
 			// 下方版本检查行同排显示当前版本、状态与「检查更新」按钮。
 			// 开发版与包管理器安装的版本不能自更新，整块内容都不出现。
+			if autoStartSupported {
+				g.row(T("Start with Windows"), T("Open Lite Music when you sign in"), func() {
+					a.settingsAutoStart(pal)
+				}, settingsRowToggleOption())
+			}
 			if !a.upd.unsupported {
 				g.row(T("Automatic Checks"), T("Checks signed stable releases from GitHub."), func() {
 					a.settingsSwitch(pal, "auto-check", T("Automatic Checks"), func() bool { return !s.NoAutoUpdate },
 						func() bool { return a.upd.unsupported }, func(on bool) {
 							s.NoAutoUpdate = !on
+							if a.updCtrl != nil {
+								a.updCtrl.SetAutoCheck(on)
+							}
 							a.changed()
 							if on {
 								a.checkUpdates(false)
@@ -213,6 +221,9 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 					a.settingsSwitch(pal, "auto-install", T("Automatic Install"), func() bool { return !s.NoAutoInstall },
 						func() bool { return a.upd.unsupported }, func(on bool) {
 							s.NoAutoInstall = !on
+							if a.updCtrl != nil {
+								a.updCtrl.SetAutoInstall(on)
+							}
 							a.changed()
 							if on {
 								a.downloadUpdate()

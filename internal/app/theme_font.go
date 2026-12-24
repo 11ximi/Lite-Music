@@ -1,76 +1,34 @@
 package app
 
 import (
-	"runtime"
-	"sort"
-	"strings"
-	"unicode"
-
+	kittheme "github.com/11ximi/lite-kit/theme"
 	"github.com/egoist/mygo/ui"
 )
 
-const uiFallbackFont = "MiSans, HarmonyOS Sans SC, PingFang SC, Noto Sans SC, Source Han Sans CN, Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Noto Sans CJK SC, sans-serif"
+const uiFallbackFont = kittheme.DefaultUIFontStack
 
 func validInterfaceFont(name string) bool {
-	name = strings.TrimSpace(name)
-	if len(name) > 64 {
-		return false
-	}
-	for _, r := range name {
-		if unicode.IsControl(r) || r == '"' || r == '\'' || r == ',' || r == ';' {
-			return false
-		}
-	}
-	return true
+	return kittheme.ValidFontFamily(name)
 }
 
 func interfaceFontStack(raw string) string {
-	return interfaceFontStackFor(runtime.GOOS, raw)
+	return kittheme.UIFontStack(raw)
 }
 
 func interfaceFontStackFor(goos, raw string) string {
-	custom := strings.TrimSpace(raw)
-	if custom == "" {
-		// Windows matches lite-wsl's MiSans-first stack; other platforms keep
-		// MyGo's platform default so Linux tests and native shells keep their
-		// existing text metrics.
-		if goos == "windows" {
-			return uiFallbackFont
-		}
-		return ""
-	}
-	if !validInterfaceFont(custom) {
-		return ""
-	}
-	return custom + ", " + uiFallbackFont
+	return kittheme.UIFontStackFor(goos, raw)
 }
 
 func (a *app) interfaceFontChoices() []string {
 	if a.fontChoicesLoaded {
 		return a.fontChoices
 	}
-	seen := map[string]bool{}
-	choices := make([]string, 0)
-	add := func(name string) {
-		name = strings.TrimSpace(name)
-		if name == "" || !validInterfaceFont(name) {
-			return
-		}
-		key := strings.ToLower(name)
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		choices = append(choices, name)
+	families := ui.FontFamilies()
+	installed := make([]string, 0, len(families))
+	for _, family := range families {
+		installed = append(installed, family.Name)
 	}
-	add(a.settings.InterfaceFont)
-	for _, family := range ui.FontFamilies() {
-		add(family.Name)
-	}
-	sort.SliceStable(choices, func(i, j int) bool {
-		return strings.ToLower(choices[i]) < strings.ToLower(choices[j])
-	})
-	a.fontChoices = choices
+	a.fontChoices = kittheme.NormalizeFontChoices(a.settings.InterfaceFont, installed)
 	a.fontChoicesLoaded = true
-	return choices
+	return a.fontChoices
 }

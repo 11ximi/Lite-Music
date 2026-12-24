@@ -9,6 +9,15 @@ import (
 	"testing"
 )
 
+func TestRunKeepsBuildAliasAndNotesArity(t *testing.T) {
+	if err := run([]string{"build"}); err == nil || !strings.Contains(err.Error(), "usage:") {
+		t.Fatalf("build alias missing: %v", err)
+	}
+	if err := run([]string{"notes", "0.1.0", "extra"}); err == nil || !strings.Contains(err.Error(), "at most one") {
+		t.Fatalf("notes arity check missing: %v", err)
+	}
+}
+
 func TestMetadataAndReleaseNotes(t *testing.T) {
 	root := t.TempDir()
 	write := func(rel, content string) {

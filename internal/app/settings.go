@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/11ximi/lite-kit/atomicfile"
 	"github.com/egoist/mygo"
 
 	"github.com/11ximi/lite-music/internal/i18n"
@@ -247,25 +248,12 @@ func (s settings) save() error {
 }
 
 // writeFileAtomic 写入并替换 path；任一步失败都会删掉临时文件。
-func writeFileAtomic(path string, b []byte) (err error) {
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer func() {
-		if err != nil {
-			f.Close()
-			os.Remove(tmp)
-		}
-	}()
-	if _, err = f.Write(b); err != nil {
-		return err
-	}
-	if err = f.Close(); err != nil {
-		return err
-	}
-	return renameSettings(tmp, path)
+func writeFileAtomic(path string, b []byte) error {
+	return atomicfile.WriteFileWith(path, b, atomicfile.Options{
+		DirPerm:  0o700,
+		FilePerm: 0o600,
+		Rename:   renameSettings,
+	})
 }
 
 // applyAppearance 应用浅色、深色或跟随系统，仅在变化时重绘所有窗口。

@@ -13,8 +13,8 @@ func TestWindowsInstallerScriptIsThinShell(t *testing.T) {
 	c.Windows.DisplayName = "Lite Music"
 	c.Windows.InstallDirName = "LiteMusic"
 	entries := []installerEntry{
-		{path: `C:\stage\licenses`, dir: true},
-		{path: `C:\stage\LiteMusic.exe`},
+		{Path: `C:\stage\licenses`, Dir: true},
+		{Path: `C:\stage\LiteMusic.exe`},
 	}
 	script := windowsInstallerScript(c, `D:\out\lite-music-setup-0.5.1-amd64.exe`, entries)
 	for _, want := range []string{
@@ -84,7 +84,7 @@ func TestInstallerEntriesFollowManifest(t *testing.T) {
 	}
 	var rels []string
 	for _, e := range entries {
-		rel, err := filepath.Rel(buildDir, e.path)
+		rel, err := filepath.Rel(buildDir, e.Path)
 		if err != nil {
 			t.Fatal(err)
 		}

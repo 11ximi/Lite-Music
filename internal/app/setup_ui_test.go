@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -69,6 +70,15 @@ func setupTester(t *testing.T, u *setupUI, dark bool) *ui.Tester {
 	return newTesterWith(t, func() { u.view(ui.Current()) }, setupWindowWidth, setupWindowHeight, ui.TesterOptions{Dark: dark})
 }
 
+func setupSwitch(t *testing.T, tt *ui.Tester, label string) ui.AccessInfo {
+	t.Helper()
+	info, ok := tt.AccessByRole(ui.RoleSwitch, label)
+	if !ok {
+		t.Fatalf("switch %q missing: %v", label, tt.Texts())
+	}
+	return info
+}
+
 func TestSetupInstallFlow(t *testing.T) {
 	eng := &fakeSetupEngine{dir: filepath.Join(t.TempDir(), "LiteMusic")}
 	u, closed := setupTestUI(t, setup.Options{
@@ -83,15 +93,16 @@ func TestSetupInstallFlow(t *testing.T) {
 	if !tt.HasText("Install Lite Music") || !tt.HasText("Install location") {
 		t.Fatalf("install page did not render: %v", tt.Texts())
 	}
-	if !tt.Checked("Create a desktop shortcut") || !tt.Checked("Create a Start menu shortcut") {
+	if !setupSwitch(t, tt, "Desktop shortcut").Checked || !setupSwitch(t, tt, "Start menu shortcut").Checked {
 		t.Fatal("interactive install should check both shortcut options by default")
 	}
-	if err := tt.Click("Create a desktop shortcut"); err != nil {
-		t.Fatal(err)
+	if setupSwitch(t, tt, "Start with Windows").Checked {
+		t.Fatal("auto-start should be off by default")
 	}
-	tt.Frame()
-	if !tt.Checked("Create a Start menu shortcut") || u.desktop.Peek() {
-		t.Fatal("desktop shortcut checkbox did not toggle independently")
+	tt.ClickAt(setupSwitch(t, tt, "Desktop shortcut").Bounds.Center())
+	settled(tt)
+	if !setupSwitch(t, tt, "Start menu shortcut").Checked || u.desktop.Peek() {
+		t.Fatal("desktop shortcut switch did not toggle independently")
 	}
 	if err := tt.Click("Install"); err != nil {
 		t.Fatal(err)
@@ -101,13 +112,13 @@ func TestSetupInstallFlow(t *testing.T) {
 		t.Fatalf("install was called %d times", len(eng.installs))
 	}
 	got := eng.installs[0]
-	if got.Dir != eng.dir || got.Source != u.opts.Source || got.Desktop || !got.StartMenu {
+	if got.Dir != eng.dir || got.Source != u.opts.Source || got.Desktop || !got.StartMenu || !got.AutoStartSet || got.AutoStart {
 		t.Fatalf("unexpected install options: %+v", got)
 	}
 	if eng.progressAt != 2 {
 		t.Fatalf("progress callbacks: %d", eng.progressAt)
 	}
-	if !tt.HasText("Lite Music is ready") || !tt.Checked("Launch Lite Music") {
+	if !tt.HasText("Lite Music is ready") || !setupSwitch(t, tt, "Launch Lite Music").Checked {
 		t.Fatalf("done page did not render: %v", tt.Texts())
 	}
 	if err := tt.Click("Finish"); err != nil {
@@ -162,6 +173,58 @@ func TestSetupUpgradeAndDirectoryChange(t *testing.T) {
 	if !tt.HasText("Install Lite Music") {
 		t.Fatalf("page did not switch to a fresh install: %v", tt.Texts())
 	}
+	// 选磁盘根目录时应自动落到根下的 LiteMusic 子目录，而不是报路径无效。
+	if err := tt.Click("Change…"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	root := string(filepath.Separator)
+	if runtime.GOOS == "windows" {
+		root = `D:\`
+	}
+	picks[2](root, nil)
+	tt.Frame()
+	if u.dir != filepath.Join(root, setup.InstallDirName) || u.errMsg != "" {
+		t.Fatalf("root folder was not resolved: dir=%q err=%q", u.dir, u.errMsg)
+	}
+}
+
+func TestSetupAutoStartFollowsInstallState(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "LiteMusic")
+	eng := &fakeSetupEngine{dir: dir}
+	fresh, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+	fresh.dir = dir
+	fresh.autoStartEnabled = func() bool { return true }
+	fresh.refreshInstallState()
+	fresh.initAutoStart()
+	if fresh.autoStart.Peek() {
+		t.Fatal("fresh install should not inherit an old auto-start entry")
+	}
+
+	u, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+	u.dir = dir
+	u.isInstalled = func(string) bool { return true }
+	u.refreshInstallState()
+	u.autoStartEnabled = func() bool { return true }
+	u.initAutoStart()
+	tt := setupTester(t, u, false)
+	settled(tt)
+	if !setupSwitch(t, tt, "Start with Windows").Checked {
+		t.Fatal("update should reflect the existing auto-start entry")
+	}
+	tt.ClickAt(setupSwitch(t, tt, "Start with Windows").Bounds.Center())
+	settled(tt)
+	if err := tt.Click("Update"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(eng.installs) != 1 {
+		t.Fatalf("install was called %d times", len(eng.installs))
+	}
+	got := eng.installs[0]
+	if !got.AutoStartSet || got.AutoStart {
+		t.Fatalf("auto-start toggle was not passed through: %+v", got)
+	}
 }
 
 func TestSetupProcessConflictAndRetry(t *testing.T) {
@@ -204,15 +267,13 @@ func TestSetupUninstallOptions(t *testing.T) {
 	if !tt.HasText("Uninstall Lite Music") || !tt.HasText("Your music files are never deleted.") {
 		t.Fatalf("uninstall page did not render: %v", tt.Texts())
 	}
-	if tt.Checked("Also delete my settings and cache") {
+	if setupSwitch(t, tt, "Also delete settings and cache").Checked {
 		t.Fatal("deleting user data must be off by default")
 	}
-	if err := tt.Click("Also delete my settings and cache"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if !tt.Checked("Also delete my settings and cache") {
-		t.Fatal("remove data checkbox did not toggle")
+	tt.ClickAt(setupSwitch(t, tt, "Also delete settings and cache").Bounds.Center())
+	settled(tt)
+	if !setupSwitch(t, tt, "Also delete settings and cache").Checked {
+		t.Fatal("remove data switch did not toggle")
 	}
 	if err := tt.Click("Uninstall"); err != nil {
 		t.Fatal(err)
@@ -228,6 +289,52 @@ func TestSetupUninstallOptions(t *testing.T) {
 	if !*closed {
 		t.Fatal("successful uninstall handoff should close the uninstaller")
 	}
+	// 主动关闭必须放行窗口关闭事件，否则真实窗口会卡在卸载页无法退出。
+	if u.busy || u.preventClose() {
+		t.Fatalf("successful uninstall left close blocked: busy=%v closed=%v", u.busy, u.closed)
+	}
+}
+
+// 卸载进行中展示进度占位且禁止关闭；完成后主动关闭，不再被 busy 状态拦截。
+func TestSetupUninstallBusyStateAndCloseGuard(t *testing.T) {
+	release := make(chan struct{})
+	base := &fakeSetupEngine{dir: filepath.Join(t.TempDir(), "LiteMusic")}
+	u, closed := setupTestUI(t, setup.Options{Mode: setup.ModeUninstall}, base)
+	u.dir = base.dir
+	u.eng = &blockingUninstallEngine{fakeSetupEngine: base, release: release}
+	posted := make(chan func(), 4)
+	u.post = func(fn func()) { posted <- fn }
+	u.runAsync = func(fn func()) { go fn() }
+	tt := setupTester(t, u, false)
+	settled(tt)
+
+	if err := tt.Click("Uninstall"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Removing Lite Music…") || !u.busy || !u.preventClose() || *closed {
+		t.Fatalf("running uninstall should show busy view and block close: busy=%v texts=%v", u.busy, tt.Texts())
+	}
+	close(release)
+	select {
+	case fn := <-posted:
+		fn()
+	case <-time.After(2 * time.Second):
+		t.Fatal("uninstall did not finish")
+	}
+	if !*closed || u.busy || u.preventClose() {
+		t.Fatalf("finished uninstall should close and allow window close: closed=%v busy=%v", *closed, u.busy)
+	}
+}
+
+type blockingUninstallEngine struct {
+	*fakeSetupEngine
+	release chan struct{}
+}
+
+func (b *blockingUninstallEngine) HandOffUninstall(opts setup.Options) error {
+	<-b.release
+	return b.fakeSetupEngine.HandOffUninstall(opts)
 }
 
 func TestSetupUninstallConflictAndLaunchError(t *testing.T) {
@@ -289,29 +396,97 @@ func TestSetupUIFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip()
 	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	for _, dark := range []bool{false, true} {
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
 		eng := &fakeSetupEngine{dir: filepath.Join(t.TempDir(), "LiteMusic")}
 		u, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
 		u.dir = eng.dir
 		tt := setupTester(t, u, dark)
 		settled(tt)
-		name := "setup-install-light.png"
-		if dark {
-			name = "setup-install-dark.png"
-		}
-		saveFrame(t, dir, name, tt.Image())
+		saveFrame(t, dir, "setup-install-"+theme+".png", tt.Image())
 		tt.Close()
 
 		u2, _ := setupTestUI(t, setup.Options{Mode: setup.ModeUninstall}, &fakeSetupEngine{dir: eng.dir})
 		u2.dir = eng.dir
 		tt2 := setupTester(t, u2, dark)
 		settled(tt2)
-		name = "setup-uninstall-light.png"
-		if dark {
-			name = "setup-uninstall-dark.png"
-		}
-		saveFrame(t, dir, name, tt2.Image())
+		saveFrame(t, dir, "setup-uninstall-"+theme+".png", tt2.Image())
 		tt2.Close()
+
+		u2b, _ := setupTestUI(t, setup.Options{Mode: setup.ModeUninstall}, &fakeSetupEngine{dir: eng.dir})
+		u2b.dir = eng.dir
+		u2b.busy = true
+		u2b.progress.Set(-1)
+		u2b.progressText.Set(i18n.T("Removing Lite Music…"))
+		tt2b := setupTester(t, u2b, dark)
+		settled(tt2b)
+		saveFrame(t, dir, "setup-uninstall-busy-"+theme+".png", tt2b.Image())
+		tt2b.Close()
+
+		u3, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+		u3.dir = eng.dir
+		u3.stage = setupStageBusy
+		u3.busy = true
+		u3.progress.Set(0.42)
+		u3.progressText.Set(i18n.T("Copying files…"))
+		tt3 := setupTester(t, u3, dark)
+		settled(tt3)
+		saveFrame(t, dir, "setup-busy-"+theme+".png", tt3.Image())
+		tt3.Close()
+
+		u4, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+		u4.dir = eng.dir
+		u4.stage = setupStageDone
+		tt4 := setupTester(t, u4, dark)
+		settled(tt4)
+		saveFrame(t, dir, "setup-done-"+theme+".png", tt4.Image())
+		tt4.Close()
+
+		u5, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+		u5.dir = eng.dir
+		u5.errMsg = i18n.T("Choose a valid install folder.")
+		tt5 := setupTester(t, u5, dark)
+		settled(tt5)
+		saveFrame(t, dir, "setup-error-"+theme+".png", tt5.Image())
+		tt5.Close()
+
+		u6, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+		u6.dir = eng.dir
+		u6.isInstalled = func(string) bool { return true }
+		u6.refreshInstallState()
+		u6.autoStartEnabled = func() bool { return true }
+		u6.initAutoStart()
+		tt6 := setupTester(t, u6, dark)
+		settled(tt6)
+		saveFrame(t, dir, "setup-update-"+theme+".png", tt6.Image())
+		tt6.Close()
 	}
+
+	eng := &fakeSetupEngine{dir: filepath.Join(t.TempDir(), "LiteMusic")}
+	uc, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+	uc.dir = eng.dir
+	i18n.SetLanguage(i18n.Chinese)
+	ttc := setupTester(t, uc, true)
+	settled(ttc)
+	saveFrame(t, dir, "setup-install-zh-dark.png", ttc.Image())
+	ttc.Close()
+
+	ud, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
+	ud.dir = eng.dir
+	ud.isInstalled = func(string) bool { return true }
+	ud.refreshInstallState()
+	ud.autoStartEnabled = func() bool { return true }
+	ud.initAutoStart()
+	i18n.SetLanguage(i18n.Chinese)
+	ttd := setupTester(t, ud, false)
+	settled(ttd)
+	saveFrame(t, dir, "setup-update-zh-light.png", ttd.Image())
+	ttd.Close()
 	_ = time.Second
 }

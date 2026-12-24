@@ -7,33 +7,31 @@ import (
 	"strings"
 	"time"
 
+	kitupdater "github.com/11ximi/lite-kit/updater"
 	"github.com/egoist/mygo"
 )
 
-// 自动更新：启动片刻后检查稳定版，之后每六小时一次；发现新版本就在后台下载并安装为
-// 下次启动的版本。播放不中断，也不自动重启；健康时界面保持安静，只有下载中、等待重启
-// 或手动检查失败才提示。更新包由 MyGo 校验签名后才替换应用文件。
+// 自动更新：底层复用 github.com/11ximi/lite-kit/updater 状态机。
+// 启动片刻后检查稳定版，之后每六小时一次；发现新版本就在后台下载并安装为
+// 下次启动的版本。播放不中断，也不自动重启；健康时界面保持安静。
 const (
-	updateFirstCheck = 15 * time.Second
-	updateInterval   = 6 * time.Hour
-	// 检查只需覆盖元数据请求与重试；下载可能要经过慢速代理，不能与检查共用短超时。
-	// MyGo 更新器自身会对响应头和传输停滞设超时并重试，这里只留足够宽的总预算。
-	updateCheckTimeout   = 90 * time.Second
-	updateInstallTimeout = 30 * time.Minute
+	updateFirstCheck     = kitupdater.DefaultFirstCheckDelay
+	updateInterval       = kitupdater.DefaultCheckInterval
+	updateCheckTimeout   = kitupdater.DefaultCheckTimeout
+	updateInstallTimeout = kitupdater.DefaultInstallTimeout
 )
 
 // updateState 是自动更新的界面状态；只在主线程读写。
 type updateState struct {
-	checking    bool         // 正在检查
-	downloading bool         // 正在下载并安装
-	progress    float64      // 下载进度 0 到 1
-	version     string       // higher than the running version
-	ready       bool         // 已安装，等待重启
-	available   bool         // 已发现新版本，但自动安装关闭
-	pending     *mygo.Update // 等待手动下载安装的新版本
-	upToDate    bool         // 手动检查确认已是最新
-	err         string       // 手动检查或安装失败的原因
-	rolledBack  string       // 上个版本启动失败后回退自的版本
+	checking    bool    // 正在检查
+	downloading bool    // 正在下载并安装
+	progress    float64 // 下载进度 0 到 1
+	version     string  // higher than the running version
+	ready       bool    // 已安装，等待重启
+	available   bool    // 已发现新版本，但自动安装关闭
+	upToDate    bool    // 手动检查确认已是最新
+	err         string  // 手动检查或安装失败的原因
+	rolledBack  string  // 上个版本启动失败后回退自的版本
 	checkedAt   time.Time
 	unsupported bool // 开发版或包管理器安装的版本不能自更新
 	relaunching bool // 正在请求重启以应用更新
@@ -50,27 +48,115 @@ var (
 	updateRolledBack = func() string { return mygo.Updater.RolledBack() }
 )
 
+type musicUpdateProvider struct{}
+
+func (musicUpdateProvider) Enabled() bool      { return updateEnabled() }
+func (musicUpdateProvider) RolledBack() string { return updateRolledBack() }
+
+func (musicUpdateProvider) Check(ctx context.Context) (*kitupdater.Candidate, error) {
+	up, err := updateCheck(ctx)
+	if err != nil || up == nil {
+		return nil, err
+	}
+	return &kitupdater.Candidate{
+		Version: up.Version,
+		Notes:   up.Notes,
+		Install: func(ctx context.Context, progress func(done, total int64)) error {
+			return updateInstall(ctx, up, progress)
+		},
+	}, nil
+}
+
+func (a *app) ensureUpdater() *kitupdater.Controller {
+	if a.updCtrl != nil {
+		return a.updCtrl
+	}
+	a.updCtrl = kitupdater.New(kitupdater.Options{
+		Provider:         musicUpdateProvider{},
+		AutoCheck:        !a.settings.NoAutoUpdate,
+		AutoInstall:      !a.settings.NoAutoInstall,
+		FirstCheckDelay:  updateFirstCheck,
+		CheckInterval:    updateInterval,
+		CheckTimeout:     updateCheckTimeout,
+		InstallTimeout:   updateInstallTimeout,
+		ProgressThrottle: kitupdater.DefaultProgressThrottle,
+		Dispatch:         a.post,
+		IsBusy:           func() bool { return a.quitting || (a.pl != nil && a.pl.Playing()) },
+		OnChange:         a.applyUpdateSnapshot,
+		OnError: func(s kitupdater.Snapshot) {
+			if a.upd.err != "" {
+				a.updateToast(a.upd.err, true)
+			}
+		},
+		OnInstalled: func(s kitupdater.Snapshot) {
+			a.updateToast(Tf("Lite Music %s is installed. It starts when Lite Music restarts.", s.Version), false)
+		},
+		OnRelaunch: a.restartForUpdate,
+	})
+	return a.updCtrl
+}
+
+func (a *app) applyUpdateSnapshot(s kitupdater.Snapshot) {
+	a.upd.rolledBack = s.RolledBack
+	a.upd.unsupported = s.State == kitupdater.StateUnsupported
+	a.upd.checking = s.State == kitupdater.StateChecking
+	a.upd.downloading = s.State == kitupdater.StateDownloading
+	a.upd.available = s.State == kitupdater.StateAvailable
+	a.upd.ready = s.State == kitupdater.StateReady || s.State == kitupdater.StateWaiting
+	a.upd.upToDate = s.State == kitupdater.StateUpToDate
+	if s.Version != "" {
+		a.upd.version = s.Version
+	}
+	if !s.CheckedAt.IsZero() {
+		a.upd.checkedAt = s.CheckedAt
+	}
+	if s.State == kitupdater.StateDownloading {
+		if s.Progress >= 0 {
+			a.upd.progress = s.Progress
+		} else {
+			a.upd.progress = 0
+		}
+	} else if a.upd.ready {
+		a.upd.progress = 1
+	} else {
+		a.upd.progress = 0
+	}
+	if s.State == kitupdater.StateError && s.Err != nil {
+		if s.Version != "" {
+			log.Printf("installing update %s: %v", s.Version, s.Err)
+			a.upd.err = Tf("Couldn't install the update to %s.", s.Version)
+		} else {
+			log.Printf("checking for updates: %v", s.Err)
+			a.upd.err = T("Couldn't check for updates.")
+		}
+	} else {
+		a.upd.err = ""
+	}
+	a.bumpUpdate()
+	a.updateMenu()
+}
+
 // startUpdates 在窗口就绪后启动后台检查；开发版和包管理器安装的版本不检查。
 func (a *app) startUpdates() {
-	a.upd.rolledBack = updateRolledBack()
-	if !updateEnabled() {
-		a.upd.unsupported = true
-		a.bumpUpdate()
+	ctrl := a.ensureUpdater()
+	snap := ctrl.Snapshot()
+	a.applyUpdateSnapshot(snap)
+	if snap.State == kitupdater.StateUnsupported {
 		return
 	}
 	mygo.Updater.SetPrereleases(false)
-	go a.updateLoop()
+	ctx, cancel := context.WithCancel(context.Background())
+	a.updCancel = cancel
+	ctrl.Start(ctx)
 }
 
-// updateLoop 在首次检查后按固定间隔检查；自动更新被关闭时跳过本轮。
-// 定时器回调不在主线程，必须通过 post 回到主线程读写 updateState 与设置。
-func (a *app) updateLoop() {
-	timer := time.NewTimer(updateFirstCheck)
-	defer timer.Stop()
-	for {
-		<-timer.C
-		a.post(a.backgroundCheck)
-		timer.Reset(updateInterval)
+func (a *app) stopUpdates() {
+	if a.updCancel != nil {
+		a.updCancel()
+		a.updCancel = nil
+	}
+	if a.updCtrl != nil {
+		a.updCtrl.Close()
 	}
 }
 
@@ -84,16 +170,12 @@ func (a *app) backgroundCheck() {
 
 // downloadUpdate 开始下载并安装已发现的新版本；自动安装关闭时由按钮触发。
 func (a *app) downloadUpdate() {
-	if a.upd.checking || a.upd.downloading || a.upd.ready || !a.upd.available || a.upd.pending == nil {
+	if a.upd.checking || a.upd.downloading || a.upd.ready || !a.upd.available {
 		return
 	}
-	up := a.upd.pending
-	a.upd.available, a.upd.pending = false, nil
-	a.upd.downloading, a.upd.progress, a.upd.err = true, 0, ""
-	a.upd.upToDate = false
-	a.bumpUpdate()
-	a.updateMenu()
-	go a.installUpdate(up, true)
+	ctrl := a.ensureUpdater()
+	ctrl.SetAutoInstall(!a.settings.NoAutoInstall)
+	ctrl.Download()
 }
 
 // tryAutoRestart 在自动安装开启且没有播放任务时重启应用应用更新；播放中等待停止。
@@ -101,7 +183,12 @@ func (a *app) tryAutoRestart() {
 	if a.settings.NoAutoInstall || !a.upd.ready || a.upd.relaunching || a.quitting {
 		return
 	}
-	if a.pl.Playing() {
+	if a.pl != nil && a.pl.Playing() {
+		return
+	}
+	if a.updCtrl != nil {
+		a.updCtrl.SetAutoInstall(true)
+		a.updCtrl.ResumeAuto()
 		return
 	}
 	a.restartForUpdate()
@@ -110,96 +197,13 @@ func (a *app) tryAutoRestart() {
 // checkUpdates 检查新版本，有则下载并安装。manual 表示用户亲自要求的检查：
 // 只有它报告失败或已是最新，后台检查失败时保持安静。
 func (a *app) checkUpdates(manual bool) {
-	if a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available {
+	if a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available || a.upd.unsupported {
 		return
 	}
-	if a.upd.unsupported {
-		return
-	}
-	a.upd.checking, a.upd.err, a.upd.upToDate = true, "", false
-	a.bumpUpdate()
-	a.updateMenu()
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), updateCheckTimeout)
-		defer cancel()
-		up, err := updateCheck(ctx)
-		a.post(func() {
-			a.upd.checking = false
-			if err != nil {
-				log.Printf("checking for updates: %v", err)
-				a.bumpUpdate()
-				a.updateMenu()
-				if manual {
-					a.upd.err = T("Couldn't check for updates.")
-					a.updateToast(a.upd.err, true)
-				}
-				return
-			}
-			a.upd.checkedAt = time.Now()
-			if up == nil {
-				if manual {
-					a.upd.upToDate = true
-				}
-				a.bumpUpdate()
-				a.updateMenu()
-				return
-			}
-			a.upd.upToDate = false
-			a.upd.version = up.Version
-			if a.settings.NoAutoInstall {
-				a.upd.available, a.upd.pending = true, up
-				a.bumpUpdate()
-				a.updateMenu()
-				return
-			}
-			a.upd.downloading, a.upd.progress = true, 0
-			a.bumpUpdate()
-			a.updateMenu()
-			go a.installUpdate(up, manual)
-		})
-	}()
-}
-
-// installUpdate 下载并安装 up；进度回到主线程刷新，等待用户重启后生效。
-func (a *app) installUpdate(up *mygo.Update, manual bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), updateInstallTimeout)
-	defer cancel()
-	var lastPost time.Time
-	err := updateInstall(ctx, up, func(done, total int64) {
-		if total <= 0 {
-			return
-		}
-		f := float64(done) / float64(total)
-		if time.Since(lastPost) < 100*time.Millisecond && f < 1 {
-			return
-		}
-		lastPost = time.Now()
-		a.post(func() {
-			a.upd.progress = f
-			a.bumpUpdate()
-		})
-	})
-	a.post(func() {
-		a.upd.downloading, a.upd.progress = false, 0
-		if err != nil {
-			log.Printf("installing update %s: %v", up.Version, err)
-			a.upd.err = Tf("Couldn't install the update to %s.", up.Version)
-			a.bumpUpdate()
-			a.updateMenu()
-			if manual {
-				a.updateToast(a.upd.err, true)
-			}
-			return
-		}
-		a.upd.ready, a.upd.version = true, up.Version
-		a.upd.available, a.upd.pending, a.upd.upToDate = false, nil, false
-		a.bumpUpdate()
-		a.updateMenu()
-		if manual {
-			a.updateToast(Tf("Lite Music %s is installed. It starts when Lite Music restarts.", up.Version), false)
-		}
-		a.tryAutoRestart()
-	})
+	ctrl := a.ensureUpdater()
+	ctrl.SetAutoCheck(!a.settings.NoAutoUpdate)
+	ctrl.SetAutoInstall(!a.settings.NoAutoInstall)
+	ctrl.Check(manual)
 }
 
 // restartForUpdate 保存会话后重启进入已安装的新版本。
@@ -223,7 +227,6 @@ func (a *app) updateToast(msg string, isErr bool) {
 	a.showToast(msg, isErr)
 }
 
-// updateStatus 返回设置页状态行：文字、是否为错误、是否有进度。
 func appVersion() string {
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
 		return v
@@ -234,6 +237,7 @@ func appVersion() string {
 // Version 返回当前构建版本，安装器写入注册表时使用。
 func Version() string { return appVersion() }
 
+// updateStatus 返回设置页状态行：文字、是否为错误、是否有进度。
 func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 	switch {
 	case a.upd.unsupported:
@@ -252,16 +256,16 @@ func (a *app) updateStatus() (text string, bad, busy bool, progress float64) {
 		return a.upd.err, true, false, 0
 	case a.upd.rolledBack != "":
 		return Tf("Version %s couldn't start, so Lite Music went back to %s.", a.upd.rolledBack, appVersion()), true, false, 0
+	default:
+		return "", false, false, 0
 	}
-	return "", false, false, 0
 }
 
 // updateMenu 在状态变化时重建菜单，让唯一的入口说当前能做什么。
 func (a *app) updateMenu() {
-	if a.win == nil { // 测试中没有原生菜单
-		return
+	if a.win != nil {
+		a.setMenu()
 	}
-	a.setMenu()
 }
 
 // updateProgressLabel 把当前进度格式化为百分比文字。

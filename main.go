@@ -21,7 +21,12 @@ func main() {
 	}
 	mygo.App.SetName(name)
 	// 安装器与卸载器只在显式参数下进入，正常启动不承担任何额外开销。
-	if opts, ok, err := setup.Parse(os.Args[1:]); ok || err != nil {
+	// 安装目录里的 Uninstall.exe 是主程序副本，按文件名直接进入卸载界面。
+	args := os.Args[1:]
+	if setup.IsUninstallerName(os.Args[0]) {
+		args = append([]string{"--uninstall"}, args...)
+	}
+	if opts, ok, err := setup.Parse(args); ok || err != nil {
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
