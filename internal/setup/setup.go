@@ -96,8 +96,22 @@ func (b systemBridge) WaitProcessExit(pid int, timeout time.Duration) {
 }
 func (b systemBridge) ScheduleDelete(path string) error { return b.s.ScheduleDelete(path) }
 func (b systemBridge) UserDataDirs() []string           { return b.s.UserDataDirs() }
-func (b systemBridge) ReadAutoStart() (bool, bool)      { return b.s.AutoStartEnabled(), false }
-func (b systemBridge) SetAutoStart(exe string, enabled, _ bool) error {
+
+type silentAutoStartSystem interface {
+	ReadAutoStart() (enabled, silent bool)
+	SetAutoStartWithSilent(exe string, enabled, silent bool) error
+}
+
+func (b systemBridge) ReadAutoStart() (bool, bool) {
+	if s, ok := b.s.(silentAutoStartSystem); ok {
+		return s.ReadAutoStart()
+	}
+	return b.s.AutoStartEnabled(), false
+}
+func (b systemBridge) SetAutoStart(exe string, enabled, silent bool) error {
+	if s, ok := b.s.(silentAutoStartSystem); ok {
+		return s.SetAutoStartWithSilent(exe, enabled, silent)
+	}
 	return b.s.SetAutoStart(exe, enabled)
 }
 
@@ -135,6 +149,7 @@ func Config() kitsetup.Config {
 		LegacyUninstallIDs:  []string{LegacyUninstID},
 		LegacyShortcutNames: []string{"Lite.lnk"},
 		DefaultManifest:     []string{AppExeName, "licenses"},
+		AutoStartSilentFlag: kitplatform.DefaultSilentFlag,
 	}
 }
 
@@ -199,13 +214,28 @@ func WriteManifest(dir string, entries []string) error {
 }
 func withinDir(dir, exe string) bool { return kitsetup.WithinDir(dir, exe) }
 
+// ReadAutoStart queries the Windows current-user Run entry for Lite Music and
+// reports whether autostart is enabled and whether it carries --minimized.
+func ReadAutoStart() (enabled, silent bool) {
+	return kitplatform.ReadAutoStart(DisplayName, kitplatform.DefaultSilentFlag)
+}
+
 // AutoStartEnabled queries the Windows current-user Run entry for Lite Music.
 func AutoStartEnabled() bool {
-	enabled, _ := kitplatform.ReadAutoStart(DisplayName, "")
+	enabled, _ := ReadAutoStart()
 	return enabled
+}
+
+// SetAutoStartWithSilent enables (optionally with --minimized) or removes the
+// Windows current-user Run entry for Lite Music.
+func SetAutoStartWithSilent(exe string, enabled, silent bool) error {
+	if enabled && silent {
+		return kitplatform.SetAutoStart(DisplayName, exe, true, kitplatform.DefaultSilentFlag)
+	}
+	return kitplatform.SetAutoStart(DisplayName, exe, enabled)
 }
 
 // SetAutoStart enables or removes the Windows current-user Run entry for Lite Music.
 func SetAutoStart(exe string, enabled bool) error {
-	return kitplatform.SetAutoStart(DisplayName, exe, enabled)
+	return SetAutoStartWithSilent(exe, enabled, false)
 }

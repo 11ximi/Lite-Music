@@ -222,9 +222,11 @@ type app struct {
 	themeCacheOut   *ui.Theme
 	themeCachePal   palette
 
-	upd       updateState            // 自动更新状态
-	updCtrl   *kitupdater.Controller // lite-kit 自动更新状态机
-	updCancel context.CancelFunc     // 退出时停止后台检查循环
+	upd            updateState            // 自动更新状态
+	updCtrl        *kitupdater.Controller // lite-kit 自动更新状态机
+	updCancel      context.CancelFunc     // 退出时停止后台检查循环
+	updProgressSig *ui.Signal[float64]    // 细粒度下载进度信号（0..1）
+	updStageSig    *ui.Signal[string]     // 细粒度下载阶段文案信号
 
 	// 测试中由 postFn 接收主线程任务，无需真实窗口。
 	postFn func(func())
@@ -407,8 +409,44 @@ func (a *app) watchUpdate() uint64 {
 	return a.ensureUpdateRev().Get()
 }
 
+func (a *app) ensureUpdateProgressSig() *ui.Signal[float64] {
+	if a.updProgressSig == nil {
+		a.updProgressSig = ui.NewSignal(a.upd.progress)
+	}
+	return a.updProgressSig
+}
+
+func (a *app) ensureUpdateStageSig() *ui.Signal[string] {
+	if a.updStageSig == nil {
+		a.updStageSig = ui.NewSignal("")
+	}
+	return a.updStageSig
+}
+
+func (a *app) syncUpdateSignals() {
+	if a.updProgressSig != nil {
+		want := a.upd.progress
+		if !a.upd.downloading && !a.upd.ready {
+			want = 0
+		}
+		if a.updProgressSig.Peek() != want {
+			a.updProgressSig.Set(want)
+		}
+	}
+	if a.updStageSig != nil {
+		stage := ""
+		if a.upd.downloading {
+			stage = Tf("Downloading %s…", a.upd.version)
+		}
+		if a.updStageSig.Peek() != stage {
+			a.updStageSig.Set(stage)
+		}
+	}
+}
+
 // bumpUpdate 唤醒更新卡片与菜单入口，不触发整页重建。
 func (a *app) bumpUpdate() {
+	a.syncUpdateSignals()
 	rev := a.ensureUpdateRev()
 	rev.Set(rev.Peek() + 1)
 }
@@ -540,7 +578,16 @@ func (a *app) closeSources() {
 	}
 }
 
+// RunOptions 控制主应用的启动方式（例如开机静默启动仅驻留托盘）。
+type RunOptions struct {
+	Minimized bool
+}
+
 func Run() error {
+	return RunWithOptions(RunOptions{})
+}
+
+func RunWithOptions(opts RunOptions) error {
 	// 桌面播放器堆较小；限制 GC 目标与软上限，降低常驻 RSS 和碎片。
 	debug.SetGCPercent(40)
 	debug.SetMemoryLimit(48 << 20)
@@ -601,6 +648,7 @@ func Run() error {
 			Height:        780,
 			MinWidth:      880,
 			MinHeight:     580,
+			Hidden:        opts.Minimized,
 			StateKey:      "main",
 			TitleBarStyle: mygo.TitleBarHidden,
 			// 与页面边缘遮罩等高（Linux、Windows）。
@@ -612,6 +660,9 @@ func Run() error {
 			BackgroundColor:      materialBackground,
 			Content:              ui.View(a.view),
 		})
+		if opts.Minimized {
+			a.setWindowVisible(false)
+		}
 		// 先以玻璃表面创建，切换材质时无需重建窗口。
 		a.applyWindowMaterial()
 		a.setMenu()
@@ -651,6 +702,14 @@ func Run() error {
 			a.freshenHome()
 		})
 		a.applyTray()
+		if opts.Minimized {
+			if a.tray == nil {
+				// 托盘不可用时回退显示主窗口，避免静默启动后失去入口。
+				a.showMain()
+			} else {
+				hideTrimmer.Schedule()
+			}
+		}
 		if shotHook != nil {
 			shotHook(a)
 		}

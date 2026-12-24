@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/11ximi/lite-ui/languageui"
+	litetokens "github.com/11ximi/lite-ui/tokens"
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -26,30 +28,24 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 	}
 
 	add("general", T("General"), iconSliders, func(p *settingsPageBuilder) {
-		follow := T("Follow System")
-		languageNames := []string{follow}
+		languageNames := []string{T("Language"), T("Follow System")}
 		for _, l := range i18n.Languages {
 			languageNames = append(languageNames, l.Name)
 		}
 		p.group("", func(g settingsGroup) {
-			g.row(T("Language"), "", func() {
-				chosen := follow
-				for _, l := range i18n.Languages {
-					if l.Code == s.Language {
-						chosen = l.Name
-					}
-				}
-				chosenSig := ui.NewSignal(chosen)
-				a.settingsSelectBase(ui.Current(), "language", T("Language"), languageNames, chosenSig,
-					a.settingsControlWidthAttr(ui.Current(), settingsRowRegular, settingsChoiceWidthFn(languageNames)),
-					func(i int) {
-						code := i18n.System
-						if i > 0 && i-1 < len(i18n.Languages) {
-							code = i18n.Languages[i-1].Code
-						}
-						a.setLanguage(code)
-					})
-			}, settingsRowPreferred(settingsChoiceWidthFn(languageNames)))
+			g.block(strings.Join(languageNames, " "), func() {
+				pl := ui.Untrack(func() palette { return pal.Get() })
+				d := litetokens.ForMode(s.Appearance, pl.dark, s.AccentColor)
+				languageui.Row(languageui.Config{
+					Tokens:        d,
+					Lang:          i18n.Language(),
+					Title:         T("Language"),
+					IncludeSystem: true,
+					Current:       func() string { return s.Language },
+					Watch:         func() uint64 { return a.watchModel() },
+					OnChange:      func(code string) { a.setLanguage(code) },
+				})
+			})
 		})
 
 		p.group(T("Window"), func(g settingsGroup) {
@@ -199,38 +195,14 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 			// 下方版本检查行同排显示当前版本、状态与「检查更新」按钮。
 			// 开发版与包管理器安装的版本不能自更新，整块内容都不出现。
 			if autoStartSupported {
-				g.row(T("Start with Windows"), T("Open Lite Music when you sign in"), func() {
-					a.settingsAutoStart(pal)
-				}, settingsRowToggleOption())
+				g.block(T("Start with Windows")+" "+T("Open Lite Music when you sign in")+" "+T("Start minimized")+" "+T("Stay in the system tray without opening the main window"), func() {
+					a.settingsStartupBlock(pal)
+				})
 			}
 			if !a.upd.unsupported {
-				g.row(T("Automatic Checks"), T("Checks signed stable releases from GitHub."), func() {
-					a.settingsSwitch(pal, "auto-check", T("Automatic Checks"), func() bool { return !s.NoAutoUpdate },
-						func() bool { return a.upd.unsupported }, func(on bool) {
-							s.NoAutoUpdate = !on
-							if a.updCtrl != nil {
-								a.updCtrl.SetAutoCheck(on)
-							}
-							a.changed()
-							if on {
-								a.checkUpdates(false)
-							}
-						})
-				}, settingsRowToggleOption())
-				g.row(T("Automatic Install"), T("Installs signed updates and restarts; waits for running tasks."), func() {
-					a.settingsSwitch(pal, "auto-install", T("Automatic Install"), func() bool { return !s.NoAutoInstall },
-						func() bool { return a.upd.unsupported }, func(on bool) {
-							s.NoAutoInstall = !on
-							if a.updCtrl != nil {
-								a.updCtrl.SetAutoInstall(on)
-							}
-							a.changed()
-							if on {
-								a.downloadUpdate()
-							}
-						})
-				}, settingsRowToggleOption())
-				g.block(T("Version Checks")+" "+T("Current version"), func() { a.updateRow(pal) })
+				g.block(T("Automatic Checks")+" "+T("Automatic Install")+" "+T("Version Checks")+" "+T("Current version"), func() {
+					a.settingsUpdateBlock(pal)
+				})
 			}
 		})
 

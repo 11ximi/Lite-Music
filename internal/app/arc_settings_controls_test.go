@@ -27,7 +27,7 @@ func TestArcSettingsSaveFailureIsSurfacedAndCleared(t *testing.T) {
 	a.settingsPage = "appearance"
 	tt := newTesterWith(t, a.settingsView, 780, 640, ui.TesterOptions{})
 	settled(tt)
-	if err := tt.Click("#5e8bff"); err != nil {
+	if err := tt.Click("Accent #5e8bff"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -45,7 +45,7 @@ func TestArcSettingsSaveFailureIsSurfacedAndCleared(t *testing.T) {
 	}
 
 	renameSettings = old
-	if err := tt.Click("#8b7cff"); err != nil {
+	if err := tt.Click("Accent #8b7cff"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
@@ -105,7 +105,7 @@ func TestArcInterfaceFontValidationAndStack(t *testing.T) {
 	if a.settings.InterfaceFont != "" {
 		t.Fatalf("invalid font was saved: %q", a.settings.InterfaceFont)
 	}
-	if !tt.HasText(T("Invalid font family")) {
+	if !tt.HasText("Invalid font name") {
 		t.Fatalf("invalid font error missing: %q", tt.Texts())
 	}
 
@@ -125,7 +125,7 @@ func TestArcInterfaceFontValidationAndStack(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 20, Y: 20})
 	tt.Advance(10 * time.Second)
 	tt.Frame()
-	if tt.HasText(T("Invalid font family")) {
+	if tt.HasText("Invalid font name") {
 		t.Fatalf("font error stayed after a valid apply: %q", tt.Texts())
 	}
 }

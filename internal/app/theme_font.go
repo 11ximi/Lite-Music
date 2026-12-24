@@ -2,7 +2,7 @@ package app
 
 import (
 	kittheme "github.com/11ximi/lite-kit/theme"
-	"github.com/egoist/mygo/ui"
+	"github.com/11ximi/lite-ui/appearanceui"
 )
 
 const uiFallbackFont = kittheme.DefaultUIFontStack
@@ -23,12 +23,7 @@ func (a *app) interfaceFontChoices() []string {
 	if a.fontChoicesLoaded {
 		return a.fontChoices
 	}
-	families := ui.FontFamilies()
-	installed := make([]string, 0, len(families))
-	for _, family := range families {
-		installed = append(installed, family.Name)
-	}
-	a.fontChoices = kittheme.NormalizeFontChoices(a.settings.InterfaceFont, installed)
+	a.fontChoices = appearanceui.InstalledFonts(a.settings.InterfaceFont, nil)
 	a.fontChoicesLoaded = true
 	return a.fontChoices
 }

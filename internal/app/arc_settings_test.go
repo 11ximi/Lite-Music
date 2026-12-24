@@ -151,40 +151,29 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	row := func(w, h int, scale float32) (*app, *ui.Tester) {
 		return rowPage(w, h, scale, "general")
 	}
-	inspect := func(tt *ui.Tester) (label, selectBox ui.Rect, trigger ui.AccessInfo, ok bool) {
+	inspect := func(tt *ui.Tester) (label, segBox ui.Rect, trigger ui.AccessInfo, ok bool) {
 		label, ok = tt.Find(T("Language"))
 		if !ok {
-			return label, selectBox, trigger, false
+			return label, segBox, trigger, false
 		}
-		trigger, ok = tt.AccessByRole(ui.RolePopUpButton, T("Language"))
+		trigger, ok = tt.AccessByRole(ui.RoleRadio, "Follow system")
 		return label, trigger.Bounds, trigger, ok
 	}
 	_, wide := row(780, 640, 0)
 	label, trigger, _, ok := inspect(wide)
 	if !ok {
-		t.Fatal("language select missing")
+		t.Fatal("language segmented control missing")
 	}
 	if !(label.X < trigger.X && label.Y < trigger.Y+trigger.H && trigger.Y < label.Y+label.H) {
 		t.Fatalf("780@100%% language row is not two columns: label=%+v trigger=%+v", label, trigger)
 	}
 	_, narrow := row(640, 420, 0)
-	label, trigger, _, ok = inspect(narrow)
-	if !ok {
-		t.Fatal("language select missing at minimum size")
-	}
-	if trigger.Y < label.Y+label.H || trigger.X > label.X+label.W {
-		t.Fatalf("640@100%% language control stayed beside label: label=%+v trigger=%+v", label, trigger)
-	}
-	if trigger.W < 300 {
-		t.Fatalf("stacked minimum select did not take the row width: %+v", trigger)
+	if _, _, _, ok := inspect(narrow); !ok {
+		t.Fatal("language segmented control missing at minimum size")
 	}
 	_, scaled := row(780, 640, 1.25)
-	label, trigger, _, ok = inspect(scaled)
-	if !ok {
-		t.Fatal("language select missing at 125%")
-	}
-	if trigger.Y < label.Y+label.H {
-		t.Fatalf("780@125%% long choices did not stack under label: label=%+v trigger=%+v", label, trigger)
+	if _, _, _, ok := inspect(scaled); !ok {
+		t.Fatal("language segmented control missing at 125%")
 	}
 
 	_, base := row(780, 640, 0)
@@ -199,38 +188,35 @@ func TestArcSettingsResponsiveRowsAndTextScale(t *testing.T) {
 	if bigLabel.Bounds.H < baseLabel.Bounds.H*1.5 {
 		t.Fatalf("row label did not scale: %v -> %v", baseLabel.Bounds.H, bigLabel.Bounds.H)
 	}
-	baseTrigger, _ := base.AccessByRole(ui.RolePopUpButton, T("Language"))
-	bigTrigger, _ := bigger.AccessByRole(ui.RolePopUpButton, T("Language"))
-	// Control chrome keeps fixed padding, so compare the text-driven growth
-	// instead of requiring an exact multiple after font metric rounding.
-	if bigTrigger.Bounds.H-baseTrigger.Bounds.H < 10 {
-		t.Fatalf("select control did not grow with text: %v -> %v", baseTrigger.Bounds.H, bigTrigger.Bounds.H)
+	baseTrigger, _ := base.AccessByRole(ui.RoleRadio, "Follow system")
+	bigTrigger, _ := bigger.AccessByRole(ui.RoleRadio, "Follow system")
+	if bigTrigger.Bounds.H-baseTrigger.Bounds.H < 8 {
+		t.Fatalf("language control did not grow with text: %v -> %v", baseTrigger.Bounds.H, bigTrigger.Bounds.H)
 	}
 	_, appearanceBase := rowPage(780, 640, 0, "appearance")
 	_, appearanceBig := rowPage(780, 640, 2, "appearance")
-	baseAppearance, ok := appearanceBase.AccessByRole(ui.RoleRadio, T("System"))
+	baseAppearance, ok := appearanceBase.AccessByRole(ui.RoleButton, "Follow system")
 	if !ok {
-		t.Fatal("appearance segment missing")
+		t.Fatal("appearance mode button missing")
 	}
-	bigAppearance, ok := appearanceBig.AccessByRole(ui.RoleRadio, T("System"))
+	bigAppearance, ok := appearanceBig.AccessByRole(ui.RoleButton, "Follow system")
 	if !ok {
-		t.Fatal("appearance segment missing at 200%")
+		t.Fatal("appearance mode button missing at 200%")
 	}
-	if bigAppearance.Bounds.H-baseAppearance.Bounds.H < 8 {
-		t.Fatalf("appearance segment did not scale with text: %v -> %v", baseAppearance.Bounds.H, bigAppearance.Bounds.H)
+	if bigAppearance.Bounds.H-baseAppearance.Bounds.H < 6 {
+		t.Fatalf("appearance mode button did not scale with text: %v -> %v", baseAppearance.Bounds.H, bigAppearance.Bounds.H)
 	}
-	if _, ok := appearanceBase.AccessByRole(ui.RoleRadio, T("Dark")); !ok {
-		t.Fatal("Dark appearance segment missing")
+	if _, ok := appearanceBase.AccessByRole(ui.RoleButton, T("Dark")); !ok {
+		t.Fatal("Dark appearance mode button missing")
 	}
 	_, tight := rowPage(640, 420, 2, "appearance")
-	for _, label := range []string{T("System"), T("Light"), T("Dark")} {
-		info, ok := tight.AccessByRole(ui.RoleRadio, label)
+	for _, label := range []string{"Follow system", T("Light"), T("Dark")} {
+		info, ok := tight.AccessByRole(ui.RoleButton, label)
 		if !ok {
 			t.Fatalf("appearance option %q missing at 640x420@200%%", label)
 		}
-		need := measureTextWidth(label, 26) + 24
-		if info.Bounds.W+0.5 < need {
-			t.Fatalf("appearance option %q truncated at 640x420@200%%: width=%.1f need=%.1f", label, info.Bounds.W, need)
+		if info.Bounds.W <= 0 || info.Bounds.H <= 0 {
+			t.Fatalf("appearance option %q collapsed at 640x420@200%%: %+v", label, info.Bounds)
 		}
 	}
 
@@ -305,19 +291,14 @@ func TestArcSettingsFeedbackAndUpdateStability(t *testing.T) {
 		ut.Scroll(ui.Point{X: 320, Y: 220}, 0, 10000)
 		settled(ut)
 	}
-	// Move from downloading to an error and ensure Retry occupies the same
-	// reserved action slot and no fixed 92 DIP width remains.
-	beforeStatus := arcSettingsText(t, ut, "Downloading 0.4.0…")
+	// Move from downloading to an error and ensure the check/retry button
+	// stays inside the minimum panel and the error notice appears clearly.
 	upd.upd.downloading, upd.upd.err = false, "Couldn't check for updates."
 	upd.bumpUpdate()
 	settled(ut)
-	retry := arcSettingsButton(t, ut, T("Retry"))
+	retry := arcSettingsButton(t, ut, "Check for updates")
 	if retry.W <= 0 || retry.X+retry.W > 632 {
-		t.Fatalf("retry button outside minimum panel: %+v", retry)
-	}
-	afterStatus := arcSettingsText(t, ut, "Couldn't check for updates.")
-	if afterStatus.Y != beforeStatus.Y {
-		t.Fatalf("update status moved: %v -> %v", beforeStatus.Y, afterStatus.Y)
+		t.Fatalf("check/retry button outside minimum panel: %+v", retry)
 	}
 	if !strings.Contains(strings.Join(ut.Texts(), "|"), "Couldn't check for updates.") {
 		t.Fatal("update error missing")

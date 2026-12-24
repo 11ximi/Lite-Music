@@ -351,7 +351,7 @@ func TestArcSettingsSaveErrorFrames(t *testing.T) {
 		a.settings.path = filepath.Join(t.TempDir(), "settings.json")
 		a.settingsPage = "appearance"
 		tt := settingsFrameTester(t, a, 780, 640, dark, 0)
-		if err := tt.Click("#5e8bff"); err != nil {
+		if err := tt.Click("Accent #5e8bff"); err != nil {
 			t.Fatal(err)
 		}
 		tt.MoveTo(ui.Point{X: 300, Y: 400})
