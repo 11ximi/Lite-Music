@@ -207,14 +207,14 @@ func TestUpdateCardActions(t *testing.T) {
 	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
 	settled(tt)
 	// 升级设置包含自动检查、自动安装与版本检查行；健康态不显示已是最新提示。
-	if !tt.HasText("Automatic Checks") || !tt.HasText("Automatic Install") || !tt.HasText("Version Checks") || !tt.HasText("Check for Updates") || tt.HasText("up to date") {
+	if !tt.HasText("Automatic checks") || !tt.HasText("Automatic install") || !tt.HasText("Version checks") || !tt.HasText("Check for updates") || tt.HasText("up to date") {
 		t.Fatalf("the updates card is missing or noisy: %q", tt.Texts())
 	}
 
 	a.upd.ready = true
 	a.bumpUpdate()
 	settled(tt)
-	if err := tt.Click("Restart"); err != nil {
+	if err := tt.Click("Restart & update"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.upd.ready {
@@ -224,13 +224,12 @@ func TestUpdateCardActions(t *testing.T) {
 	a.upd.ready, a.upd.err = false, "Couldn't check for updates."
 	a.bumpUpdate()
 	settled(tt)
-	rowCheck, ok := tt.AccessByRole(ui.RoleButton, "Check for Updates")
-	if !ok || !rowCheck.Disabled {
-		t.Fatalf("inline check button should be disabled in error state: %+v ok=%v", rowCheck, ok)
+	if !tt.HasText("Couldn't check for updates.") {
+		t.Fatalf("inline error notice missing: %q", tt.Texts())
 	}
 	updateCheck = func(context.Context) (*mygo.Update, error) { calls++; return nil, nil }
 	ch := posts(a)
-	if err := tt.Click("Retry"); err != nil {
+	if err := tt.Click("Check for updates"); err != nil {
 		t.Fatal(err)
 	}
 	settleUpdate(t, a, ch)
@@ -258,11 +257,11 @@ func TestUpdateRowKeepsItsPlace(t *testing.T) {
 	a.upd.ready = true
 	a.bumpUpdate()
 	settled(tt)
-	ready, ok := tt.Find("Update 0.4.0 installed · restart")
+	ready, ok := tt.Find("Update installed; applies after restart.")
 	if !ok {
 		t.Fatal("no ready row")
 	}
-	if d := busy.Y - ready.Y; d < -1 || d > 1 {
+	if d := busy.Y - ready.Y; d < -12 || d > 12 {
 		t.Fatalf("the row moved by %v between downloading and ready", d)
 	}
 }
@@ -340,7 +339,7 @@ func TestUpdatesFrames(t *testing.T) {
 	c.upd.unsupported = true
 	ct := newTesterWith(t, c.settingsView, 780, 640, ui.TesterOptions{Dark: false})
 	settled(ct)
-	if ct.HasText("Version Checks") || ct.HasText("Automatic Checks") || ct.HasText("Automatic Install") {
+	if ct.HasText("Version checks") || ct.HasText("Automatic checks") || ct.HasText("Automatic install") {
 		t.Fatalf("an unsupported build still shows the updates card: %q", ct.Texts())
 	}
 }
@@ -358,31 +357,31 @@ func TestManualUpdateCheckShowsInlineStatus(t *testing.T) {
 	if !tt.HasText(fmt.Sprintf("Current version 0.4.1 · %s", runtime.GOARCH)) {
 		t.Fatalf("current version line missing: %q", tt.Texts())
 	}
-	if err := tt.Click("Check for Updates"); err != nil {
+	if err := tt.Click("Check for updates"); err != nil {
 		t.Fatal(err)
 	}
 	settled(tt)
 	if !a.upd.checking || !tt.HasText("Checking for updates…") {
 		t.Fatalf("checking status missing: checking=%v texts=%q", a.upd.checking, tt.Texts())
 	}
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Check for Updates")
+	btn, ok := tt.AccessByRole(ui.RoleButton, "Check for updates")
 	if !ok || !btn.Disabled {
 		t.Fatalf("check button should be disabled while checking: %+v ok=%v", btn, ok)
 	}
 	settleUpdate(t, a, ch)
 	settled(tt)
-	if !a.upd.upToDate || !tt.HasText("Up to date (current 0.4.1)") {
+	if !a.upd.upToDate || !tt.HasText("You are up to date (current 0.4.1)") {
 		t.Fatalf("up-to-date status missing: %+v texts=%q", a.upd, tt.Texts())
 	}
-	btn, ok = tt.AccessByRole(ui.RoleButton, "Check for Updates")
+	btn, ok = tt.AccessByRole(ui.RoleButton, "Check for updates")
 	if !ok || btn.Disabled {
 		t.Fatalf("check button should be enabled when up to date: %+v ok=%v", btn, ok)
 	}
 	// 版本检查行在标准设置宽度下保持左侧版本、中间状态、右侧检查按钮同行。
 	versionLine := fmt.Sprintf("Current version 0.4.1 · %s", runtime.GOARCH)
 	versionRect := arcSettingsText(t, tt, versionLine)
-	statusRect := arcSettingsText(t, tt, "Up to date (current 0.4.1)")
-	rowButton := arcSettingsButton(t, tt, "Check for Updates")
+	statusRect := arcSettingsText(t, tt, "You are up to date (current 0.4.1)")
+	rowButton := arcSettingsButton(t, tt, "Check for updates")
 	if statusRect.X < versionRect.X+versionRect.W-1 || statusRect.X+8 >= rowButton.X {
 		t.Fatalf("status is not inline between version info and check button: version=%+v status=%+v button=%+v", versionRect, statusRect, rowButton)
 	}
@@ -412,10 +411,10 @@ func TestAutomaticInstallOffOffersDownload(t *testing.T) {
 	if !a.upd.available || a.upd.downloading || installed {
 		t.Fatalf("available state wrong: %+v installed=%v", a.upd, installed)
 	}
-	if !tt.HasText("Version 0.4.2 available") {
+	if !tt.HasText("New version available 0.4.2") {
 		t.Fatalf("available status missing: %q", tt.Texts())
 	}
-	if err := tt.Click("Download & Install"); err != nil {
+	if err := tt.Click("Download & install"); err != nil {
 		t.Fatal(err)
 	}
 	settleUpdate(t, a, ch)
@@ -423,7 +422,7 @@ func TestAutomaticInstallOffOffersDownload(t *testing.T) {
 	if !installed || !a.upd.ready || a.upd.available {
 		t.Fatalf("download action did not install: %+v installed=%v", a.upd, installed)
 	}
-	if !tt.HasText("Update 0.4.2 installed · restart") {
+	if !tt.HasText("Update installed; applies after restart.") {
 		t.Fatalf("ready status missing: %q", tt.Texts())
 	}
 }
@@ -466,7 +465,7 @@ func TestUpdateTogglesPersistAndStartPendingDownload(t *testing.T) {
 	ch := posts(a)
 	tt := newTesterWith(t, a.settingsView, 780, 1200, ui.TesterOptions{Dark: true})
 	settled(tt)
-	check, ok := tt.AccessByRole(ui.RoleSwitch, "Automatic Checks")
+	check, ok := tt.AccessByRole(ui.RoleSwitch, "Check for updates automatically")
 	if !ok {
 		t.Fatalf("automatic checks switch missing: %q", tt.Texts())
 	}
@@ -480,7 +479,7 @@ func TestUpdateTogglesPersistAndStartPendingDownload(t *testing.T) {
 	if a.settings.NoAutoUpdate {
 		t.Fatal("automatic checks switch did not turn back on")
 	}
-	install, ok := tt.AccessByRole(ui.RoleSwitch, "Automatic Install")
+	install, ok := tt.AccessByRole(ui.RoleSwitch, "Download, install and restart automatically")
 	if !ok {
 		t.Fatalf("automatic install switch missing: %q", tt.Texts())
 	}

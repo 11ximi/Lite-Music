@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	litetokens "github.com/11ximi/lite-ui/tokens"
+	"github.com/11ximi/lite-ui/updateui"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/style"
@@ -914,6 +916,7 @@ func (a *app) settingsBody(standalone bool) {
 						).Children(func() {
 							type bodyKey struct {
 								query         string
+								appearance    string
 								accent        string
 								theme         string
 								font          string
@@ -936,6 +939,7 @@ func (a *app) settingsBody(standalone bool) {
 								q := strings.ToLower(strings.TrimSpace(a.settingsQuery))
 								k := bodyKey{
 									query:       q,
+									appearance:  a.settings.Appearance,
 									accent:      a.settings.AccentColor,
 									theme:       a.settings.ThemePreset,
 									font:        a.settings.InterfaceFont,
@@ -1353,12 +1357,12 @@ func (a *app) settingsContent(pal *ui.Signal[palette], sec settingsSection, head
 	}
 }
 
-// updateRow 按 lite-wsl 的版本检查行展示当前版本、内联状态与「检查更新」按钮；
-// 发现新版本、就绪或失败时在下方保留操作行。
-func (a *app) updateRow(pal *ui.Signal[palette]) {
-	c := ui.Current()
-	type statusKey struct {
-		rev         uint64
+// settingsUpdateBlock 复用 lite-ui/updateui 渲染软件更新区块，状态变化触发重建，
+// 下载进度通过细粒度信号就地刷新。
+func (a *app) settingsUpdateBlock(pal *ui.Signal[palette]) {
+	type updateKey struct {
+		autoCheck   bool
+		autoInstall bool
 		available   bool
 		downloading bool
 		checking    bool
@@ -1367,157 +1371,86 @@ func (a *app) updateRow(pal *ui.Signal[palette]) {
 		version     string
 		err         string
 		rolledBack  string
+		dark        bool
+		accent      string
+		lang        string
 	}
-	label := func(grow bool) {
-		attrs := []style.Attr{style.Shrink(1), style.MinWidth(0), style.Gap(2)}
-		if grow {
-			attrs = append(attrs, style.Grow(1))
+	ui.DynamicOn(func() updateKey {
+		a.watchUpdate()
+		a.watchModel()
+		p := pal.Get()
+		return updateKey{
+			autoCheck:   !a.settings.NoAutoUpdate,
+			autoInstall: !a.settings.NoAutoInstall,
+			available:   a.upd.available,
+			downloading: a.upd.downloading,
+			checking:    a.upd.checking,
+			upToDate:    a.upd.upToDate,
+			ready:       a.upd.ready,
+			version:     a.upd.version,
+			err:         a.upd.err,
+			rolledBack:  a.upd.rolledBack,
+			dark:        p.dark,
+			accent:      a.settings.AccentColor,
+			lang:        i18n.Language(),
 		}
-		ui.Column().Style(attrs...).Children(func() {
-			ui.Text(T("Version Checks")).Style(style.FontSize(libraryTextSize(13.5)), style.FontWeight(500), style.LineHeight(1.3))
-			ui.Text(func() string {
-				a.watchModel()
-				return fmt.Sprintf("%s %s · %s", T("Current version"), appVersion(), runtime.GOARCH)
-			}).Style(style.FontSize(libraryTextSize(12)), style.LineHeight(1.35),
-				style.TextColor(func() style.Color { return pal.Get().muted }))
-		})
-	}
-	statusCell := func(fill bool) {
-		ui.DynamicOn(func() statusKey {
-			rev := a.watchUpdate()
-			return statusKey{
-				rev: rev, available: a.upd.available, downloading: a.upd.downloading,
-				checking: a.upd.checking, upToDate: a.upd.upToDate, ready: a.upd.ready,
-				version: a.upd.version, err: a.upd.err, rolledBack: a.upd.rolledBack,
-			}
-		}, func(k statusKey) {
-			p := ui.Untrack(func() palette { return pal.Get() })
-			cellStyle := []style.Attr{
-				style.MinWidth(0), style.Align(style.Start),
-				style.Height(func() style.Length { return style.Px(max(float32(24), 24*textScaleNow(c))) }),
-			}
-			if fill {
-				cellStyle = append(cellStyle, style.Width(style.Fill))
-			} else {
-				cellStyle = append(cellStyle, style.Grow(1))
-			}
-			cell := ui.Box().Style(cellStyle...)
-			cell.Children(func() {
-				switch {
-				case k.available:
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
-						ui.Text(Tf("Version %s available", k.version)).Tooltip(Tf("Version %s available", k.version)).Style(
-							style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true),
-						)
-					})
-				case k.downloading:
-					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
-						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-							ui.Icon(iconDownload).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
-							text := Tf("Downloading %s…", k.version)
-							ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-							ui.Text(func() string {
-								a.watchUpdate()
-								return a.updateProgressLabel()
-							}).Style(style.FontSize(libraryTextSize(11.5)), style.FontFeatures("tnum"), style.TextColor(p.muted), style.NoShrink(true))
-						})
-						ui.Box().Style(style.Height(4), style.Radius(2), style.Width(style.Fill), style.Overflow(style.Clip), style.Background(p.hairline)).Children(func() {
-							ui.Box().Style(style.Height(4), style.Radius(2), style.Background(p.accent),
-								style.Width(func() style.Length {
-									a.watchUpdate()
-									return style.Percent(float32(a.upd.progress * 100))
-								}))
-						})
-					})
-				case k.checking:
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Spinner().Label(T("Checking for updates…")).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
-						ui.Text(T("Checking for updates…")).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.muted), style.SingleLine(true))
-					})
-				case k.upToDate:
-					text := Tf("Up to date (current %s)", appVersion())
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(p.success), style.NoShrink(true))
-						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.success), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					})
-				case k.ready:
-					text := Tf("Update %s installed · restart", k.version)
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Icon(iconCheck).Style(style.Width(14), style.Height(14), style.TextColor(p.success), style.NoShrink(true))
-						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.text), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					})
-				case k.err != "":
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Icon(iconX).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
-						ui.Text(k.err).Tooltip(k.err).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					})
-				case k.rolledBack != "":
-					text := Tf("Version %s couldn't start, so Lite Music went back to %s.", k.rolledBack, appVersion())
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-						ui.Icon(iconX).Style(style.Width(14), style.Height(14), style.TextColor(p.accent), style.NoShrink(true))
-						ui.Text(text).Tooltip(text).Style(style.FontSize(libraryTextSize(12)), style.TextColor(p.accent), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
-					})
+	}, func(k updateKey) {
+		d := litetokens.ForMode(a.settings.Appearance, k.dark, k.accent)
+		kind := updateui.KindAvailable
+		stage := ""
+		switch {
+		case k.downloading:
+			kind = updateui.KindDownloading
+			stage = Tf("Downloading %s…", k.version)
+		case k.ready:
+			kind = updateui.KindReady
+		}
+		a.syncUpdateSignals()
+		updateui.Section(updateui.Config{
+			Tokens: d,
+			Lang:   k.lang,
+			State: updateui.State{
+				AppName:        "Lite Music",
+				CurrentVersion: appVersion(),
+				Arch:           runtime.GOARCH,
+				AutoCheck:      k.autoCheck,
+				AutoInstall:    k.autoInstall,
+				Checking:       k.checking,
+				UpToDate:       k.upToDate,
+				Available:      k.available || k.downloading || k.ready,
+				Version:        k.version,
+				Kind:           kind,
+				Stage:          stage,
+				Error:          k.err,
+				RolledBack:     k.rolledBack,
+			},
+			ProgressSig: a.ensureUpdateProgressSig(),
+			StageSig:    a.ensureUpdateStageSig(),
+			OnAutoCheck: func(on bool) error {
+				a.settings.NoAutoUpdate = !on
+				if a.updCtrl != nil {
+					a.updCtrl.SetAutoCheck(on)
 				}
-			})
-		})
-	}
-	checkButton := func() ui.Element {
-		return a.settingsCompactActionButton(pal, settingsButtonGhost, "check-updates", T("Check for Updates"), iconRefresh,
-			func() bool {
-				a.watchUpdate()
-				return a.upd.checking || a.upd.downloading || a.upd.ready || a.upd.available || a.upd.err != ""
-			}, func() { a.checkUpdates(true) })
-	}
-	actionRow := func() {
-		ui.DynamicOn(func() statusKey {
-			rev := a.watchUpdate()
-			return statusKey{
-				rev: rev, available: a.upd.available, downloading: a.upd.downloading,
-				checking: a.upd.checking, upToDate: a.upd.upToDate, ready: a.upd.ready,
-				version: a.upd.version, err: a.upd.err, rolledBack: a.upd.rolledBack,
-			}
-		}, func(k statusKey) {
-			showRetry := k.err != "" && !k.checking && !k.downloading && !k.ready && !k.available
-			if !k.available && !k.ready && !showRetry {
-				return
-			}
-			p := ui.Untrack(func() palette { return pal.Get() })
-			ui.Column().Style(style.Width(style.Fill)).Children(func() {
-				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(p.hairline))
-				ui.Row().Style(style.Width(style.Fill), style.Padding(9, 16), style.Gap(8), style.Align(style.Center), style.Justify(style.End), style.Wrap(true)).Children(func() {
-					switch {
-					case k.available:
-						a.settingsActionButton(pal, settingsButtonPrimary, "download-update", T("Download & Install"), iconDownload, nil, a.downloadUpdate)
-					case k.ready:
-						a.settingsActionButton(pal, settingsButtonPrimary, "restart-update", T("Restart"), iconRefresh, nil, a.restartForUpdate)
-					default:
-						a.settingsActionButton(pal, settingsButtonPrimary, "retry-update", T("Retry"), iconRefresh, nil, func() { a.checkUpdates(true) })
-					}
-				})
-			})
-		})
-	}
-	ui.DynamicOn(func() bool {
-		return a.settingsRowInnerWidth(c) >= 480*textScaleNow(c)
-	}, func(inline bool) {
-		ui.Column().Style(style.Width(style.Fill)).Children(func() {
-			if inline {
-				ui.Row().Key("update-check-row").Style(style.Padding(10, 14), style.Gap(10), style.Align(style.Center), style.MinHeight(44)).Children(func() {
-					label(false)
-					statusCell(false)
-					checkButton()
-				})
-			} else {
-				ui.Column().Key("update-check-row").Style(style.Padding(10, 14), style.Gap(6), style.Align(style.Start), style.MinHeight(44)).Children(func() {
-					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Wrap(true)).Children(func() {
-						label(true)
-						checkButton()
-					})
-					statusCell(true)
-				})
-			}
-			actionRow()
+				a.changed()
+				if on {
+					a.checkUpdates(false)
+				}
+				return nil
+			},
+			OnAutoInstall: func(on bool) error {
+				a.settings.NoAutoInstall = !on
+				if a.updCtrl != nil {
+					a.updCtrl.SetAutoInstall(on)
+				}
+				a.changed()
+				if on {
+					a.downloadUpdate()
+				}
+				return nil
+			},
+			OnCheck:    func() { a.checkUpdates(true) },
+			OnDownload: a.downloadUpdate,
+			OnInstall:  func(bool) { a.restartForUpdate() },
 		})
 	})
 }

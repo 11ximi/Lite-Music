@@ -6,11 +6,21 @@ import (
 	"os"
 	"strings"
 
+	"github.com/11ximi/lite-kit/platform"
 	"github.com/egoist/mygo"
 
 	"github.com/11ximi/lite-music/internal/app"
 	"github.com/11ximi/lite-music/internal/setup"
 )
+
+func hasMinimizedFlag(args []string) bool {
+	for _, a := range args {
+		if strings.EqualFold(strings.TrimSpace(a), platform.DefaultSilentFlag) {
+			return true
+		}
+	}
+	return false
+}
 
 func main() {
 	// 内部程序名为 LiteMusic；运行时显示名与数据目录使用带空格的 Lite Music，
@@ -37,7 +47,7 @@ func main() {
 		}
 		return
 	}
-	if err := app.Run(); err != nil {
+	if err := app.RunWithOptions(app.RunOptions{Minimized: hasMinimizedFlag(args)}); err != nil {
 		log.Fatal(err)
 	}
 }
