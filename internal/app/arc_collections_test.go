@@ -159,7 +159,7 @@ func TestArcCollectionsGeometryAndVirtualization(t *testing.T) {
 				point := ui.Point{X: panel.X + panel.W*0.6, Y: panel.Y + panel.H*0.45}
 				for range 80 {
 					last, ok := tt.Find("Collection 0999")
-					if ok && last.W > 0 && last.H > 0 && last.Y >= panel.Y+shellInset && last.Y+last.H <= panel.Y+panel.H-playerBarHeight {
+					if ok && last.W > 0 && last.H > 0 && last.Y >= panel.Y+shellInset && last.Y+last.H <= panel.Y+panel.H-playerBarHeight-32+1 {
 						break
 					}
 					tt.Scroll(point, 0, 12000)

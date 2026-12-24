@@ -182,8 +182,9 @@ func TestSetupUpgradeAndDirectoryChange(t *testing.T) {
 	tt.Frame()
 	picks[1](fresh, nil)
 	tt.Frame()
-	if u.TargetDir() != fresh || u.IsUpgrade() || u.ErrorText() != "" {
-		t.Fatalf("new folder did not reset state: dir=%q upgrade=%v err=%q", u.TargetDir(), u.IsUpgrade(), u.ErrorText())
+	wantFresh := filepath.Join(fresh, setup.InstallDirName)
+	if u.TargetDir() != wantFresh || u.IsUpgrade() || u.ErrorText() != "" {
+		t.Fatalf("new folder did not append app subdir or reset state: dir=%q want=%q upgrade=%v err=%q", u.TargetDir(), wantFresh, u.IsUpgrade(), u.ErrorText())
 	}
 	if !tt.HasText("Install Lite Music") {
 		t.Fatalf("page did not switch to a fresh install: %v", tt.Texts())
