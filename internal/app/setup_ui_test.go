@@ -289,6 +289,52 @@ func TestSetupUninstallOptions(t *testing.T) {
 	if !*closed {
 		t.Fatal("successful uninstall handoff should close the uninstaller")
 	}
+	// 主动关闭必须放行窗口关闭事件，否则真实窗口会卡在卸载页无法退出。
+	if u.busy || u.preventClose() {
+		t.Fatalf("successful uninstall left close blocked: busy=%v closed=%v", u.busy, u.closed)
+	}
+}
+
+// 卸载进行中展示进度占位且禁止关闭；完成后主动关闭，不再被 busy 状态拦截。
+func TestSetupUninstallBusyStateAndCloseGuard(t *testing.T) {
+	release := make(chan struct{})
+	base := &fakeSetupEngine{dir: filepath.Join(t.TempDir(), "LiteMusic")}
+	u, closed := setupTestUI(t, setup.Options{Mode: setup.ModeUninstall}, base)
+	u.dir = base.dir
+	u.eng = &blockingUninstallEngine{fakeSetupEngine: base, release: release}
+	posted := make(chan func(), 4)
+	u.post = func(fn func()) { posted <- fn }
+	u.runAsync = func(fn func()) { go fn() }
+	tt := setupTester(t, u, false)
+	settled(tt)
+
+	if err := tt.Click("Uninstall"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText("Removing Lite Music…") || !u.busy || !u.preventClose() || *closed {
+		t.Fatalf("running uninstall should show busy view and block close: busy=%v texts=%v", u.busy, tt.Texts())
+	}
+	close(release)
+	select {
+	case fn := <-posted:
+		fn()
+	case <-time.After(2 * time.Second):
+		t.Fatal("uninstall did not finish")
+	}
+	if !*closed || u.busy || u.preventClose() {
+		t.Fatalf("finished uninstall should close and allow window close: closed=%v busy=%v", *closed, u.busy)
+	}
+}
+
+type blockingUninstallEngine struct {
+	*fakeSetupEngine
+	release chan struct{}
+}
+
+func (b *blockingUninstallEngine) HandOffUninstall(opts setup.Options) error {
+	<-b.release
+	return b.fakeSetupEngine.HandOffUninstall(opts)
 }
 
 func TestSetupUninstallConflictAndLaunchError(t *testing.T) {
@@ -372,6 +418,16 @@ func TestSetupUIFrames(t *testing.T) {
 		settled(tt2)
 		saveFrame(t, dir, "setup-uninstall-"+theme+".png", tt2.Image())
 		tt2.Close()
+
+		u2b, _ := setupTestUI(t, setup.Options{Mode: setup.ModeUninstall}, &fakeSetupEngine{dir: eng.dir})
+		u2b.dir = eng.dir
+		u2b.busy = true
+		u2b.progress.Set(-1)
+		u2b.progressText.Set(i18n.T("Removing Lite Music…"))
+		tt2b := setupTester(t, u2b, dark)
+		settled(tt2b)
+		saveFrame(t, dir, "setup-uninstall-busy-"+theme+".png", tt2b.Image())
+		tt2b.Close()
 
 		u3, _ := setupTestUI(t, setup.Options{Mode: setup.ModeInstall, Source: "payload"}, eng)
 		u3.dir = eng.dir

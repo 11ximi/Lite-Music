@@ -316,8 +316,14 @@ func (u *setupUI) closeWindow() {
 		return
 	}
 	u.closed = true
+	// 卸载成功后窗口是由 busy 状态主动关闭的；不先清掉 busy，窗口关闭事件会被
+	// “进行中禁止关闭”的拦截挡回去，进程卡在卸载页无法退出。
+	u.busy = false
 	u.closeFn()
 }
+
+// preventClose 阻止进行中的安装或卸载被用户关掉；closeWindow 主动结束时闭门放行。
+func (u *setupUI) preventClose() bool { return u.busy && !u.closed }
 
 func (u *setupUI) chooseDir() {
 	if u.busy || u.pickDir == nil {
@@ -454,6 +460,10 @@ func (u *setupUI) body(c *ui.Context, p palette, bar ui.TitleBar) {
 			s.Padding(22, 22, 8, 22), s.Gap(10),
 		).Children(func() {
 			if u.opts.Mode == setup.ModeUninstall {
+				if u.busy {
+					u.busyBody(c, p)
+					return
+				}
 				u.uninstallBody(c, p)
 				return
 			}
@@ -461,7 +471,7 @@ func (u *setupUI) body(c *ui.Context, p palette, bar ui.TitleBar) {
 			case setupStageReady:
 				u.installReadyBody(c, p)
 			case setupStageBusy:
-				u.installBusyBody(c, p)
+				u.busyBody(c, p)
 			case setupStageDone:
 				u.installDoneBody(c, p)
 			}
@@ -569,14 +579,20 @@ func (u *setupUI) installReadyBody(c *ui.Context, p palette) {
 	u.errorSlot(p)
 }
 
-func (u *setupUI) installBusyBody(c *ui.Context, p palette) {
+func (u *setupUI) busyBody(c *ui.Context, p palette) {
 	title := i18n.T("Installing Lite Music…")
-	if u.upgrade {
+	subtitle := i18n.T("Copying files…")
+	switch {
+	case u.opts.Mode == setup.ModeUninstall:
+		title, subtitle = i18n.T("Removing Lite Music…"), ""
+	case u.upgrade:
 		title = i18n.T("Updating Lite Music…")
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Gap(6), s.NoShrink(true)).Children(func() {
 		setupTitle(title, p)
-		setupSubtitle(i18n.T("Copying files…"), p)
+		if subtitle != "" {
+			setupSubtitle(subtitle, p)
+		}
 	})
 	ui.Column().Style(s.Width(s.Fill), s.Gap(10), s.Margin(4, 0, 0, 0)).Children(func() {
 		ui.ProgressBar(u.progress).Key("setup-progress").Label(i18n.T("Installation progress")).Style(
@@ -761,7 +777,7 @@ func runSetupWindow(opts setup.Options) error {
 			Content:         ui.View(func() { u.view(ui.Current()) }),
 		})
 		u.win.OnClose(func(e *mygo.CloseEvent) {
-			if u.busy {
+			if u.preventClose() {
 				e.PreventDefault()
 			}
 		})
