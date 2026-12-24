@@ -8,26 +8,50 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// desktopLyricsButton uses beta.13 ButtonBase for input and accessibility;
-// only its quiet toolbar surface differs from the standard button.
+// desktopLyricsButton 是工具栏与颜色面板共用的安静圆形按钮：
+// 只保留 32px 命中区和悬停反馈，不放边框与常驻底色。
 func desktopLyricsButton(look *ui.Signal[desktopLyricsLook], label string, width float32) ui.Element {
 	return ui.ButtonBase().Label(label).Style(
-		style.Width(width), style.Height(32), style.NoShrink(true), style.Padding(0, 4),
-		style.Radius(uiControlRadius), style.Align(style.Center), style.Justify(style.Center),
+		style.Width(width), style.Height(32), style.NoShrink(true), style.Padding(0),
+		style.Radius(width/2), style.Align(style.Center), style.Justify(style.Center),
 		style.Background(style.Transparent),
 		style.TextColor(func() style.Color { return look.Get().text }),
 		style.Hover(style.Background(style.Palette.SurfaceHover)),
 		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+		style.Disabled(style.Opacity(0.35)),
 	)
 }
 
-func desktopLyricsButtonText(b ui.Element, label func() string) {
-	b.Children(func() { ui.Text(label).Style(style.FontSize(12), style.SingleLine(true)) })
+// desktopLyricsIconButton 是纯图标控件，名称由 Label 供读屏与测试使用。
+func desktopLyricsIconButton[V ui.SVGValue](look *ui.Signal[desktopLyricsLook], label string, icon V, size, iconSize float32) ui.Element {
+	b := ui.ButtonBase().Label(label).Style(
+		style.Width(size), style.Height(size), style.NoShrink(true), style.Padding(0),
+		style.Radius(size/2), style.Align(style.Center), style.Justify(style.Center),
+		style.Background(style.Transparent),
+		style.TextColor(func() style.Color { return look.Get().text }),
+		style.Hover(style.Background(style.Palette.SurfaceHover)),
+		style.Pressed(style.Background(style.Palette.SurfacePressed)),
+		style.Disabled(style.Opacity(0.35)),
+	)
+	b.Children(func() {
+		ui.Icon(icon).Style(style.Width(iconSize), style.Height(iconSize), style.NoShrink(true))
+	})
+	return b
 }
 
-// desktopLyricsToolbar keeps one stable 748×44 slot for controls and colors.
-// Segmented, TextInput, ColorWell and PopoverMenuButton retain their native
-// keyboard semantics; Row/Column only arrange their fixed geometry.
+// desktopLyricsDivider 分隔语义相关的控件组，比纯间距更容易读出分组。
+func desktopLyricsDivider(look *ui.Signal[desktopLyricsLook]) ui.Element {
+	return ui.Box().Style(
+		style.Width(1), style.Height(16), style.NoShrink(true),
+		style.Background(func() style.Color { return look.Get().pal.hairline }),
+	)
+}
+
+// desktopLyricsToolbar keeps one compact bottom-centered pill for controls and
+// colors. Its width follows its content instead of a fixed slot, and the
+// wrapper stays draggable so the empty area beside the pill still moves the
+// window. Segmented, TextInput, ColorWell and PopoverMenuButton retain their
+// native keyboard semantics; Row/Column only arrange their fixed geometry.
 func (a *app) desktopLyricsToolbar(look *ui.Signal[desktopLyricsLook], modeOpen, colors *ui.Signal[bool], host ui.Element) {
 	c := ui.Current()
 	s := &a.settings
@@ -51,103 +75,114 @@ func (a *app) desktopLyricsToolbar(look *ui.Signal[desktopLyricsLook], modeOpen,
 			colorTrigger.Focus(ui.FocusOptions{FocusVisible: true})
 		})
 	}
-	ui.Row().Key("lyrics-toolbar").Style(
+	ui.Row().Key("lyrics-toolbar-slot").Style(
 		style.Position(style.Absolute), style.Bottom(desktopLyricsPadding),
-		style.Left(func() float32 { return (c.Size().Get().Width - desktopLyricsToolbarWidth) / 2 }),
-		style.Width(desktopLyricsToolbarWidth), style.Height(desktopLyricsToolbarHeight),
-		style.Padding(6, 10), style.Gap(8), style.Align(style.Center), style.Justify(style.Center),
-		style.Radius(uiPanelRadius), style.Background(func() style.Color { return look.Get().panel }),
-		style.BorderWidth(1), style.BorderColor(func() style.Color { return look.Get().pal.hairline }),
-	).Children(func() {
-		ui.Show(colors.Get, func() {
-			ui.Shortcut(0, ui.KeyEscape, back)
-			a.desktopLyricsStyleControls(look, back)
-		}, func() {
-			mode := desktopLyricsButton(look, T("Lyrics Scroll Mode"), 144).Key("lyrics-mode")
-			mode.Children(func() {
-				ui.Text(func() string {
+		style.Left(0), style.Right(0), style.Height(desktopLyricsToolbarHeight),
+		style.Justify(style.Center), style.Align(style.Center),
+	).DragWindow().Children(func() {
+		ui.Row().Key("lyrics-toolbar").Style(
+			style.Height(40), style.Padding(4, 10), style.Gap(2), style.NoShrink(true),
+			style.Align(style.Center), style.Justify(style.Center),
+			style.Radius(20), style.Background(func() style.Color { return look.Get().panel }),
+			style.BorderWidth(1), style.BorderColor(func() style.Color { return look.Get().pal.hairline }),
+		).Children(func() {
+			ui.Show(colors.Get, func() {
+				ui.Shortcut(0, ui.KeyEscape, back)
+				a.desktopLyricsStyleControls(look, back)
+			}, func() {
+				mode := desktopLyricsButton(look, T("Lyrics Scroll Mode"), 44).Key("lyrics-mode")
+				mode.Style(style.Padding(0, 8), style.Gap(2))
+				mode.Children(func() {
+					ui.Icon(iconSliders).Style(style.Width(16), style.Height(16), style.NoShrink(true))
+					ui.Icon(iconDown).Style(style.Width(10), style.Height(10), style.NoShrink(true))
+				})
+				mode.PopoverMenuButton(func(m *ui.Menu) {
+					for _, choice := range desktopLyricModes {
+						choice := choice
+						m.Item(T(choice.label)).Radio(s.desktopLyricsModeID() == choice.id).OnClick(func() {
+							s.DesktopLyricsMode = choice.id
+							a.changed()
+						})
+					}
+				}, ui.PopoverMenuButtonOptions{
+					Placement: ui.Placement{Side: ui.SideTop, Align: style.Start, EdgeMargin: 8}, Open: modeOpen,
+				})
+
+				lines := desktopLyricsIconButton(look, T("Desktop Lyrics Lines"), func() *ui.SVG {
 					a.watchModel()
-					return T(desktopLyricModes[desktopLyricsModeIndex(s.desktopLyricsModeID())].label)
-				}).Style(style.FontSize(12), style.SingleLine(true))
-				ui.Icon(iconDown).Style(style.Width(12), style.Height(12), style.NoShrink(true))
+					if s.DesktopLyricsSingle {
+						return iconLyricsOne()
+					}
+					return iconLyricsTwo()
+				}, 32, 16).Key("lyrics-lines").AccessSelected(func() bool {
+					a.watchModel()
+					return !s.DesktopLyricsSingle
+				})
+				lines.OnClick(func() {
+					s.DesktopLyricsSingle = !s.DesktopLyricsSingle
+					a.changed()
+				})
+
+				desktopLyricsDivider(look)
+
+				ui.Row().Style(
+					style.Height(32), style.Align(style.Center), style.Justify(style.Center), style.NoShrink(true),
+				).Children(func() {
+					size := func(key string, icon func() *ui.SVG, label string, delta float64) {
+						b := desktopLyricsIconButton(look, label, icon, 26, 12).Key(key).Disabled(func() bool {
+							a.watchModel()
+							v := s.desktopLyricsSize()
+							return delta < 0 && v <= desktopLyricsMinSize || delta > 0 && v >= desktopLyricsMaxSize
+						})
+						b.OnClick(func() {
+							s.DesktopLyricsSize = min(max(s.desktopLyricsSize()+delta, desktopLyricsMinSize), desktopLyricsMaxSize)
+							a.changed()
+						})
+					}
+					size("lyrics-smaller", iconMinus, T("Smaller Lyrics"), -1)
+					ui.Text(func() string { a.watchModel(); return fmt.Sprintf("%.0f", s.desktopLyricsSize()) }).Style(
+						style.Width(26), style.NoShrink(true), style.FontSize(12), style.TextAlign(style.Center),
+						style.TextColor(func() style.Color { return look.Get().text }),
+					)
+					size("lyrics-larger", iconPlus, T("Larger Lyrics"), 1)
+				})
+
+				desktopLyricsDivider(look)
+
+				colorTrigger = desktopLyricsButton(look, T("Text Color"), 32).Key("lyrics-colors")
+				colorTrigger.Children(func() {
+					ui.Box().Style(style.Width(16), style.Height(16), style.Radius(8),
+						style.Background(func() style.Color { return look.Get().accent }),
+						style.BorderWidth(1), style.BorderColor(func() style.Color { return look.Get().pal.controlBorder }))
+				})
+				colorTrigger.OnClick(func() {
+					modeOpen.Set(false)
+					host.Focus(ui.FocusOptions{FocusVisible: true})
+					a.desktop.colors = true
+					colors.Set(true)
+				})
+
+				appearance := desktopLyricsIconButton(look, T("Desktop Lyrics Appearance"), func() *ui.SVG {
+					a.watchModel()
+					if s.desktopLyricsAppearanceID() == "light" {
+						return iconSun()
+					}
+					return iconMoon()
+				}, 32, 16).Key("lyrics-appearance")
+				appearance.OnClick(func() {
+					if s.desktopLyricsAppearanceID() == "light" {
+						s.DesktopLyricsAppearance = "dark"
+					} else {
+						s.DesktopLyricsAppearance = "light"
+					}
+					a.changed()
+				})
+
+				desktopLyricsDivider(look)
+
+				lock := desktopLyricsIconButton(look, T("Lock"), iconLock, 32, 16).Key("lyrics-lock")
+				lock.OnClick(func() { a.setDesktopLyricsLocked(true) })
 			})
-			mode.Style(style.Gap(4))
-			mode.PopoverMenuButton(func(m *ui.Menu) {
-				for _, choice := range desktopLyricModes {
-					choice := choice
-					m.Item(T(choice.label)).Radio(s.desktopLyricsModeID() == choice.id).OnClick(func() {
-						s.DesktopLyricsMode = choice.id
-						a.changed()
-					})
-				}
-			}, ui.PopoverMenuButtonOptions{
-				Placement: ui.Placement{Side: ui.SideTop, Align: style.Start, EdgeMargin: 8}, Open: modeOpen,
-			})
-			linesAt := func() int {
-				if s.DesktopLyricsSingle {
-					return 0
-				}
-				return 1
-			}
-			lines := ui.NewSignal(linesAt())
-			ui.Watch(func() int { a.watchModel(); return linesAt() }, func(v, _ int) {
-				if lines.Peek() != v {
-					lines.Set(v)
-				}
-			})
-			ui.Segmented(lines, T("One Line"), T("Two Lines")).Key("lyrics-lines").Label(T("Desktop Lyrics Lines")).
-				Style(style.Width(184), style.Height(32), style.NoShrink(true), style.FontSize(12)).OnChange(func() {
-				s.DesktopLyricsSingle = lines.Peek() == 0
-				a.changed()
-			})
-			appearance := desktopLyricsButton(look, T("Desktop Lyrics Appearance"), 64).Key("lyrics-appearance")
-			desktopLyricsButtonText(appearance, func() string {
-				a.watchModel()
-				if s.desktopLyricsAppearanceID() == "light" {
-					return T("Light")
-				}
-				return T("Dark")
-			})
-			appearance.OnClick(func() {
-				if s.desktopLyricsAppearanceID() == "light" {
-					s.DesktopLyricsAppearance = "dark"
-				} else {
-					s.DesktopLyricsAppearance = "light"
-				}
-				a.changed()
-			})
-			colorTrigger = desktopLyricsButton(look, T("Text Color"), 32).Key("lyrics-colors")
-			colorTrigger.Children(func() {
-				ui.Box().Style(style.Width(16), style.Height(16), style.Radius(8),
-					style.Background(func() style.Color { return look.Get().accent }),
-					style.BorderWidth(1), style.BorderColor(func() style.Color { return look.Get().pal.controlBorder }))
-			})
-			colorTrigger.OnClick(func() {
-				modeOpen.Set(false)
-				host.Focus(ui.FocusOptions{FocusVisible: true})
-				a.desktop.colors = true
-				colors.Set(true)
-			})
-			ui.Row().Style(style.Width(100), style.Height(32), style.Gap(8), style.Align(style.Center), style.NoShrink(true)).Children(func() {
-				size := func(key, text, label string, delta float64) {
-					b := desktopLyricsButton(look, label, 32).Key(key).Disabled(func() bool {
-						a.watchModel()
-						v := s.desktopLyricsSize()
-						return delta < 0 && v <= desktopLyricsMinSize || delta > 0 && v >= desktopLyricsMaxSize
-					})
-					desktopLyricsButtonText(b, func() string { return text })
-					b.OnClick(func() {
-						s.DesktopLyricsSize = min(max(s.desktopLyricsSize()+delta, desktopLyricsMinSize), desktopLyricsMaxSize)
-						a.changed()
-					})
-				}
-				size("lyrics-smaller", "−", T("Smaller Lyrics"), -1)
-				ui.Text(func() string { a.watchModel(); return fmt.Sprintf("%.0f", s.desktopLyricsSize()) }).Style(style.Width(20), style.NoShrink(true), style.FontSize(12), style.TextAlign(style.Center), style.TextColor(func() style.Color { return look.Get().text }))
-				size("lyrics-larger", "+", T("Larger Lyrics"), 1)
-			})
-			lock := desktopLyricsButton(look, T("Lock"), 64).Key("lyrics-lock")
-			desktopLyricsButtonText(lock, func() string { return T("Lock") })
-			lock.OnClick(func() { a.setDesktopLyricsLocked(true) })
 		})
 	})
 }

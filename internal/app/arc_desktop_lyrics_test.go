@@ -59,11 +59,16 @@ func TestArcDesktopLyricsToolbarAndColorsStayPut(t *testing.T) {
 					t.Fatal(err)
 				}
 				settled(tt)
-				if !tt.Focused("Text Color") {
-					t.Error("Back did not restore color trigger focus")
-				}
 				if tt.HasExactText("Custom Lyrics Color") {
 					t.Error("hidden editor remains in accessibility tree")
+				}
+				if !tt.Focused("Custom Color") {
+					t.Error("Back from the editor did not return to the presets")
+				}
+				tt.Key(0, ui.KeyEscape)
+				settled(tt)
+				if !tt.Focused("Text Color") || a.desktop.colors {
+					t.Error("Escape did not close colors and restore color trigger focus")
 				}
 				if size == 14 && !arcAccessNamed(t, tt, T("Smaller Lyrics")).Disabled {
 					t.Error("minimum size not disabled")

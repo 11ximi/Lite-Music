@@ -72,7 +72,7 @@ func TestDesktopLyricsToolbar(t *testing.T) {
 	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 	tt.Advance(time.Second)
 	tt.Frame()
-	if err := tt.Click("One Line"); err != nil {
+	if err := tt.Click("Desktop Lyrics Lines"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.DesktopLyricsSingle {
@@ -127,14 +127,14 @@ func TestDesktopLyricsWindowDrag(t *testing.T) {
 	tt.MoveTo(ui.Point{X: desktopLyricsWidth / 2, Y: desktopLyricsHeight / 2})
 	tt.Advance(time.Second)
 	tt.Frame()
-	one, ok := tt.Find("One Line")
+	one, ok := tt.Find("Desktop Lyrics Lines")
 	if !ok {
 		t.Fatalf("desktop lyrics toolbar button missing: %q", tt.Texts())
 	}
 	if tt.DragRegionAt(one.Center()) {
 		t.Fatal("desktop lyrics toolbar button became a drag region")
 	}
-	if err := tt.Click("One Line"); err != nil {
+	if err := tt.Click("Desktop Lyrics Lines"); err != nil {
 		t.Fatal(err)
 	}
 	if !a.settings.DesktopLyricsSingle {
