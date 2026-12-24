@@ -1,6 +1,6 @@
 # 打包体积、安装器与运行内存验证
 
-更新日期：2026年12月23日。基线为本轮优化前的 `main`（`744c353`）；最终数据来自分支 `feat/setup-and-performance` 的 Windows amd64 发布构建。Windows 数据均在隔离沙箱 `D:\tmp\LiteBench` 中采集，没有覆盖正式安装目录，测试前后确认 HKCU 卸载键、开始菜单快捷方式与默认安装目录均不存在。本机为 Windows 11（Administrator，WSL2 宿主）上的同一套环境；不代表 Windows arm64、macOS 或 Linux 的安装器行为。
+更新日期：2026年12月23日。基线为本轮优化前的 `main`（`6705ae4`）；最终数据来自分支 `feat/setup-and-performance` 的 Windows amd64 发布构建。Windows 数据均在隔离沙箱 `D:\tmp\LiteBench` 中采集，没有覆盖正式安装目录，测试前后确认 HKCU 卸载键、开始菜单快捷方式与默认安装目录均不存在。本机为 Windows 11（Administrator，WSL2 宿主）上的同一套环境；不代表 Windows arm64、macOS 或 Linux 的安装器行为。
 
 ## 打包体积
 
