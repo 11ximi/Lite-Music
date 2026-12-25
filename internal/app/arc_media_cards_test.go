@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"reflect"
 	"strings"
@@ -131,6 +132,46 @@ func TestArcMediaCardPointerRevealsPlayBeforePress(t *testing.T) {
 	if opened != 0 || played != 1 {
 		t.Fatalf("pointer at the play position did not reveal and play it without opening: opened=%d played=%d", opened, played)
 	}
+}
+
+// 悬停以整卡圆角软垫代替外框；软垫画在卡片几何之外，不推动卡片与邻近网格。
+func TestArcMediaCardHoverPadReplacesOutline(t *testing.T) {
+	a := newTestApp()
+	a.pal = paletteFor(ui.LightTheme())
+	opened, played := 0, 0
+	tt := newTester(t, cardActionsView(a, &opened, &played), 500, 500)
+	settled(tt)
+	card, ok := tt.AccessByRole(ui.RoleButton, "Evening")
+	if !ok {
+		t.Fatal("card action missing")
+	}
+	base := tt.Image()
+	probe := image.Pt(int(card.Bounds.X)-4, int(card.Bounds.Y+card.Bounds.H/2))
+	if got := base.RGBAAt(probe.X, probe.Y); got == colorOf(t, a.pal.hover) {
+		t.Fatal("hover pad visible before hover")
+	}
+	tt.MoveTo(card.Bounds.Center())
+	settled(tt)
+	hover := tt.Image()
+	if got := hover.RGBAAt(probe.X, probe.Y); got != colorOf(t, a.pal.hover) {
+		t.Fatalf("hover pad color=%v want=%v", got, a.pal.hover)
+	}
+	if after, _ := tt.AccessByRole(ui.RoleButton, "Evening"); after.Bounds != card.Bounds {
+		t.Fatalf("hover moved the card: before=%+v after=%+v", card.Bounds, after.Bounds)
+	}
+	tt.MoveTo(ui.Point{X: 490, Y: 490})
+	settled(tt)
+	if got := tt.Image().RGBAAt(probe.X, probe.Y); got != base.RGBAAt(probe.X, probe.Y) {
+		t.Fatalf("hover pad lingered after leaving: %v != %v", got, base.RGBAAt(probe.X, probe.Y))
+	}
+	if opened != 0 || played != 0 {
+		t.Fatal("hover executed an action")
+	}
+}
+
+func colorOf(t *testing.T, c style.Color) color.RGBA {
+	t.Helper()
+	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
 func TestArcMediaCardHiddenPointerAndIdle(t *testing.T) {

@@ -619,10 +619,6 @@ func TestSignInAndOut(t *testing.T) {
 		t.Error("still offers to sign in")
 	}
 
-	if err := tt.Click("小明"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
 	if err := tt.Click("Sign Out"); err != nil {
 		t.Fatal(err)
 	}
@@ -772,7 +768,7 @@ func TestSourceShowsAsItselfAtOnce(t *testing.T) {
 		if _, ok := tt.Find("Daily"); !ok {
 			t.Error("its own page isn't in the sidebar")
 		}
-		if tt.HasText("Sign in to source") || tt.HasText("Settings") {
+		if tt.HasText("Sign in to source") || tt.HasText("Sign Out") {
 			t.Error("the account's row says what isn't known yet")
 		}
 	}

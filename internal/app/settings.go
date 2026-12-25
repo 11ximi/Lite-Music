@@ -106,6 +106,8 @@ type settings struct {
 	CacheMB int `json:"cacheMB"`
 	// SearchHistory 保存搜索关键词，最近的在前。
 	SearchHistory []string `json:"searchHistory,omitempty"`
+	// SidebarHidden 按音源 ID 保存被隐藏的侧栏导航入口键；缺失表示全部显示。
+	SidebarHidden map[string][]string `json:"sidebarHidden,omitempty"`
 	// Shortcuts 保存用户修改的应用内快捷键，未设置的操作使用默认绑定。
 	Shortcuts map[string]keyBinding `json:"shortcuts,omitempty"`
 	// GlobalShortcuts 保存应用在后台也生效的快捷键；没有默认绑定。
@@ -114,6 +116,8 @@ type settings struct {
 	NoAutoUpdate bool `json:"noAutoUpdate,omitempty"`
 	// NoAutoInstall 关闭发现新版本后的自动下载与安装；默认开启。
 	NoAutoInstall bool `json:"noAutoInstall,omitempty"`
+	// DesktopNotifications 在主窗口处于后台时以系统通知提示任务完成；默认开启。
+	DesktopNotifications bool `json:"desktopNotifications"`
 
 	path    string // 设置加载和保存的位置
 	blocked string // 损坏或未来版本文件禁止覆写的原因，不序列化
@@ -123,7 +127,7 @@ type settings struct {
 const settingsVersion = 4
 
 func defaultSettings() settings {
-	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity, WallpaperOpacity: wallpaperDefaultOpacity, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme"}
+	return settings{Language: i18n.System, NotchActivity: true, Quality: "high", Appearance: "system", WindowMaterial: "glass", MaterialOpacity: materialDefaultOpacity, WallpaperOpacity: wallpaperDefaultOpacity, Volume: 0.8, Version: settingsVersion, AppIcon: "dock-and-menubar", CacheMB: 512, DesktopLyricsSize: 26, DesktopLyricsColor: "theme", DesktopNotifications: true}
 }
 
 func settingsPath() (string, error) {

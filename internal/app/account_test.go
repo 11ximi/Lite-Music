@@ -5,52 +5,40 @@ import (
 	"image/draw"
 	"os"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"github.com/11ximi/lite-music/internal/music"
 )
 
-// 点击账号行打开菜单并取得焦点，方向键切换选项，Escape 或再次点击关闭。
-func TestAccountMenu(t *testing.T) {
+// 已登录账号行直接显示登出小按钮，点击即登出，不经过下拉菜单。
+func TestAccountSignOutButton(t *testing.T) {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "小明"}
 	tt := newTester(t, a.view, 1000, 700)
-	tt.Frame()
-
-	if err := tt.Click("小明"); err != nil {
+	settled(tt)
+	out, ok := tt.AccessByRole(ui.RoleButton, T("Sign Out"))
+	if !ok || out.Bounds.W <= 0 {
+		t.Fatalf("sign out button missing: %+v ok=%t", out, ok)
+	}
+	if err := tt.Focus(T("Sign Out")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if !a.accountOpen || !tt.HasText("Sign Out") {
-		t.Fatalf("menu not open: %v", a.accountOpen)
+	tt.Key(0, ui.KeyEnter)
+	settled(tt)
+	if a.account != nil {
+		t.Fatal("account still signed in")
 	}
-	if !tt.Focused("Settings…") {
-		t.Fatal("the first item has no focus")
+	if _, ok := tt.AccessByRole(ui.RoleButton, T("Sign Out")); ok {
+		t.Fatal("sign out button lingered after signing out")
 	}
-	tt.Key(0, ui.KeyDown)
-	tt.Frame()
-	if !tt.Focused("Sign Out") {
-		t.Fatal("Down did not move to signing out")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if a.accountOpen {
-		t.Fatal("Escape left the menu open")
-	}
-
-	tt.Click("小明")
-	tt.Frame()
-	tt.Click("小明")
-	tt.Frame()
-	if a.accountOpen {
-		t.Fatal("a second click left the menu open")
+	if !tt.HasText(Tf("Sign in to %s", "fake")) {
+		t.Fatal("signed-out row did not offer sign in again")
 	}
 }
 
-// 设置 MM_FRAMES 后，保存明暗主题下账号菜单展开的截图。
-func TestAccountMenuFrames(t *testing.T) {
+// 设置 MM_FRAMES 后，保存明暗主题下账号行与登出按钮的截图。
+func TestAccountRowFrames(t *testing.T) {
 	dir := os.Getenv("MM_FRAMES")
 	if dir == "" {
 		t.Skip()
@@ -60,10 +48,7 @@ func TestAccountMenuFrames(t *testing.T) {
 		a.account = &music.Account{ID: "1", Name: "小明"}
 		tt := newTester(t, a.view, 1000, 600)
 		tt.SetDark(dark)
-		tt.Frame()
-		tt.Click("小明")
-		tt.Advance(time.Second)
-		tt.Frame()
+		settled(tt)
 		img := tt.Image()
 		s := float32(img.Bounds().Dx()) / 1000
 		crop := image.Rect(0, int(400*s), int((sidebarWidth+20)*s), img.Bounds().Dy())

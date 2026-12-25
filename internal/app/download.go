@@ -43,7 +43,10 @@ func (a *app) download(tr music.Track) {
 	go func() {
 		song, err := a.pl.FindSong(lib.src, tr, quality)
 		if err != nil {
-			a.post(func() { a.actionFailed(lib, err, T("Couldn't download this song")) })
+			a.post(func() {
+				a.actionFailed(lib, err, T("Couldn't download this song"))
+				a.notifyNotice(appNotice{Kind: noticeDownload, Err: true, Title: T("Download failed"), Body: tr.Name})
+			})
 			return
 		}
 		path := saveSongAs(a, songFileName(&tr, song.Type))
@@ -56,9 +59,12 @@ func (a *app) download(tr music.Track) {
 		a.post(func() {
 			if err != nil {
 				a.actionFailed(lib, err, T("Couldn't download this song"))
+				a.notifyNotice(appNotice{Kind: noticeDownload, Err: true, Title: T("Download failed"), Body: tr.Name})
 				return
 			}
-			a.toast = Tf("Downloaded %s", tr.Name)
+			msg := Tf("Downloaded %s", tr.Name)
+			a.toast = msg
+			a.notifyNotice(appNotice{Kind: noticeDownload, Title: msg, Body: tr.ArtistNames()})
 		})
 	}()
 }

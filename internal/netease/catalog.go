@@ -134,6 +134,29 @@ func (s *Source) rawPlaylist(id string, opt requestOptions) (object, error) {
 	}
 	return p, nil
 }
+
+// PreviewPlaylist 只请求歌单前 limit 首曲目，供榜单卡片使用首曲封面。
+func (s *Source) PreviewPlaylist(id string, limit int) ([]music.Track, error) {
+	if err := checkID(id); err != nil {
+		return nil, err
+	}
+	if limit <= 0 {
+		return nil, nil
+	}
+	b, err := s.api("/api/v6/playlist/detail", object{"id": id, "n": limit, "s": 0}, requestOptions{})
+	if err != nil {
+		return nil, err
+	}
+	p := obj(b["playlist"])
+	if p == nil {
+		return nil, music.ErrUnavailable
+	}
+	tracks := convert(p["tracks"], trackOf)
+	if len(tracks) > limit {
+		tracks = tracks[:limit]
+	}
+	return tracks, nil
+}
 func (s *Source) Playlist(id string) (*music.Playlist, error) {
 	return s.PlaylistProgress(id, nil)
 }

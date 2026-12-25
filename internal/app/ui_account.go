@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -378,7 +377,7 @@ func drawQR(p *ui.Painter, r ui.Rect, code *qr.Code, pad float32) {
 	}
 }
 
-// accountRow 在侧栏底部显示账号菜单、登录入口或设置入口。
+// accountRow 在侧栏底部显示账号头像与登出入口，未登录时提供登录入口。
 func (a *app) accountRow() {
 	p := a.pal
 	lib := a.library
@@ -392,15 +391,14 @@ func (a *app) accountRow() {
 		return
 	}
 	if lib.account == nil {
-		a.accountOpen = false
-		b := ui.ButtonBase().Key("account").Style(
-			style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
-			style.Align(style.Center), style.Justify(style.Start),
-			ui.Animate(hoverTransition),
-			style.Hover(style.Background(p.shellHover())),
-			style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
-		)
 		if lib.can("signIn") {
+			b := ui.ButtonBase().Key("account").Style(
+				style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
+				style.Align(style.Center), style.Justify(style.Start),
+				ui.Animate(hoverTransition),
+				style.Hover(style.Background(p.shellHover())),
+				style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
+			)
 			label := Tf("Sign in to %s", lib.name())
 			b.Label(label).Children(func() {
 				ui.Box().Style(style.Width(24), style.Height(24), style.Radius(12), style.Background(p.press), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -411,111 +409,30 @@ func (a *app) accountRow() {
 			b.OnClick(func() {
 				a.promptSignIn(lib)
 			})
-			return
 		}
-		b.Label(T("Settings")).Tooltip(T("Settings")).Children(func() {
-			ui.Box().Style(style.Width(24), style.Height(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Icon(iconSettings).Style(style.Width(14), style.Height(14), style.TextColor(p.muted))
-			})
-			ui.Text(T("Settings")).Style(style.FontSize(12.5), style.FontWeight(500), style.TextColor(p.muted))
-		})
-		b.OnClick(func() {
-			a.openSettings()
-		})
 		return
 	}
-	open := ui.NewSignal(a.accountOpen)
-	ui.Watch(func() bool {
-		a.watchDialogs()
-		return a.accountOpen
-	}, func(next, _ bool) {
-		if open.Peek() != next {
-			open.Set(next)
-		}
-	})
-	ui.Watch(open.Get, func(next, prev bool) {
-		if next != prev && a.accountOpen != next {
-			a.accountOpen = next
-			a.dialogsChanged()
-		}
-	})
+	// 已登录账号直接展示头像与登出按钮，不再经过下拉菜单确认。
 	acc := lib.account
-	b := ui.ButtonBase().Key("account").Style(
-		style.Height(34), style.Padding(0, 8, 0, 8), style.Gap(8), style.Radius(uiControlRadius), style.Margin(2, 0, 0, 0),
-		style.Align(style.Center), style.Justify(style.Start),
-		ui.Animate(hoverTransition),
-		style.Dynamic(func() style.Attr {
-			if open.Get() {
-				return style.Background(p.shellActive())
-			}
-			return style.Background(style.Transparent)
-		}),
-		style.Hover(style.Background(p.shellHover())),
-		style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
-	)
-	b.Label(acc.Name).Expanded(open).Children(func() {
+	ui.Row().Key("account").Style(
+		style.Height(34), style.Padding(0, 4, 0, 8), style.Gap(8), style.Margin(2, 0, 0, 0),
+		style.Align(style.Center),
+	).Children(func() {
 		a.avatar(acc.ImageURL, 24, p.press)
 		ui.Text(acc.Name).TooltipTruncated().Style(style.FontSize(12.5), style.FontWeight(600), style.SingleLine(true), style.Grow(1), style.Shrink(1), style.MinWidth(0))
-		ui.Icon(iconUpDown).Style(style.Width(12), style.Height(12), style.TextColor(p.faint))
-	})
-	b.OnClick(func() {
-		next := !a.accountOpen
-		a.accountOpen = next
-		open.Set(next)
-		a.dialogsChanged()
-	})
-	a.accountMenu(b, open)
-}
-
-// accountMenu 从账号行向上展开，最小与账号行等宽，200% 时自然加宽避免快捷键截断。
-func (a *app) accountMenu(row ui.Element, open *ui.Signal[bool]) {
-	c := ui.Current()
-	ui.PopoverBase(row, open, func(panel ui.Element) {
-		attrs := append(popoverPanelAttrs(a, c), style.MinWidth(sidebarWidth-28))
-		panel.Key("account-menu").Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(T("Account")).
-			Style(attrs...).KeepScrollbars(true).ScrollbarAxes(false, true)
-		panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return popoverPalette(a, c) }))
-		shortcut := "Ctrl+,"
-		if runtime.GOOS == "darwin" {
-			shortcut = "⌘,"
-		}
-		settings := a.menuItem(c, iconSettings, T("Settings…"), shortcut).AutoFocus(ui.FocusOptions{FocusVisible: true})
-		settings.OnClick(func() {
-			a.accountOpen = false
-			open.Set(false)
-			a.dialogsChanged()
-			a.openSettings()
-		})
-		ui.Box().Style(popoverDividerAttrs(a, c)...)
-		a.menuItem(c, iconSignOut, T("Sign Out"), "").OnClick(func() {
-			a.accountOpen = false
-			open.Set(false)
-			a.dialogsChanged()
-			a.signOut(a.library)
-		})
-	}, ui.Placement{Side: ui.SideTop, Align: style.Start, Offset: 6, EdgeMargin: 8})
-}
-
-func (a *app) menuItem(c *ui.Context, icon func() *ui.SVG, label, shortcut string) ui.Element {
-	b := ui.ButtonBase().Key(label).Role(ui.RoleMenuItem).Label(label).
-		Style(popoverRowAttrs(a, c)...).FocusRing(false)
-	b.Children(func() {
-		ui.Icon(icon).Style(
-			style.Width(popoverFont(c, 13)), style.Height(popoverFont(c, 13)),
-			style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.muted })),
-		)
-		ui.Text(label).Style(
-			style.FontSize(popoverFont(c, 13)), style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Grow(1),
-			style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.text })),
-		)
-		if shortcut != "" {
-			ui.Text(shortcut).Style(
-				style.FontSize(popoverFont(c, 12)), style.SingleLine(true), style.NoShrink(true),
-				style.TextColor(popoverInk(a, c, func(p palette) style.Color { return p.muted })),
+		if lib.can("signOut") {
+			out := ui.ButtonBase().Key("sign-out").Label(T("Sign Out")).Tooltip(T("Sign Out")).Style(
+				style.Width(26), style.Height(26), style.NoShrink(true), style.Radius(uiControlRadius),
+				style.Align(style.Center), style.Justify(style.Center), style.TextColor(p.muted),
+				style.Background(style.Transparent),
+				ui.Animate(hoverTransition),
+				style.Hover(style.Background(p.shellHover())),
+				style.Pressed(style.Background(p.shellActive()), style.Scale(0.97)),
 			)
+			out.Children(func() { ui.Icon(iconSignOut).Style(style.Width(14), style.Height(14)) })
+			out.OnClick(func() { a.signOut(lib) })
 		}
 	})
-	return b
 }
 
 // avatar 显示圆形头像，加载与失败时显示用户占位图标；头像到达后局部重绘。

@@ -83,6 +83,15 @@ func desktopLyricsTextShadow(ink style.Color, p palette) style.Color {
 	return p.raised.Alpha(0.9)
 }
 
+// mediaHoverWash 是媒体卡悬停时叠在封面上的薄高光：深色主题用文字色的浅层，
+// 浅色主题用承载面的白层，两种主题都只会提亮封面而不会压暗图像。
+func (p palette) mediaHoverWash() style.Color {
+	if p.dark {
+		return p.text.Alpha(0.08)
+	}
+	return p.raised.Alpha(0.16)
+}
+
 // shellActive / shellHover / shellField 让玻璃外壳上的选中、悬停和输入框
 // 保持半透明，不再用实色卡片把侧栏玻璃盖死。
 func (p palette) shellActive() style.Color {

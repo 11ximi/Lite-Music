@@ -89,7 +89,7 @@ type app struct {
 	forward []historyEntry // 返回历史，最近访问的在前
 
 	closing     closeDialog  // 主窗口关闭前的选择与记住状态
-	accountOpen bool         // 账号行下拉菜单是否展开
+	noticesOpen bool         // 顶栏通知面板是否展开
 	signIn      signInDialog // 正在登录某个音源
 	// signInPages 按音源记录已打开的登录窗口，仅主线程访问。
 	signInPages map[string]*mygo.Window
@@ -100,6 +100,9 @@ type app struct {
 	toast      string       // 只显示一次的消息
 	toastErr   bool         // 当前主窗口提示是否为错误样式
 	homeToast  bool         // 下次首页加载完成后提示已刷新
+	notices    []appNotice  // 当前会话的任务通知，最新的在前
+	noticeRev  uint64       // 通知列表变化版本，用于刷新通知面板行
+	noticeSeq  int          // 无固定 ID 通知的递增序号
 
 	barLayout       barLayout // 当前底栏文字缩放几何，供尚未布局时的封面起点使用。
 	trackListScroll *ui.ScrollState
@@ -667,6 +670,7 @@ func RunWithOptions(opts RunOptions) error {
 			BackgroundColor:      materialBackground,
 			Content:              ui.View(a.view),
 		})
+		removeWindowBorderWhenReady(a.win)
 		if opts.Minimized {
 			a.setWindowVisible(false)
 		}

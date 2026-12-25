@@ -99,6 +99,11 @@ func TestArcNetEaseDiscoverFrames(t *testing.T) {
 			theme = "dark"
 		}
 		saveFrame(t, dir, "arc-netease-discover-"+theme+".png", tt.Image())
+		if card, ok := tt.AccessByRole(ui.RoleButton, "Evening Walks"); ok {
+			tt.MoveTo(card.Bounds.Center())
+			settled(tt)
+			saveFrame(t, dir, "arc-netease-discover-hover-"+theme+".png", tt.Image())
+		}
 	}
 }
 

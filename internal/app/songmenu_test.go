@@ -154,6 +154,9 @@ func TestSongMenuDownloads(t *testing.T) {
 		t.Errorf("suggested %q", name)
 	}
 	until(t, ch, func() bool { return strings.HasPrefix(a.toast, "Downloaded") })
+	if len(a.notices) == 0 || a.notices[0].Kind != noticeDownload || a.notices[0].Err || a.notices[0].Body != "AC/DC" {
+		t.Fatalf("download notice missing: %+v", a.notices)
+	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "picked.mp3")); string(b) != "the song" {
 		t.Errorf("saved %q", b)
 	}

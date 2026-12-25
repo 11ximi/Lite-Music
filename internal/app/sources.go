@@ -93,7 +93,10 @@ type library struct {
 	shows             map[string]*showData
 	browses           map[string]*browseData
 	searches          map[route]*searchData
-	searched          route // 侧栏返回时显示的最近搜索
+	searched          route                    // 侧栏返回时显示的最近搜索
+	previewTracks     map[string][]music.Track // 榜单卡片首曲预览缓存
+	previewLoading    map[string]bool
+	previewFailed     map[string]bool
 
 	subscribed     []music.Show
 	subscribedOnce bool // 已请求订阅列表
@@ -140,6 +143,9 @@ func (l *library) forget() {
 	l.shows = map[string]*showData{}
 	l.browses = map[string]*browseData{}
 	l.searches = map[route]*searchData{}
+	l.previewTracks = map[string][]music.Track{}
+	l.previewLoading = map[string]bool{}
+	l.previewFailed = map[string]bool{}
 	l.liked = nil
 	l.likedList, l.likedPaged, l.likedAt, l.likedFresh = nil, paged{}, time.Time{}, false
 	l.savedAlbums, l.savedAlbumsPaged, l.savedAlbumsOffset = nil, paged{}, 0
@@ -219,7 +225,7 @@ func (a *app) activate(lib *library) {
 	a.settings.Source = lib.id
 	a.saveSettings()
 	a.dismissSuggestions()
-	a.accountOpen = false
+	a.noticesOpen = false
 	a.startLibrary(lib)
 }
 

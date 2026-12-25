@@ -53,6 +53,7 @@ func (a *app) showSourceSignInPage(p music.SignInPage) (string, error) {
 		Parent:    over,
 		Page:      mygo.PageOptions{Session: session, UserAgent: p.UserAgent},
 	})
+	removeWindowBorder(win)
 	closed := make(chan struct{})
 	win.OnClosed(func() { close(closed) })
 	defer win.Close()

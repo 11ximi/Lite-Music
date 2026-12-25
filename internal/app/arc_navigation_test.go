@@ -229,22 +229,17 @@ func TestArcNavKeyboardFocusAndDisclosure(t *testing.T) {
 	}
 
 	unfocused = tt.Image()
-	if err := tt.Focus(navLongAccount); err != nil {
+	if err := tt.Focus(T("Sign Out")); err != nil {
 		t.Fatal(err)
 	}
-	acct, _ := tt.Find(navLongAccount)
-	if changedPixels(unfocused, tt.Image(), acct) < 20 {
-		t.Fatal("account row focus ring not visible")
+	out, _ := tt.AccessByRole(ui.RoleButton, T("Sign Out"))
+	if changedPixels(unfocused, tt.Image(), out.Bounds) < 20 {
+		t.Fatal("sign out button focus ring not visible")
 	}
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	if !a.accountOpen || !tt.Focused("Settings…") {
-		t.Fatal("keyboard did not open the account menu")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if a.accountOpen {
-		t.Fatal("Escape did not close the account menu")
+	settled(tt)
+	if a.account != nil || !tt.HasText(Tf("Sign in to %s", "fake")) {
+		t.Fatal("keyboard Enter on Sign Out did not sign out")
 	}
 }
 
@@ -628,7 +623,7 @@ func TestArcNavigationFrames(t *testing.T) {
 		saveFrame(t, dir, "nav-focus-selected-880x580-"+theme+".png", tt.Image())
 		tt.Focus(navLongPlaylist)
 		saveFrame(t, dir, "nav-focus-playlist-880x580-"+theme+".png", tt.Image())
-		tt.Focus(navLongAccount)
+		tt.Focus(T("Sign Out"))
 		saveFrame(t, dir, "nav-focus-account-880x580-"+theme+".png", tt.Image())
 
 		a = navigationTestApp(t)

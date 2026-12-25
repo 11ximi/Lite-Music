@@ -97,6 +97,7 @@ func (a *app) ensureUpdater() *kitupdater.Controller {
 }
 
 func (a *app) applyUpdateSnapshot(s kitupdater.Snapshot) {
+	wasReady, wasAvailable, wasErr := a.upd.ready, a.upd.available, a.upd.err
 	a.upd.rolledBack = s.RolledBack
 	a.upd.unsupported = s.State == kitupdater.StateUnsupported
 	a.upd.checking = s.State == kitupdater.StateChecking
@@ -131,6 +132,28 @@ func (a *app) applyUpdateSnapshot(s kitupdater.Snapshot) {
 		}
 	} else {
 		a.upd.err = ""
+	}
+	switch {
+	case a.upd.ready && !wasReady && a.upd.version != "":
+		a.notifyNotice(appNotice{
+			ID: "update:ready:" + a.upd.version, Kind: noticeUpdate,
+			Title:  T("Update Ready"),
+			Body:   Tf("Lite Music %s is installed. It starts when Lite Music restarts.", a.upd.version),
+			Action: func() { a.openSettingsAt("general") },
+		})
+	case a.upd.available && !wasAvailable && a.upd.version != "" && a.settings.NoAutoInstall:
+		a.notifyNotice(appNotice{
+			ID: "update:available:" + a.upd.version, Kind: noticeUpdate,
+			Title:  T("Update Available"),
+			Body:   Tf("Version %s is available.", a.upd.version),
+			Action: func() { a.openSettingsAt("general") },
+		})
+	case a.upd.err != "" && a.upd.err != wasErr && s.Version != "":
+		a.notifyNotice(appNotice{
+			ID: "update:error:" + s.Version, Kind: noticeUpdate, Err: true,
+			Title: T("Update Failed"), Body: a.upd.err,
+			Action: func() { a.openSettingsAt("general") },
+		})
 	}
 	a.bumpUpdate()
 	a.updateMenu()
