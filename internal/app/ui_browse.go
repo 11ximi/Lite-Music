@@ -191,7 +191,7 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 				case rowTrack:
 					a.trackRow(sec.Tracks, r.from, true, "")
 				default:
-					a.cardRow(sec, r, cols)
+					a.cardRow(sec, r, cols, pageID)
 				}
 			})
 			list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
@@ -251,7 +251,7 @@ func (a *app) browseTitle(sec *music.Section, pageID string, first bool) {
 const cardRowGap = 22
 
 // 最后一行不足时仍保持卡片列宽。
-func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
+func (a *app) cardRow(sec *music.Section, r browseRow, cols int, pageID string) {
 	ui.Box().Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.GapX(20), style.Margin(0, 12, cardRowGap, 12)).Children(func() {
 		for i := r.from; i < r.to; i++ {
 			switch r.kind {
@@ -260,7 +260,7 @@ func (a *app) cardRow(sec *music.Section, r browseRow, cols int) {
 			case rowArtists:
 				a.artistCard(&sec.Artists[i])
 			case rowPlaylists:
-				a.playlistCard(&sec.Playlists[i])
+				a.playlistCardOf(&sec.Playlists[i], pageID == "charts")
 			case rowShows:
 				a.showCard(&sec.Shows[i])
 			case rowLinks:

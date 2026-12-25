@@ -17,13 +17,13 @@ func TestAccountAvatarUpdatesWhenArtworkArrives(t *testing.T) {
 	a.account = &music.Account{ID: "1", Name: "Alex", ImageURL: "cover:avatar"}
 	tt := newTester(t, a.view, 880, 580)
 	settled(tt)
-	button, ok := tt.AccessByRole(ui.RoleButton, "Alex")
+	name, ok := tt.AccessByRole(ui.RoleText, "Alex")
 	if !ok {
-		t.Fatalf("account button missing: %q", tt.Texts())
+		t.Fatalf("account name missing: %q", tt.Texts())
 	}
-	// 账号行左内边距 8，头像直径 24；采样头像中心。
-	cx := int(button.Bounds.X + 8 + 12)
-	cy := int(button.Bounds.Y + button.Bounds.H/2)
+	// 账号行左内边距 8、头像直径 24、头像到名字间距 8；头像中心在名字左侧 20 DIP。
+	cx := int(name.Bounds.X - 20)
+	cy := int(name.Bounds.Y + name.Bounds.H/2)
 	before := tt.Image().RGBAAt(cx, cy)
 
 	avatar := image.NewRGBA(image.Rect(0, 0, 48, 48))

@@ -157,9 +157,19 @@ func (a *app) startModelDownload() {
 				a.settings.Captions = true
 				a.saveSettings()
 				a.syncCaptions()
+				a.notifyNotice(appNotice{
+					ID: "captions-model", Kind: noticeCaptions,
+					Title: T("Speech Recognition Model"), Body: T("Ready for captions."),
+					Action: func() { a.openSettingsAt("podcasts") },
+				})
 			case ctx.Err() != nil:
 			default:
 				m.err = T("The download failed. Check your network and try again.")
+				a.notifyNotice(appNotice{
+					ID: "captions-model", Kind: noticeCaptions, Err: true,
+					Title: T("Speech Recognition Model"), Body: m.err,
+					Action: func() { a.openSettingsAt("podcasts") },
+				})
 			}
 		})
 	}()
@@ -333,6 +343,10 @@ func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 		if cs.failed != w.program {
 			cs.failed = w.program
 			a.showToast(T("Couldn't make captions"), true)
+			a.notifyNotice(appNotice{
+				ID: "captions:" + w.program, Kind: noticeCaptions, Err: true,
+				Title: T("Couldn't make captions"), Body: a.captionNoticeBody(),
+			})
 		}
 		a.saveTranscript()
 		a.modelChanged()
@@ -348,6 +362,20 @@ func (a *app) captionDone(w *captionWork, err error, stopped bool) {
 	cs.tr.Spans = addSpan(cs.tr.Spans, span{w.from, to})
 	a.saveTranscript()
 	a.syncCaptions()
+	if a.captionsWritten() {
+		a.notifyNotice(appNotice{
+			ID: "captions:" + w.program, Kind: noticeCaptions,
+			Title: T("Captions ready"), Body: a.captionNoticeBody(),
+		})
+	}
+}
+
+// captionNoticeBody 使用当前节目名说明哪一期字幕已经生成或失败。
+func (a *app) captionNoticeBody() string {
+	if tr := a.pl.Current(); tr != nil {
+		return tr.Name
+	}
+	return ""
 }
 
 func (a *app) captionsWritten() bool {

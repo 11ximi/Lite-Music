@@ -75,13 +75,13 @@ func TestArcPopoverSurfaceContrastAndPixels(t *testing.T) {
 		if got := arcContrast(p.controlBorder, p.raised); got < 3 {
 			t.Errorf("dark=%t controlBorder on raised %.2f < 3", dark, got)
 		}
-		for _, scene := range []string{"source", "account", "search-history", "search-suggest"} {
+		for _, scene := range []string{"source", "notifications", "search-history", "search-suggest"} {
 			for _, size := range [][2]int{{900, 600}, {640, 420}} {
 				for _, scale := range []float32{1, 2} {
 					tt := opaqueMenuTester(t, scene, size[0], size[1], dark, scale)
 					name := map[string]string{
 						"source":         T("Music Source"),
-						"account":        T("Account"),
+						"notifications":  T("Notifications"),
 						"search-history": T("Recent Searches"),
 						"search-suggest": T("Suggestions"),
 					}[scene]
@@ -135,19 +135,19 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 	if bigText.H-baseText.H < 8 || bigText.W <= baseText.W {
 		t.Fatalf("source label did not scale: %+v -> %+v", baseText, bigText)
 	}
-	_, accountBase := menuFrameTester(t, "account", 900, 600, false, 1)
-	_, accountBig := menuFrameTester(t, "account", 900, 600, false, 2)
-	if h := arcLargestBounds(t, accountBase, T("Sign Out")).H; h < 27.5 {
-		t.Fatalf("account row at 100%% too short: %.1f", h)
+	_, noticeBase := menuFrameTester(t, "notifications", 900, 600, false, 1)
+	_, noticeBig := menuFrameTester(t, "notifications", 900, 600, false, 2)
+	if h := arcLargestBounds(t, noticeBase, T("Update Ready")).H; h < 47.5 {
+		t.Fatalf("notification row at 100%% too short: %.1f", h)
 	}
-	if h := arcLargestBounds(t, accountBig, T("Sign Out")).H; h < 55.5 {
-		t.Fatalf("account row at 200%% too short: %.1f", h)
+	if h := arcLargestBounds(t, noticeBig, T("Update Ready")).H; h < 95.5 {
+		t.Fatalf("notification row at 200%% too short: %.1f", h)
 	}
 	// An open popover follows dark/light theme changes in place.
-	tt := opaqueMenuTester(t, "account", 900, 600, false, 1)
+	tt := opaqueMenuTester(t, "notifications", 900, 600, false, 1)
 	light := paletteFor(&ui.Theme{})
 	dark := paletteFor(&ui.Theme{Dark: true})
-	panel := arcLargestBounds(t, tt, T("Account"))
+	panel := arcLargestBounds(t, tt, T("Notifications"))
 	img := tt.Image()
 	r, g, b := pixelAt(img, int(panel.X+panel.W/2), int(panel.Y+3))
 	if colorDistance(style.RGB(r, g, b), light.raised) > 1.5 {
@@ -155,7 +155,7 @@ func TestArcPopoverRowsScaleAndUpdateTheme(t *testing.T) {
 	}
 	tt.SetDark(true)
 	settled(tt)
-	panel = arcLargestBounds(t, tt, T("Account"))
+	panel = arcLargestBounds(t, tt, T("Notifications"))
 	img = tt.Image()
 	r, g, b = pixelAt(img, int(panel.X+panel.W/2), int(panel.Y+3))
 	if colorDistance(style.RGB(r, g, b), dark.raised) > 1.5 {
@@ -398,27 +398,33 @@ func TestArcPopoverFocusAndIdle(t *testing.T) {
 		t.Fatal("Escape did not close source popup and return focus")
 	}
 
-	// Account menu starts on Settings with visible focus; Down reaches Sign Out;
-	// Escape closes and returns focus to the account row.
-	a = menuFrameApp("account")
+	// Notification panel opens from the bell, clears unread, and Escape returns
+	// focus to the bell.
+	a = menuFrameApp("notifications")
 	at := newTester(t, a.view, 900, 600)
 	at.Frame()
-	if err := at.Click(menuFrameLongAccount()); err != nil {
+	if err := at.Click(T("Notifications")); err != nil {
 		t.Fatal(err)
 	}
 	at.Frame()
-	if !at.Focused(T("Settings…")) {
-		t.Fatal("account menu did not focus Settings")
+	if a.unreadNotices() != 0 || !at.HasText(Tf("Downloaded %s", "Northern Lights")) {
+		t.Fatalf("notification panel missing rows or unread badge: unread=%d", a.unreadNotices())
 	}
-	at.Key(0, ui.KeyDown)
+	at.Key(0, ui.KeyTab)
 	at.Frame()
-	if !at.Focused(T("Sign Out")) {
-		t.Fatal("Down did not move to Sign Out")
+	if at.Focused(T("Notifications")) {
+		t.Fatal("Tab did not enter the notification panel")
 	}
 	at.Key(0, ui.KeyEscape)
 	at.Frame()
-	if !at.Focused(menuFrameLongAccount()) {
-		t.Fatal("Escape did not return focus to the account row")
+	if !at.Focused(T("Notifications")) || at.HasText(Tf("Downloaded %s", "Northern Lights")) {
+		var focused []string
+		for _, n := range at.AccessAll() {
+			if n.Focused {
+				focused = append(focused, n.Name)
+			}
+		}
+		t.Fatalf("Escape did not close notifications and return focus to the bell: focused=%v panelOpen=%t", focused, at.HasText(Tf("Downloaded %s", "Northern Lights")))
 	}
 	// Search popup closes with Escape while the input keeps focus.
 	a = menuFrameApp("search-history")
@@ -435,7 +441,7 @@ func TestArcPopoverFocusAndIdle(t *testing.T) {
 	}
 
 	// Open popovers and native menus request no frames while idle.
-	for _, scene := range []string{"source", "account", "search-history", "search-suggest", "song-menu", "playlist-menu", "stage-menu"} {
+	for _, scene := range []string{"source", "notifications", "search-history", "search-suggest", "song-menu", "playlist-menu", "stage-menu"} {
 		_, idle := menuFrameTester(t, scene, 900, 600, false, 1)
 		settled(idle)
 		if idle.FrameRequested() {

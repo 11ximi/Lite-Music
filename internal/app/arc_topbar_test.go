@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/11ximi/lite-music/internal/i18n"
 	"github.com/11ximi/lite-music/internal/music"
 )
 
@@ -149,7 +150,7 @@ func TestArcMainTitleBarSafeAreaAndDrag(t *testing.T) {
 				t.Fatalf("bar=%+v context %q intersects system buttons: %+v", bar, label, r)
 			}
 		}
-		for _, label := range []string{T("Back"), T("Forward")} {
+		for _, label := range []string{T("Back"), T("Forward"), T("Notifications"), T("Settings")} {
 			info, ok := tt.AccessByRole(ui.RoleButton, label)
 			if !ok {
 				t.Fatalf("bar=%+v button %q missing", bar, label)
@@ -157,6 +158,9 @@ func TestArcMainTitleBarSafeAreaAndDrag(t *testing.T) {
 			r := info.Bounds
 			if bar.Left > 0 && r.X < bar.Left-0.5 || bar.Right > 0 && r.X+r.W > 880-bar.Right+0.5 {
 				t.Fatalf("bar=%+v context %q intersects system buttons: %+v", bar, label, r)
+			}
+			if r.Y+r.H > panel.Y+mainHeaderHeight(bar)+1 {
+				t.Fatalf("bar=%+v button %q outside header: %+v panel=%+v", bar, label, r, panel)
 			}
 		}
 		titleRect := arcTopbarText(t, tt, title, panel)
@@ -229,6 +233,31 @@ func TestArcMainTitleBarFrames(t *testing.T) {
 		settled(tt)
 		name := fmt.Sprintf("arc-topbar-%s-%dx%d.png", sample.name, int(sample.w), int(sample.h))
 		saveFrame(t, dir, name, tt.Image())
+	}
+}
+
+// 设置 MM_FRAMES 后导出带 Windows 三枚窗口按钮安全区的顶栏底图，供示意图标注。
+func TestTitlebarSystemButtonsFrames(t *testing.T) {
+	dir := framesDir(t)
+	oldLang := i18n.Language()
+	i18n.SetLanguage(i18n.Chinese)
+	defer i18n.SetLanguage(oldLang)
+	for _, dark := range []bool{false, true} {
+		theme := "light"
+		if dark {
+			theme = "dark"
+		}
+		a := sidebarShowcaseApp()
+		a.settings.Language = i18n.Chinese
+		tt := newTesterWith(t, a.view, 1180, 780, ui.TesterOptions{Dark: dark})
+		tt.SetTitleBar(ui.TitleBar{Height: buttonsHeight, Bottom: buttonsHeight, Right: 138})
+		settled(tt)
+		bell, bellOK := tt.AccessByRole(ui.RoleButton, T("Notifications"))
+		gear, gearOK := tt.AccessByRole(ui.RoleButton, T("Settings"))
+		if !bellOK || !gearOK || gear.Bounds.X+gear.Bounds.W > 1180-138 {
+			t.Fatalf("titlebar actions entered system buttons: bell=%+v gear=%+v", bell.Bounds, gear.Bounds)
+		}
+		saveFrame(t, dir, "titlebar-safearea-"+theme+".png", tt.Image())
 	}
 }
 

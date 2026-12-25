@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -788,6 +789,8 @@ func (a *app) sidebar() {
 			})
 		})
 
+		a.customizeSidebar()
+
 		type accountKey struct {
 			id     string
 			lang   string
@@ -1011,6 +1014,73 @@ func (a *app) mainPageTitle() (source, title string) {
 	return source, title
 }
 
+// titlebarActions 在窗口按钮左侧放置通知与设置入口；两者都保持固定宽度，
+// 不为长面包屑腾位而收缩。
+func (a *app) titlebarActions(p palette) {
+	buttonStyle := []s.Attr{
+		s.Width(28), s.Height(28), s.NoShrink(true), s.Radius(uiControlRadius),
+		s.Align(s.Center), s.Justify(s.Center), s.TextColor(p.muted),
+		s.Background(s.Transparent),
+		ui.Animate(hoverTransition),
+		s.Hover(s.Background(p.hover)),
+		s.Pressed(s.Background(p.press), s.Scale(0.97)),
+	}
+	ui.Row().Key("titlebar-actions").Style(s.Gap(2), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+		open := ui.NewSignal(a.noticesOpen)
+		ui.Watch(func() bool {
+			a.watchDialogs()
+			return a.noticesOpen
+		}, func(next, _ bool) {
+			if open.Peek() != next {
+				open.Set(next)
+			}
+		})
+		ui.Watch(open.Get, func(next, prev bool) {
+			if next != prev {
+				a.noticesOpen = next
+				a.dialogsChanged()
+			}
+		})
+		bell := ui.ButtonBase().Key("notifications").Label(T("Notifications")).Tooltip(T("Notifications")).Style(buttonStyle...)
+		bell.Children(func() {
+			ui.Icon(iconBell).Style(s.Width(15), s.Height(15))
+			ui.Show(func() bool {
+				a.watchModel()
+				return a.unreadNotices() > 0
+			}, func() {
+				ui.Dynamic(func() {
+					a.watchModel()
+					label := strconv.Itoa(a.unreadNotices())
+					if a.unreadNotices() > 9 {
+						label = "9+"
+					}
+					ui.Box().Style(
+						s.Position(s.Absolute), s.Top(2), s.Right(2),
+						s.MinWidth(14), s.Height(14), s.Padding(0, 3), s.Radius(7),
+						s.Align(s.Center), s.Justify(s.Center), s.Background(p.accent),
+					).Children(func() {
+						ui.Text(label).Style(
+							s.FontSize(9), s.FontWeight(600), s.LineHeight(1),
+							s.TextColor(p.onAccent), s.SingleLine(true),
+						)
+					})
+				})
+			})
+		})
+		bell.OnClick(func() {
+			next := !open.Peek()
+			if next {
+				a.markNoticesRead()
+			}
+			open.Set(next)
+		})
+		a.noticeCenter(ui.Current(), bell, open)
+		gear := ui.ButtonBase().Key("settings").Label(T("Settings")).Tooltip(T("Settings")).Style(buttonStyle...)
+		gear.Children(func() { ui.Icon(iconSettings).Style(s.Width(15), s.Height(15)) })
+		gear.OnClick(func() { a.openSettings() })
+	})
+}
+
 // pageTop 是纸面之上的统一工具栏：空白区域拖动窗口，左侧保留历史与页面上下文。
 func (a *app) pageTop() {
 	c := ui.Current()
@@ -1076,6 +1146,8 @@ func (a *app) pageTop() {
 					s.MinWidth(0), s.Shrink(1), s.FontSize(libraryTextSize(13.5)), s.FontWeight(600),
 					s.SingleLine(true), s.TextColor(k.pal.text),
 				)
+				ui.Box().Style(s.Grow(1), s.MinHeight(0), s.MinWidth(8))
+				a.titlebarActions(k.pal)
 			})
 		})
 	})
@@ -1327,6 +1399,7 @@ func firstPlayable(tracks []music.Track) int {
 }
 
 type sidebarItem struct {
+	key   string
 	icon  func() *ui.SVG
 	label string
 	route route
@@ -1347,8 +1420,18 @@ var builtinPages = map[string]struct {
 	"shows":           {pageShows, "shows", "Podcasts", iconPodcast},
 }
 
-// sidebarItems 优先采用音源 Navigation，否则按能力生成默认入口。
-func (a *app) sidebarItems() []sidebarItem {
+// sidebarNavKey 给侧栏入口一个与标题无关的稳定键：内置页用 Builtin，
+// 音源自定义浏览页用 Page，标题随语言或服务端变化时隐藏偏好仍然有效。
+func sidebarNavKey(n music.NavItem) string {
+	if n.Builtin != "" {
+		return "builtin:" + n.Builtin
+	}
+	return "browse:" + n.Page
+}
+
+// sidebarEntries 返回当前音源支持的全部侧栏导航入口，不受隐藏偏好影响。
+// 优先采用音源 Navigation，否则按能力生成默认入口。
+func (a *app) sidebarEntries() []sidebarItem {
 	nav := a.src.Info().Navigation
 	if len(nav) == 0 {
 		nav = []music.NavItem{{Builtin: "home"}, {Builtin: "liked"}, {Builtin: "savedAlbums"}, {Builtin: "purchasedAlbums"}, {Builtin: "stations"}, {Builtin: "shows"}}
@@ -1358,7 +1441,7 @@ func (a *app) sidebarItems() []sidebarItem {
 	for _, n := range nav {
 		if n.Builtin == "" {
 			if a.can("browse") {
-				items = append(items, sidebarItem{navIcon(n.Icon), n.Title, route{page: pageBrowse, id: n.Page}})
+				items = append(items, sidebarItem{key: sidebarNavKey(n), icon: navIcon(n.Icon), label: n.Title, route: route{page: pageBrowse, id: n.Page}})
 			}
 			continue
 		}
@@ -1366,7 +1449,7 @@ func (a *app) sidebarItems() []sidebarItem {
 		if !ok || b.needs != "" && !a.can(b.needs) {
 			continue
 		}
-		item := sidebarItem{b.icon, n.Title, route{page: b.page}}
+		item := sidebarItem{key: sidebarNavKey(n), icon: b.icon, label: n.Title, route: route{page: b.page}}
 		if item.label == "" {
 			item.label = T(b.label)
 		}
@@ -1376,6 +1459,207 @@ func (a *app) sidebarItems() []sidebarItem {
 		items = append(items, item)
 	}
 	return items
+}
+
+// sidebarItems 返回当前显示在侧栏的导航入口。
+func (a *app) sidebarItems() []sidebarItem {
+	entries := a.sidebarEntries()
+	items := make([]sidebarItem, 0, len(entries))
+	for _, item := range entries {
+		if !a.sidebarEntryHidden(item.key) {
+			items = append(items, item)
+		}
+	}
+	return items
+}
+
+// sidebarEntryHidden 报告当前音源的某个入口是否被用户隐藏。
+func (a *app) sidebarEntryHidden(key string) bool {
+	for _, hidden := range a.settings.SidebarHidden[a.library.id] {
+		if hidden == key {
+			return true
+		}
+	}
+	return false
+}
+
+// setSidebarEntryHidden 按当前音源保存一个导航入口的显隐；隐藏只影响侧栏，
+// 不删除页面、历史记录或歌单。
+func (a *app) setSidebarEntryHidden(key string, hidden bool) {
+	src := a.library.id
+	var keys []string
+	for _, k := range a.settings.SidebarHidden[src] {
+		if k != key {
+			keys = append(keys, k)
+		}
+	}
+	if hidden {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	if len(keys) == 0 {
+		delete(a.settings.SidebarHidden, src)
+		if len(a.settings.SidebarHidden) == 0 {
+			a.settings.SidebarHidden = nil
+		}
+	} else {
+		if a.settings.SidebarHidden == nil {
+			a.settings.SidebarHidden = map[string][]string{}
+		}
+		a.settings.SidebarHidden[src] = keys
+	}
+	a.saveSettings()
+	a.modelChanged()
+}
+
+// resetSidebarEntries 恢复当前音源的全部侧栏入口。
+func (a *app) resetSidebarEntries() {
+	src := a.library.id
+	if _, ok := a.settings.SidebarHidden[src]; !ok {
+		return
+	}
+	delete(a.settings.SidebarHidden, src)
+	if len(a.settings.SidebarHidden) == 0 {
+		a.settings.SidebarHidden = nil
+	}
+	a.saveSettings()
+	a.modelChanged()
+}
+
+// sidebarEntriesSig 汇总入口键、标题和路由；面板只在音源导航本身变化时重建行，
+// 切换显隐只更新行内勾选状态，保留键盘焦点。
+func sidebarEntriesSig(items []sidebarItem) uint64 {
+	sig := uint64(len(items))
+	for _, item := range items {
+		sig = sig*31 + uint64(item.route.page) + 1
+		for i := 0; i < len(item.key); i++ {
+			sig = sig*31 + uint64(item.key[i])
+		}
+		for i := 0; i < len(item.label); i++ {
+			sig = sig*31 + uint64(item.label[i])
+		}
+		for i := 0; i < len(item.route.id); i++ {
+			sig = sig*31 + uint64(item.route.id[i])
+		}
+	}
+	return sig
+}
+
+// customizeSidebar 在侧栏底部提供入口勾选面板；隐藏偏好按音源保存，
+// 面板打开时直接切换并保持原位，便于连续调整多项。
+func (a *app) customizeSidebar() {
+	c := ui.Current()
+	type chromeKey struct {
+		pal  palette
+		lang string
+	}
+	ui.DynamicOn(func() chromeKey {
+		a.watchModel()
+		c.Theme()
+		return chromeKey{a.pal, a.settings.Language}
+	}, func(k chromeKey) {
+		p := k.pal
+		open := ui.NewSignal(false)
+		b := ui.ButtonBase().Key("customize-sidebar").Label(T("Customize Sidebar")).Style(
+			s.Height(30), s.Padding(0, 8), s.Gap(7), s.Radius(uiControlRadius),
+			s.Align(s.Center), s.Justify(s.Start), s.NoShrink(true),
+			ui.Animate(hoverTransition),
+			s.Dynamic(func() s.Attr {
+				if open.Get() {
+					return s.Background(p.shellActive())
+				}
+				return s.Background(s.Transparent)
+			}),
+			s.Hover(s.Background(p.shellHover())),
+			s.Pressed(s.Background(p.shellActive()), s.Scale(0.97)),
+		)
+		b.Children(func() {
+			ui.Icon(iconSliders).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(p.muted))
+			ui.Text(T("Customize Sidebar")).TooltipTruncated().Style(
+				s.FontSize(12.5), s.FontWeight(500), s.TextColor(p.muted),
+				s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Grow(1),
+			)
+		})
+		b.OnClick(func() { open.Set(!open.Peek()) })
+
+		ui.PopoverBase(b, open, func(panel ui.Element) {
+			attrs := append(popoverPanelAttrs(a, c), s.MinWidth(sidebarWidth-28), s.MaxWidth(sidebarWidth+60))
+			panel.Key("sidebar-menu").Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label(T("Sidebar")).
+				Style(attrs...).KeepScrollbars(true).ScrollbarAxes(false, true)
+			panel.MaterialFunc(a.floatingGlassMaterial(c, func() palette { return popoverPalette(a, c) }))
+			type menuKey struct {
+				src  string
+				lang string
+				sig  uint64
+			}
+			ui.DynamicOn(func() menuKey {
+				a.watchModel()
+				return menuKey{a.library.id, a.settings.Language, sidebarEntriesSig(a.sidebarEntries())}
+			}, func(menuKey) {
+				ui.Text(T("Sidebar")).Style(popoverTitleAttrs(a, c)...)
+				for _, e := range a.sidebarEntries() {
+					e := e
+					visible := func() bool {
+						a.watchModel()
+						return !a.sidebarEntryHidden(e.key)
+					}
+					row := ui.ButtonBase().Key("show-" + e.key).Role(ui.RoleMenuItemCheckBox).Label(e.label).
+						Checked(visible).Style(append(popoverRowAttrs(a, c), s.Checked(s.Background(s.Transparent)))...).FocusRing(false)
+					row.Children(func() {
+						ui.Box().Style(
+							s.Width(14), s.Height(14), s.Radius(4), s.BorderWidth(1), s.NoShrink(true),
+							s.Align(s.Center), s.Justify(s.Center),
+							s.Dynamic(func() s.Attr {
+								pp := popoverPalette(a, c)
+								if visible() {
+									return s.Of(s.Background(pp.accent), s.BorderColor(pp.accent))
+								}
+								return s.Of(s.Background(s.Transparent), s.BorderColor(pp.muted))
+							}),
+						).Children(func() {
+							ui.Icon(iconCheck).Style(
+								s.Width(10), s.Height(10),
+								s.TextColor(popoverInk(a, c, func(pp palette) s.Color { return pp.onAccent })),
+								s.Opacity(func() float32 {
+									if visible() {
+										return 1
+									}
+									return 0
+								}),
+							)
+						})
+						ui.Text(e.label).Style(
+							s.FontSize(popoverFont(c, 13)), s.SingleLine(true),
+							s.TextColor(popoverInk(a, c, func(pp palette) s.Color { return pp.text })),
+							s.MinWidth(0), s.Shrink(1), s.Grow(1),
+						)
+					})
+					row.OnClick(func() {
+						a.setSidebarEntryHidden(e.key, !a.sidebarEntryHidden(e.key))
+					})
+				}
+				ui.Box().Style(popoverDividerAttrs(a, c)...)
+				reset := ui.ButtonBase().Key("reset-sidebar").Role(ui.RoleMenuItem).Label(T("Restore Defaults")).
+					Disabled(func() bool {
+						a.watchModel()
+						return len(a.settings.SidebarHidden[a.library.id]) == 0
+					}).
+					Style(append(popoverRowAttrs(a, c), s.Disabled(s.Opacity(0.45)))...).FocusRing(false)
+				reset.Children(func() {
+					ui.Icon(iconRefresh).Style(
+						s.Width(popoverFont(c, 13)), s.Height(popoverFont(c, 13)),
+						s.TextColor(popoverInk(a, c, func(pp palette) s.Color { return pp.accent })),
+					)
+					ui.Text(T("Restore Defaults")).Style(
+						s.FontSize(popoverFont(c, 13)), s.SingleLine(true),
+						s.TextColor(popoverInk(a, c, func(pp palette) s.Color { return pp.text })),
+						s.MinWidth(0), s.Shrink(1), s.Grow(1),
+					)
+				})
+				reset.OnClick(func() { a.resetSidebarEntries() })
+			})
+		}, ui.Placement{Side: ui.SideTop, Align: s.Start, Offset: 6, EdgeMargin: 8})
+	})
 }
 
 // builtinTitle 优先采用音源自定义页面名，否则使用默认名。

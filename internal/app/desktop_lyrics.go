@@ -148,6 +148,7 @@ func (a *app) openDesktopLyrics() {
 		BackgroundColor:   "transparent",
 		Content:           ui.View(a.desktopLyricsView),
 	})
+	removeWindowBorderWhenReady(win)
 	// 歌词窗口没有关闭按钮；Alt+F4 等也不应关掉它，只能从播放栏、设置或托盘关闭。
 	win.OnClose(func(e *mygo.CloseEvent) {
 		if !a.quitting {

@@ -62,7 +62,12 @@ func (a *app) closeSettings() {
 
 // openSourceSettings 打开设置中的内置音源页。
 func (a *app) openSourceSettings() {
-	a.settingsPage = "sources"
+	a.openSettingsAt("sources")
+}
+
+// openSettingsAt 打开指定分组的设置弹窗，供通知点击等入口直达相关设置。
+func (a *app) openSettingsAt(page string) {
+	a.settingsPage = page
 	a.setSettingsQuery("")
 	a.openSettings()
 	a.redraw()

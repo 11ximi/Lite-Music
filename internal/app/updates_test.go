@@ -76,6 +76,9 @@ func TestUpdatesDownloadInBackground(t *testing.T) {
 	if status, bad, _, _ := a.updateStatus(); bad || status != "Version 0.4.0 is installed. It starts when Lite Music restarts." {
 		t.Fatalf("status %q, bad %v", status, bad)
 	}
+	if len(a.notices) == 0 || a.notices[0].Kind != noticeUpdate || a.notices[0].Title != T("Update Ready") {
+		t.Fatalf("background update notice missing: %+v", a.notices)
+	}
 }
 
 // 手动检查失败留在设置里，并给出可重试的就地提示；后台失败不留下错误也不弹提示。

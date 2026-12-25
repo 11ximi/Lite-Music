@@ -573,3 +573,22 @@ func TestPlaylistMutations(t *testing.T) {
 		t.Error("无效输入发出写请求")
 	}
 }
+
+// 榜单卡片只取歌单前 limit 首预览曲目及首曲专辑封面，不加载完整歌单。
+func TestPreviewPlaylistFetchesLimitedTracks(t *testing.T) {
+	calls := 0
+	s := testSource(t, func(r *http.Request, path string, b object) (*http.Response, error) {
+		if path != "/api/v6/playlist/detail" {
+			return nil, fmt.Errorf("unexpected path %s", path)
+		}
+		if str(b["id"]) != "19723756" || number(b["n"]) != 1 || number(b["s"]) != 0 {
+			t.Errorf("PreviewPlaylist request = %v", b)
+		}
+		calls++
+		return response(`{"playlist":{"id":19723756,"tracks":[{"id":2,"name":"First","duration":1000,"al":{"name":"Album","picUrl":"https://img.test/first"}},{"id":3,"name":"Second"}]}}`), nil
+	})
+	tracks, err := s.PreviewPlaylist("19723756", 1)
+	if err != nil || calls != 1 || len(tracks) != 1 || tracks[0].Name != "First" || tracks[0].Album.ImageURL != "https://img.test/first" {
+		t.Fatalf("PreviewPlaylist: tracks=%+v err=%v calls=%d", tracks, err, calls)
+	}
+}

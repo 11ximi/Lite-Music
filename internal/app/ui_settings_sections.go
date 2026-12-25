@@ -140,6 +140,14 @@ func (a *app) settingsSections(pal *ui.Signal[palette]) []settingsSection {
 				s.CloseAction = closeActions[i].id
 				a.changed()
 			})
+			g.row(T("Desktop Notifications"), T("Show system notifications when downloads, captions or updates finish while Lite Music is in the background."), func() {
+				a.settingsSwitch(pal, "desktop-notifications", T("Desktop Notifications"), func() bool {
+					return s.DesktopNotifications
+				}, nil, func(on bool) {
+					s.DesktopNotifications = on
+					a.changed()
+				})
+			}, settingsRowToggleOption())
 			// 仅 macOS 可选图标位置，其他平台固定使用托盘。
 			if runtime.GOOS == "darwin" {
 				appIconLabels := make([]string, len(appIcons))

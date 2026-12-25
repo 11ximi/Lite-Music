@@ -117,13 +117,113 @@ func (a *app) emptyHome() {
 
 // playlistCard 保留歌单打开与独立播放两个入口。
 func (a *app) playlistCard(pl *music.Playlist) {
+	a.playlistCardOf(pl, false)
+}
+
+// playlistCardOf 在榜单页优先使用首曲真实专辑封面，未就绪时保留官方封面；
+// 普通歌单仅在封面缺失或失败时回退到首曲封面。
+func (a *app) playlistCardOf(pl *music.Playlist, preferFirstTrack bool) {
 	lib := a.library
 	id := pl.ID
-	a.mediaCard(mediaCardSpec{
+	tracks := pl.Tracks
+	// 列表接口通常不带曲目；已加载过的歌单详情可直接复用首曲封面。
+	if len(tracks) == 0 {
+		if loaded := lib.playlists[id]; loaded != nil {
+			tracks = loaded.Tracks
+		}
+	}
+	needPreview := preferFirstTrack || pl.ImageURL == "" || a.coverFailed(pl.ImageURL, mediaCoverBasePx)
+	if needPreview && len(tracks) == 0 {
+		if cached := lib.previewTracks[id]; len(cached) > 0 {
+			tracks = cached
+		} else {
+			ui.Effect(func() {
+				a.watchModel()
+				a.requestPlaylistPreview(lib, id)
+			})
+		}
+	}
+	first := firstCoverOfTracks(tracks)
+	spec := mediaCardSpec{
 		key: mediaCardKey{"playlist", id}, title: pl.Name, cover: pl.ImageURL, meta: playlistLine(pl), icon: iconNote,
-		onPlay: func() { a.loadPlaylist(lib, id, true) },
-		onOpen: func() { a.open(route{page: pagePlaylist, id: id}) },
-	})
+		fallback: first,
+		onPlay:   func() { a.loadPlaylist(lib, id, true) },
+		onOpen:   func() { a.open(route{page: pagePlaylist, id: id}) },
+	}
+	if preferFirstTrack && first != "" {
+		spec.preferCover = first
+	}
+	a.mediaCard(spec)
+}
+
+func firstCoverOfTracks(tracks []music.Track) string {
+	for _, tr := range tracks {
+		if tr.Album.ImageURL != "" {
+			return tr.Album.ImageURL
+		}
+	}
+	return ""
+}
+
+// requestPlaylistPreview 为榜单卡片按需获取首曲专辑封面，同一歌单只请求一次。
+func (a *app) requestPlaylistPreview(lib *library, id string) {
+	if lib == nil || id == "" {
+		return
+	}
+	if len(lib.previewTracks[id]) > 0 || lib.previewLoading[id] || lib.previewFailed[id] {
+		return
+	}
+	src, ok := lib.src.(music.PlaylistPreviewer)
+	if !ok {
+		return
+	}
+	if lib.previewLoading == nil {
+		lib.previewLoading = map[string]bool{}
+	}
+	gen := lib.contentGeneration
+	lib.previewLoading[id] = true
+	go func() {
+		tracks, err := src.PreviewPlaylist(id, 1)
+		var got []music.Track
+		if err == nil && len(tracks) > 0 && tracks[0].Album.ImageURL != "" {
+			got = tracks[:1]
+		}
+		a.post(func() {
+			if lib.contentGeneration != gen {
+				return
+			}
+			delete(lib.previewLoading, id)
+			if len(got) == 0 {
+				if lib.previewFailed == nil {
+					lib.previewFailed = map[string]bool{}
+				}
+				lib.previewFailed[id] = true
+				return
+			}
+			if lib.previewTracks == nil {
+				lib.previewTracks = map[string][]music.Track{}
+			}
+			lib.previewTracks[id] = got
+		})
+	}()
+}
+
+// coverReady 报告封面位图已加载完成；加载中或失败返回 false。
+func (a *app) coverReady(url string, px int) bool {
+	if url == "" {
+		return false
+	}
+	art := a.art.get(sized(url, px), false)
+	return art != nil && !art.failed && art.bmp != nil
+}
+
+// coverFailed 报告封面已经加载失败；加载中仍先尝试原封面，失败重绘后再换首曲封面。
+func (a *app) coverFailed(url string, px int) bool {
+	if url == "" {
+		return true
+	}
+	art := a.art.get(sized(url, px), false)
+	return art != nil && art.failed
 }
 
 // playlistLine 显示歌曲数和创建者，便于区分他人歌单。

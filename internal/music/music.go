@@ -83,6 +83,11 @@ type ProgressivePlaylist interface {
 	PlaylistProgress(id string, publish func(*Playlist)) (*Playlist, error)
 }
 
+// PlaylistPreviewer 按需返回歌单前几首预览曲目，供卡片取首曲封面而不加载完整歌单。
+type PlaylistPreviewer interface {
+	PreviewPlaylist(id string, limit int) ([]Track, error)
+}
+
 // ArtistPage 是艺人页面展示的内容。
 type ArtistPage struct {
 	Artist Artist  `json:"artist"`
