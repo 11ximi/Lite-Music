@@ -157,7 +157,7 @@ func (a *app) computeThemeOf(c *ui.Context, base *ui.Theme, wallpaper bool) (*ui
 func (a *app) view() {
 	c := ui.Current()
 	initNP, initSettled := a.npState()
-	initWall := a.wallpaper.bmp != nil && (!initNP || !initSettled)
+	initWall := a.wallpaper.bmp != nil
 	type themePair struct {
 		t *ui.Theme
 		p palette
@@ -204,8 +204,7 @@ func (a *app) view() {
 		if prev.size.Width > 0 && next.size != prev.size {
 			a.npFrom = ui.Rect{}
 		}
-		npOpen, npSettled := a.npState()
-		wallpaper := a.wallpaper.bmp != nil && (!npOpen || !npSettled)
+		wallpaper := a.wallpaper.bmp != nil
 		nextTheme, p := a.computeThemeOf(c, c.Theme(), wallpaper)
 		a.pal = p
 		a.glass = glassPanesOf(c, wallpaper)
@@ -288,17 +287,12 @@ func (a *app) view() {
 		})
 
 		root.Children(func() {
-			// 壁纸层
-			type wallKey struct {
-				bmp *ui.Bitmap
-				off bool
-			}
-			ui.DynamicOn(func() wallKey {
+			// 壁纸层：播放页打开时也保留在底层，由播放页的整窗底色透出。
+			ui.DynamicOn(func() *ui.Bitmap {
 				a.watchModel()
-				npOpen, npSettled := a.npState()
-				return wallKey{bmp: a.wallpaper.bmp, off: npOpen && npSettled}
-			}, func(k wallKey) {
-				if k.bmp != nil && !k.off {
+				return a.wallpaper.bmp
+			}, func(bmp *ui.Bitmap) {
+				if bmp != nil {
 					a.wallpaperBackground()
 				}
 			})

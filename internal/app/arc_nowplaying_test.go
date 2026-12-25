@@ -511,13 +511,13 @@ func TestArcNowPlayingStageAndWallAreStaticAndIdle(t *testing.T) {
 	}
 	var tile ui.AccessInfo
 	for _, n := range wt.AccessAll() {
-		if n.Name == "Night Harbor 003" && n.Bounds.W == wallTile && n.Bounds.H == wallTile {
+		if n.Role == ui.RoleListItem && n.Name == "Night Harbor 003" && n.Bounds.W > 0 && n.Bounds.H > 0 {
 			tile = n
 			break
 		}
 	}
 	if tile.Bounds.W == 0 {
-		t.Fatal("visible wall tile Night Harbor 003 not found")
+		t.Fatal("visible picker card Night Harbor 003 not found")
 	}
 	before := tile.Bounds
 	wallImg1 := wt.Image()
@@ -525,37 +525,22 @@ func TestArcNowPlayingStageAndWallAreStaticAndIdle(t *testing.T) {
 	wt.Frame()
 	wallImg2 := wt.Image()
 	if !reflect.DeepEqual(wallImg1.Pix, wallImg2.Pix) {
-		t.Error("paused wall changed while idle")
+		t.Error("paused picker changed while idle")
 	}
 	for _, n := range wt.AccessAll() {
-		if n.Name == "Night Harbor 003" && n.Bounds.W == wallTile {
+		if n.Role == ui.RoleListItem && n.Name == "Night Harbor 003" {
 			if n.Bounds != before {
-				t.Errorf("wall tile moved from %+v to %+v", before, n.Bounds)
+				t.Errorf("picker card moved from %+v to %+v", before, n.Bounds)
 			}
 			break
 		}
-	}
-	countName := func(name string) int {
-		n := 0
-		for _, a := range wt.AccessAll() {
-			if a.Name == name {
-				n++
-			}
-		}
-		return n
-	}
-	captionNodes := countName("Night Harbor 003")
-	wt.MoveTo(ui.Point{X: before.X + before.W/2, Y: before.Y + before.H/2})
-	settled(wt)
-	if countName("Night Harbor 003") <= captionNodes {
-		t.Error("hovering wall tile did not show its caption")
 	}
 	if err := wt.Click("Night Harbor 003"); err != nil {
 		t.Fatal(err)
 	}
 	settled(wt)
 	if got := w.pl.Current().Name; got != "Night Harbor 003" {
-		t.Errorf("clicking wall tile plays %q, want Night Harbor 003", got)
+		t.Errorf("clicking picker card plays %q, want Night Harbor 003", got)
 	}
 }
 
@@ -727,5 +712,49 @@ func TestArcNowPlayingStageTabsStayVisibleAtLargeScale(t *testing.T) {
 				t.Fatalf("%dx%d tab %q clipped at large scale: %+v (tool %+v)", int(size[0]), int(size[1]), tab, b, tool)
 			}
 		}
+	}
+}
+
+// TestArcNowPlayingCustomWallpaper 验证自定义壁纸在播放页整窗透出，并在降低
+// 透明度时回退到与库页一致的主题实色纸面。
+func TestArcNowPlayingCustomWallpaper(t *testing.T) {
+	cases := []struct {
+		name string
+		wall style.Color
+		dark bool
+		tint func(style.Color) int
+	}{
+		{"dark-blue", style.RGB(20, 60, 200), true, func(c style.Color) int { return int(c.B) - int(c.R) }},
+		{"light-warm", style.RGB(250, 230, 205), false, func(c style.Color) int { return int(c.R) - int(c.B) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			draw := func(withWall, reduce bool) (style.Color, style.Color) {
+				a := arcNPBase()
+				if withWall {
+					a.wallpaper.bmp = ui.NewBitmap(coverImage(tc.wall, tc.wall))
+					a.wallpaper.tint, a.wallpaper.hasTint = tc.wall, true
+					a.settings.Wallpaper = "preview.jpg"
+				}
+				opts := ui.TesterOptions{Dark: tc.dark}
+				if reduce {
+					opts.Preferences = ui.Preferences{ReduceTransparency: true}
+				}
+				tt := newTesterWith(t, a.view, 1180, 780, opts)
+				settled(tt)
+				// x=404 位于左列与右侧标签/面板之间的空隙，没有控件遮挡。
+				return arcPixel(tt.Image(), 1180, 780, 404, 140), a.pal.paper()
+			}
+			plain, _ := draw(false, false)
+			shown, _ := draw(true, false)
+			if delta := tc.tint(shown) - tc.tint(plain); delta < 12 {
+				t.Fatalf("wallpaper not visible on playback page: delta=%d plain=%+v shown=%+v", delta, plain, shown)
+			}
+			opaque, opaquePaper := draw(true, true)
+			diff := int(absDiff(opaque.R, opaquePaper.R)) + int(absDiff(opaque.G, opaquePaper.G)) + int(absDiff(opaque.B, opaquePaper.B))
+			if diff > 3 {
+				t.Fatalf("reduced transparency should fall back to opaque paper: got %+v want %+v", opaque, opaquePaper)
+			}
+		})
 	}
 }

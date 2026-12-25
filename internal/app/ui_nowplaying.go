@@ -435,6 +435,9 @@ func (a *app) nowPlayingView() {
 		style.Background(func() style.Color {
 			a.watchModel()
 			c.Theme()
+			if a.wallpaper.bmp != nil {
+				return a.nowPlayingPaper(a.pal)
+			}
 			return a.pal.paper()
 		}),
 		style.TextColor(func() style.Color {
@@ -644,14 +647,11 @@ func (a *app) npWallPane(l npLayout, p palette) {
 	).Children(func() {
 		a.npInsetTabs(l, p)
 		ui.Box().Style(style.Height(1), style.Background(p.hairline), style.NoShrink(true))
-		if l.wallHeaderH > 0 {
-			a.wallSong(l, p)
-		}
-		wallH := max(float32(0), l.bodyH-l.tabH-1-l.wallHeaderH-l.bottomBarH)
+		wallH := max(float32(0), l.bodyH-l.tabH-1-l.bottomBarH)
 		ui.Box().Key("wall-area").Style(
 			style.Width(style.Fill), style.Height(wallH), style.NoShrink(true), style.MinWidth(0), style.Overflow(style.Clip),
 		).Children(func() {
-			a.wall(l.contentW, wallH, func() float32 { return wallH }, p)
+			a.wall(l, l.contentW, p)
 		})
 		a.npBottomBar(l, p)
 	})
@@ -1482,7 +1482,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 		scroll := ui.ScrollView().Key("lyrics").Style(
 			style.Grow(1),
 			style.Dynamic(func() style.Attr {
-				return style.Padding(14, 8, c.Size().Get().Height*0.5, 0)
+				return style.Padding(10, 10, c.Size().Get().Height*0.5, 0)
 			}),
 			style.Invisible(func() bool { return q.dim.Get() > 0.98 }),
 		).TrackScroll(scrollState)
@@ -1527,7 +1527,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 
 		scroll.Children(func() {
 			ui.Column().Style(
-				style.Gap(6),
+				style.Gap(2),
 				ui.LivePose(func() style.Transform {
 					if lag := lagSig.Get(); lag != 0 {
 						return style.Transform{Y: -lag}
@@ -1549,14 +1549,14 @@ func (a *app) lyricsPane(tr *music.Track) {
 						hovered := ui.NewSignal(false)
 						line := ui.ButtonBase().Key(i).Style(
 							style.Direction(style.Vertical), style.Align(style.Start),
-							style.Padding(8, 12), style.Radius(12), style.Gap(4),
+							style.Padding(6, 10), style.Radius(10), style.Gap(4),
 							style.Background(style.Transparent),
 							style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
 						).FocusRingOffset(-2).Label(l.Text).AccessSelected(on)
 						line.OnHover(func(in bool) { hovered.Set(in) })
 						line.Children(func() {
 							text := ui.Column().Style(
-								style.Align(style.Start), style.Gap(6),
+								style.Align(style.Start), style.Gap(4),
 								style.Opacity(func() float32 {
 									if q.shown.Get() {
 										return 1 - (1-quietFaded)*q.dim.Get()
@@ -1581,18 +1581,18 @@ func (a *app) lyricsPane(tr *music.Track) {
 											ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.text.Mix(p.accent, lit)))
 										}
 									}).Key("words").Lang(lang).Style(
-										style.FontSize(libraryTextSize(30)), style.FontWeight(700),
-										style.LineHeight(1.25), style.LetterSpacing(-0.4),
+										style.FontSize(libraryTextSize(26)), style.FontWeight(700),
+										style.LineHeight(1.35), style.LetterSpacing(-0.3),
 									)
 								} else {
 									ui.Text(l.Text).Lang(lang).Style(
-										style.FontSize(libraryTextSize(30)), style.FontWeight(ifBool(on, 700, 600)),
-										style.LineHeight(1.25), style.LetterSpacing(-0.4), style.TextColor(fg),
+										style.FontSize(libraryTextSize(26)), style.FontWeight(ifBool(on, 700, 500)),
+										style.LineHeight(1.35), style.LetterSpacing(-0.3), style.TextColor(fg),
 									)
 								}
 								if l.Translation != "" {
 									ui.Text(l.Translation).Style(
-										style.FontSize(libraryTextSize(17)), style.FontWeight(600), style.TextColor(p.muted),
+										style.FontSize(libraryTextSize(15)), style.FontWeight(500), style.TextColor(p.muted),
 									)
 								}
 							})
@@ -1609,8 +1609,12 @@ func (a *app) lyricsPane(tr *music.Track) {
 				})
 			})
 		})
-		a.lyricsEdgeFade(p, topFn, true)
-		a.lyricsEdgeFade(p, topFn, false)
+		// 壁纸模式下歌词直接滚动裁切在透明面板边缘，避免不透明渐隐条在壁纸上
+		// 形成一条与壁纸无关的纯色带。
+		if a.wallpaper.bmp == nil {
+			a.lyricsEdgeFade(p, topFn, true)
+			a.lyricsEdgeFade(p, topFn, false)
+		}
 		a.quietCard(q, topFn)
 	})
 }
