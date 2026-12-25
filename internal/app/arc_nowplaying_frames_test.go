@@ -35,6 +35,19 @@ func arcNPTheme(dark bool) string {
 	return "light"
 }
 
+// arcNPWallpaper 给播放页加入自定义壁纸，用于检查壁纸层在各面板中的可见度与文字对比。
+func arcNPWallpaper(a *app, bright bool) *app {
+	if bright {
+		a.wallpaper.bmp = ui.NewBitmap(coverImage(mygostyle.RGB(248, 236, 214), mygostyle.RGB(214, 196, 170)))
+		a.wallpaper.tint, a.wallpaper.hasTint = mygostyle.RGB(234, 220, 198), true
+	} else {
+		a.wallpaper.bmp = ui.NewBitmap(coverImage(mygostyle.RGB(18, 44, 92), mygostyle.RGB(214, 118, 86)))
+		a.wallpaper.tint, a.wallpaper.hasTint = mygostyle.RGB(72, 88, 124), true
+	}
+	a.settings.Wallpaper = "preview.jpg"
+	return a
+}
+
 func arcNPBase() *app {
 	a := newTestApp()
 	a.account = &music.Account{ID: "1", Name: "Alex"}
@@ -294,6 +307,18 @@ func TestArcNowPlayingFrames(t *testing.T) {
 		tt.Scroll(ui.Point{X: 600, Y: 400}, 0, 2000)
 	})
 
+	// Custom wallpaper: lyrics, short wall queue and comments keep the library
+	// wallpaper visible in both themes, plus a bright wallpaper with light tone.
+	for _, dark := range []bool{false, true} {
+		name := arcNPTheme(dark)
+		arcNPFrame(t, dir, "np-wallpaper-lyrics-1180x780-"+name, arcNPWallpaper(arcNPBase(), false), 1180, 780, dark, 1, nil)
+		arcNPFrame(t, dir, "np-wallpaper-lyrics-880x580-"+name, arcNPWallpaper(arcNPBase(), false), 880, 580, dark, 1, nil)
+		arcNPFrame(t, dir, "np-wallpaper-wall-1180x780-"+name, arcNPWallpaper(arcNPWall(30, 0, false), false), 1180, 780, dark, 1, nil)
+		arcNPFrame(t, dir, "np-wallpaper-comments-1180x780-"+name, arcNPWallpaper(arcNPComments("list"), false), 1180, 780, dark, 1, nil)
+	}
+	arcNPFrame(t, dir, "np-wallpaper-lyrics-1180x780-light-tone", arcNPWallpaper(arcNPBase(), true), 1180, 780, false, 1, nil)
+	arcNPFrame(t, dir, "np-wallpaper-wall-1180x780-light-tone", arcNPWallpaper(arcNPWall(30, 0, false), true), 1180, 780, false, 1, nil)
+
 	// Podcast show, captions note/model/lines/failed.
 	for _, dark := range []bool{false, true} {
 		arcNPFrame(t, dir, fmt.Sprintf("np-show-1180x780-%s", arcNPTheme(dark)), arcNPShow(), 1180, 780, dark, 1, nil)
@@ -360,7 +385,7 @@ func TestArcNowPlayingFrames(t *testing.T) {
 	}
 	arcNPFrame(t, dir, "np-wall-300-hover-1180x780-light", arcNPWall(300, 250, true), 1180, 780, false, 1, func(tt *ui.Tester) {
 		for _, n := range tt.AccessAll() {
-			if n.Name == "Night Harbor 256" && n.Bounds.W == wallTile {
+			if n.Role == ui.RoleListItem && n.Name == "Night Harbor 256" && n.Bounds.W > 0 {
 				tt.MoveTo(ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2})
 				return
 			}

@@ -53,7 +53,7 @@ func (a *app) stage(p palette, scale, width, height float32) {
 	pl := a.pl
 	box := ui.Box().Key("stage").Style(
 		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
-		style.Background(p.paper()), style.Overflow(style.Clip),
+		style.Overflow(style.Clip),
 	)
 	q := a.startQuiet(func() *music.Track { return pl.Current() }, pl.Lyrics)
 	quietHidden := ui.NewMemo(func() bool { return q.shown.Get() && q.dim.Get() > 0.98 })

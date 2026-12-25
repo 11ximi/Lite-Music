@@ -38,6 +38,11 @@ func (a *app) libraryShell(c *ui.Context) {
 			c.Theme()
 			c.Vibrancy().Get()
 			prefs := c.Preferences()
+			// 播放页已完全覆盖窗口时不再在壁纸层上叠外壳底色，避免播放页的半透明
+			// 纸面把两层染色叠在一起。
+			if npOpen, npSettled := a.npState(); npOpen && npSettled {
+				return s.Transparent
+			}
 			if prefs.ReduceTransparency || prefs.HighContrast {
 				return a.pal.solidShell()
 			}

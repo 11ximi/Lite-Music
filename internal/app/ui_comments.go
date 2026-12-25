@@ -232,7 +232,7 @@ func (a *app) commentsPane(tr *music.Track) {
 		}
 		scrollState := ensureScroll(&cs.scroll)
 		scroll := ui.ScrollView().Key("comments").Style(
-			style.Grow(1), style.Padding(4, 8, 48, 0),
+			style.Grow(1), style.Padding(2, 10, 48, 0),
 		).TrackScroll(scrollState)
 		var endBox ui.Element
 		scroll.Children(func() {
@@ -243,6 +243,9 @@ func (a *app) commentsPane(tr *music.Track) {
 					now := c.Now()
 					for i := range cs.list {
 						a.commentRow(&cs.list[i], now)
+						if i+1 < len(cs.list) {
+							ui.Box().Style(style.Height(1), style.Margin(0, 12), style.Background(p.hairline), style.NoShrink(true))
+						}
 					}
 					if cs.loading {
 						commentSkeleton(npShimmer(), 2)
@@ -321,9 +324,9 @@ func (a *app) commentsPane(tr *music.Track) {
 
 func (a *app) commentRow(cm *music.Comment, now time.Time) {
 	p := a.pal
-	ui.Row().Key(cm.ID).Style(style.Padding(12), style.Gap(12), style.Radius(12), style.Align(style.Start)).Children(func() {
+	ui.Row().Key(cm.ID).Style(style.Padding(10, 12), style.Gap(12), style.Radius(10), style.Align(style.Start)).Children(func() {
 		a.avatar(cm.AvatarURL, 34, p.surface)
-		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(6)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.Gap(5)).Children(func() {
 			ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(cm.Author).TooltipTruncated().Style(
 					style.FontSize(libraryTextSize(13)), style.FontWeight(600), style.TextColor(p.muted),
@@ -333,7 +336,7 @@ func (a *app) commentRow(cm *music.Comment, now time.Time) {
 				a.commentLike(cm)
 			})
 			ui.Text(cm.Text).Style(
-				style.FontSize(libraryTextSize(15)), style.LineHeight(1.55), style.TextColor(p.text),
+				style.FontSize(libraryTextSize(14)), style.LineHeight(1.6), style.TextColor(p.text),
 			)
 			if cm.Time > 0 {
 				ui.Text(i18n.Ago(time.UnixMilli(cm.Time), now)).Style(

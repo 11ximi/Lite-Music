@@ -104,6 +104,21 @@ func wallpaperShell(p palette, s settings, visibility float64, lightTone bool) u
 	}
 }
 
+// nowPlayingPaper 返回播放页的整窗底色：沿用库页外壳染色叠加半透明内容
+// 纸面，让自定义壁纸以与内容页相同的可见度透出；减少透明度或高对比时
+// 内容纸面已是实色，直接返回不透明主题纸面。
+func (a *app) nowPlayingPaper(p palette) style.Color {
+	out := p.wallpaperWash()
+	paper := p.contentPaper()
+	if paper.A >= 255 {
+		return out
+	}
+	wash := min(wallpaperWashAlpha(float32(a.settings.wallpaperVisibilityValue()), a.wallpaperLightTone())*(0.95+0.10*a.settings.materialStrength()), 0.9)
+	alpha := 1 - (1-wash)*(1-float32(paper.A)/255)
+	out.A = uint8(min(1, max(0, alpha))*255 + 0.5)
+	return out
+}
+
 // wallpaperPanelTint 返回壁纸模式下悬浮/模态面板的主题托底色不透明度。
 func wallpaperPanelTint(dark bool) float32 {
 	if dark {
