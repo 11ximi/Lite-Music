@@ -78,7 +78,7 @@ func TestArtCacheDropsLeastRecentCovers(t *testing.T) {
 		c.add(key, &artwork{used: now, size: 30})
 		now = now.Add(time.Minute)
 	}
-	c.get("first", false)
+	c.get("first")
 	c.add("fourth", &artwork{used: now, size: 30})
 	if _, ok := c.art["second"]; ok {
 		t.Error("kept the cover asked for least recently over the limit")
@@ -124,9 +124,9 @@ func TestArtCacheKeepsCoversUnderLimit(t *testing.T) {
 	c.add("page", page)
 	for range 60 {
 		now = now.Add(time.Minute)
-		c.get("other", false)
+		c.get("other")
 	}
-	if c.get("page", false) != page {
+	if c.get("page") != page {
 		t.Error("dropped a cover not asked for in an hour, under the limit")
 	}
 }
@@ -145,7 +145,7 @@ func TestArtCacheKeepsHeldCovers(t *testing.T) {
 	if _, ok := c.art["now playing"]; ok {
 		t.Fatal("kept a cover over the limit")
 	}
-	if got := c.get("now playing", false); got != held {
+	if got := c.get("now playing"); got != held {
 		t.Error("loaded again a cover something still held")
 	}
 	runtime.KeepAlive(held)
@@ -166,21 +166,17 @@ func TestArtCacheSharesCoverAcrossSizes(t *testing.T) {
 	posts := make(chan func(), 8)
 	c := newArtCache(func(fn func()) { posts <- fn })
 	url := srv.URL + "/cover.jpg"
-	c.get(sized(url, 96), false)
-	c.get(sized(url, 600), false)
-	c.get(sized(url, 600), true)
-	for range 3 {
+	c.get(sized(url, 96))
+	c.get(sized(url, 600))
+	for range 2 {
 		runPost(t, posts)
 	}
 	if n := fetches.Load(); n != 1 {
-		t.Errorf("three sizes of a cover fetched it %d times, want once", n)
+		t.Errorf("two sizes of a cover fetched it %d times, want once", n)
 	}
-	cover, backdrop := c.get(sized(url, 600), false), c.get(sized(url, 600), true)
-	if cover == nil || backdrop == nil || backdrop.backdrop == nil {
-		t.Fatal("the cover or its backdrop did not load")
-	}
-	if cover.bmp != backdrop.bmp {
-		t.Error("the backdrop decoded the cover it is of again")
+	cover := c.get(sized(url, 600))
+	if cover == nil || cover.bmp == nil {
+		t.Fatal("the cover did not load")
 	}
 	if len(c.loads) > 0 || len(c.sources) > 0 {
 		t.Errorf("kept %d loads and %d sources once loaded", len(c.loads), len(c.sources))
@@ -231,8 +227,8 @@ func TestCoverFetchedTheSizeItShows(t *testing.T) {
 	posts := make(chan func(), 8)
 	c := newArtCache(func(fn func()) { posts <- fn })
 	cover := srv.URL + "/cover.jpg?param={size}y{size}"
-	c.get(sized(cover, 96), false)
-	c.get(sized(cover, 600), false)
+	c.get(sized(cover, 96))
+	c.get(sized(cover, 600))
 	for range 2 {
 		runPost(t, posts)
 	}

@@ -443,7 +443,7 @@ func (a *app) avatar(url string, size float32, empty style.Color) {
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Dynamic(func() style.Attr {
 			a.watchModel()
-			if bitmap(a.art.get(key, false)) != nil {
+			if bitmap(a.art.get(key)) != nil {
 				return style.Attr{}
 			}
 			return style.Background(empty)
@@ -452,7 +452,7 @@ func (a *app) avatar(url string, size float32, empty style.Color) {
 	box.Children(func() {
 		ui.DynamicOn(func() *ui.Bitmap {
 			a.watchModel()
-			return bitmap(a.art.get(key, false))
+			return bitmap(a.art.get(key))
 		}, func(bmp *ui.Bitmap) {
 			if bmp == nil {
 				icon := max(float32(12), size*0.5)

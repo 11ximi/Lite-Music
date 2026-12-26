@@ -213,7 +213,7 @@ func (a *app) coverReady(url string, px int) bool {
 	if url == "" {
 		return false
 	}
-	art := a.art.get(sized(url, px), false)
+	art := a.art.get(sized(url, px))
 	return art != nil && !art.failed && art.bmp != nil
 }
 
@@ -222,7 +222,7 @@ func (a *app) coverFailed(url string, px int) bool {
 	if url == "" {
 		return true
 	}
-	art := a.art.get(sized(url, px), false)
+	art := a.art.get(sized(url, px))
 	return art != nil && art.failed
 }
 
@@ -240,7 +240,7 @@ func playlistLine(pl *music.Playlist) string {
 
 // coverFill 让图片自行处理圆角；父级裁剪随悬停变换移动时会触发 CPU 绘制。
 func (a *app) coverFill(url string, px int, radius float32) {
-	bmp := bitmap(a.art.get(sized(url, px), false))
+	bmp := bitmap(a.art.get(sized(url, px)))
 	box := ui.Box().Style(
 		style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 		style.Radius(radius),

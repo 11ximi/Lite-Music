@@ -267,7 +267,7 @@ func (a *app) wallCover(url string, px int, radius float32) {
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Dynamic(func() style.Attr {
 			a.watchModel()
-			if bitmap(a.art.get(sizedURL, false)) != nil {
+			if bitmap(a.art.get(sizedURL)) != nil {
 				return style.Attr{}
 			}
 			return style.Background(p.hover)
@@ -275,7 +275,7 @@ func (a *app) wallCover(url string, px int, radius float32) {
 	).Children(func() {
 		ui.DynamicOn(func() *ui.Bitmap {
 			a.watchModel()
-			return bitmap(a.art.get(sizedURL, false))
+			return bitmap(a.art.get(sizedURL))
 		}, func(bmp *ui.Bitmap) {
 			if bmp == nil {
 				ui.Icon(iconNote).Style(style.Width(28), style.Height(28), style.TextColor(p.faint))

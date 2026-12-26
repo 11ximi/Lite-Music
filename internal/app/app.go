@@ -186,7 +186,6 @@ type app struct {
 	npScrub               scrubState
 	wallpaper             wallpaperState // 自定义壁纸及异步加载状态
 	glass                 bool           // 没有系统材质时用着色器玻璃代替不透明面板
-	backdropCache         backdropCache  // 播放页背景上次绘制的结果
 	npArt                 *artwork       // 播放页当前使用的封面色
 	npCoverState          coverState     // 播放页封面的倾斜和甩动状态
 	wallState             wallState      // 播放页封面墙的拖动状态

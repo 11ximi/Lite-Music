@@ -479,7 +479,7 @@ func (n *notch) compact(openAnim *ui.Animated) {
 		if tr == nil {
 			return nil
 		}
-		return bitmap(a.art.get(sized(tr.Album.ImageURL, 96), false))
+		return bitmap(a.art.get(sized(tr.Album.ImageURL, 96)))
 	}
 	in := notchArtFade(getBmp)
 	ui.Row().Style(
@@ -533,7 +533,7 @@ func (n *notch) levels(w, h float32, count int) {
 		a.watchModel()
 		nextColor := style.RGB(255, 255, 255)
 		if tr := a.pl.Current(); tr != nil {
-			if art := a.art.get(sized(tr.Album.ImageURL, 96), false); art != nil && !art.failed {
+			if art := a.art.get(sized(tr.Album.ImageURL, 96)); art != nil && !art.failed {
 				nextColor = art.tint.Mix(white, 0.35)
 			}
 		}
@@ -577,7 +577,7 @@ func (n *notch) expanded(openAnim, wAnim *ui.Animated) {
 		if tr == nil {
 			return nil
 		}
-		return bitmap(a.art.get(sized(tr.Album.ImageURL, 200), false))
+		return bitmap(a.art.get(sized(tr.Album.ImageURL, 200)))
 	}
 	in := notchArtFade(getBmp)
 

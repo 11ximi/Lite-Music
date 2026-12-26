@@ -184,7 +184,7 @@ func (a *app) barInfo() {
 						if tr == nil {
 							ui.Box().Style(style.Width(48), style.Height(48), style.Background(p.hover), style.Radius(8), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Icon(iconNote).Style(style.Width(18), style.Height(18), style.TextColor(p.muted)) })
 						} else {
-							ui.DynamicOn(func() *ui.Bitmap { a.watchModel(); return bitmap(a.art.get(sized(k.cover, 120), false)) }, func(*ui.Bitmap) { a.cover(k.cover, 120, 48, npFromRadius) })
+							ui.DynamicOn(func() *ui.Bitmap { a.watchModel(); return bitmap(a.art.get(sized(k.cover, 120))) }, func(*ui.Bitmap) { a.cover(k.cover, 120, 48, npFromRadius) })
 						}
 					})
 					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {

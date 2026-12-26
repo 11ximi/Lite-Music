@@ -27,12 +27,11 @@ import (
 
 // artwork 保存可绘制封面及派生的主色和模糊背景。
 type artwork struct {
-	bmp      *ui.Bitmap
-	backdrop *ui.Bitmap
-	tint     style.Color // 封面最鲜艳的颜色
-	failed   bool
-	used     time.Time // 上次请求时间
-	size     int       // 保留的字节数：封面数据、纹理及背景像素
+	bmp    *ui.Bitmap
+	tint   style.Color // 封面最鲜艳的颜色
+	failed bool
+	used   time.Time // 上次请求时间
+	size   int       // 保留的字节数：封面数据、纹理及背景像素
 }
 
 // artCache 在协程中加载封面，缓存上限为 artLimit 字节；显示时保留 GPU 像素，CPU 只留压缩数据。
@@ -106,14 +105,11 @@ func textureBytes(b *ui.Bitmap) int {
 }
 
 // get 返回封面，加载期间返回 nil。
-func (c *artCache) get(url string, backdrop bool) *artwork {
+func (c *artCache) get(url string) *artwork {
 	if url == "" {
 		return nil
 	}
 	key := url
-	if backdrop {
-		key += "#backdrop"
-	}
 	now := c.now()
 	if a, ok := c.art[key]; ok {
 		a.used = now
@@ -132,10 +128,6 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	l := c.hold(url)
 	go func() {
 		c.load(url, l)
-		var blurred *image.RGBA
-		if l.err == nil && backdrop {
-			blurred = blurImage(l.img)
-		}
 		c.post(func() {
 			delete(c.busy, key)
 			c.letGo(url, l)
@@ -146,12 +138,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 				c.add(key, &artwork{failed: true, used: c.now()})
 				return
 			}
-			// 背景与封面共享位图但各计容量，因为任意一项都可能单独保留。
 			a := &artwork{bmp: l.bmp, tint: l.tint, used: c.now(), size: l.size + textureBytes(l.bmp)}
-			if blurred != nil {
-				a.backdrop = ui.NewBitmap(blurred)
-				a.size += len(blurred.Pix)
-			}
 			c.add(key, a)
 			// 保留到 post 触发的显示帧之后再释放像素，后续可从压缩数据重新解码。
 			time.AfterFunc(artRelease, func() { mygo.RunOnMain(l.bmp.ReleasePixels) })
@@ -160,7 +147,7 @@ func (c *artCache) get(url string, backdrop bool) *artwork {
 	return nil
 }
 
-// artLoad 在同一尺寸下供封面和背景共享。
+// artLoad 在同一尺寸下共享封面加载。
 type artLoad struct {
 	once sync.Once
 	src  *artSource
@@ -565,55 +552,4 @@ func hsv(r, g, b float64) (h, s, v float64) {
 		h += 360
 	}
 	return h, s, v
-}
-
-// blurImage 缩小并模糊封面、增强饱和度，用作平滑放大的背景。
-func blurImage(img image.Image) *image.RGBA {
-	const n = 48
-	small := shrink(img, n)
-	px := make([][3]float64, n*n)
-	for i := range px {
-		r, g, b := float64(small.Pix[4*i]), float64(small.Pix[4*i+1]), float64(small.Pix[4*i+2])
-		l := 0.3*r + 0.59*g + 0.11*b
-		px[i] = [3]float64{l + (r-l)*1.5, l + (g-l)*1.5, l + (b-l)*1.5}
-	}
-	tmp := make([][3]float64, n*n)
-	for range 3 {
-		boxBlur(px, tmp, n, 5)
-	}
-	out := image.NewRGBA(image.Rect(0, 0, n, n))
-	for i, p := range px {
-		for c := range 3 {
-			out.Pix[4*i+c] = uint8(math.Max(0, math.Min(255, p[c])))
-		}
-		out.Pix[4*i+3] = 255
-	}
-	return out
-}
-
-// boxBlur 先横向再纵向做半径 r 的均值模糊，边缘使用钳制采样。
-func boxBlur(px, tmp [][3]float64, n, r int) {
-	at := func(i int) int { return max(0, min(n-1, i)) }
-	for y := range n {
-		for x := range n {
-			var s [3]float64
-			for k := -r; k <= r; k++ {
-				p := px[y*n+at(x+k)]
-				s[0], s[1], s[2] = s[0]+p[0], s[1]+p[1], s[2]+p[2]
-			}
-			d := float64(2*r + 1)
-			tmp[y*n+x] = [3]float64{s[0] / d, s[1] / d, s[2] / d}
-		}
-	}
-	for y := range n {
-		for x := range n {
-			var s [3]float64
-			for k := -r; k <= r; k++ {
-				p := tmp[at(y+k)*n+x]
-				s[0], s[1], s[2] = s[0]+p[0], s[1]+p[1], s[2]+p[2]
-			}
-			d := float64(2*r + 1)
-			px[y*n+x] = [3]float64{s[0] / d, s[1] / d, s[2] / d}
-		}
-	}
 }

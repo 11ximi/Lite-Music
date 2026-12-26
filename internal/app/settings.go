@@ -98,8 +98,6 @@ type settings struct {
 	Version int `json:"version"`
 	// HotComments 在歌曲间奏用热门评论替代歌词，需要音源支持评论。
 	HotComments bool `json:"hotComments"`
-	// Fog 用封面颜色的雾气填充正在播放的背景，并随低音起伏。
-	Fog bool `json:"fog"`
 	// AppIcon 是 macOS 上图标的位置（appIcons）；其他平台固定在通知区域。
 	AppIcon string `json:"appIcon"`
 	// CacheMB 是磁盘歌曲缓存上限（MB），0 表示不缓存。

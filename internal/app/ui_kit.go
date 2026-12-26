@@ -475,7 +475,7 @@ func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 		style.Align(style.Center), style.Justify(style.Center),
 		style.Dynamic(func() style.Attr {
 			a.watchModel()
-			if bitmap(a.art.get(sizedURL, false)) != nil {
+			if bitmap(a.art.get(sizedURL)) != nil {
 				return style.Attr{}
 			}
 			return style.Background(p.hover)
@@ -484,7 +484,7 @@ func (a *app) cover(url string, px int, size, radius float32) ui.Element {
 	box.Children(func() {
 		ui.DynamicOn(func() *ui.Bitmap {
 			a.watchModel()
-			return bitmap(a.art.get(sizedURL, false))
+			return bitmap(a.art.get(sizedURL))
 		}, func(bmp *ui.Bitmap) {
 			if bmp == nil {
 				ui.Icon(iconNote).Style(style.Width(size*0.3), style.Height(size*0.3), style.TextColor(p.faint))
@@ -502,14 +502,6 @@ func bitmap(art *artwork) *ui.Bitmap {
 		return nil
 	}
 	return art.bmp
-}
-
-// backdrop 在封面加载期间返回 nil。
-func backdrop(art *artwork) *ui.Bitmap {
-	if art == nil {
-		return nil
-	}
-	return art.backdrop
 }
 
 var artFade = ui.Animation{Duration: 320 * time.Millisecond}
