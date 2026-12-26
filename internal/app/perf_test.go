@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/11ximi/lite-music/internal/lyrics"
@@ -244,29 +243,6 @@ func TestHomeFrameBudget(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.FrameRequested() {
 		t.Error("Home asks for frames while idle")
-	}
-}
-
-// 播放页不再使用整屏封面背景，切歌不建立 backdrop 渐隐，也不请求额外绘制帧。
-func TestNowPlayingSkipsBackdrop(t *testing.T) {
-	a, tt, _ := coverApp(t)
-	a.art.art[sized("a", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(200, 40, 40)}
-	a.art.art[sized("b", 600)+"#backdrop"] = &artwork{tint: mygostyle.RGB(40, 40, 200)}
-	q := a.pl.Queue()
-	q[1].Album.ImageURL, q[2].Album.ImageURL = "a", "b"
-	a.modelChanged()
-	tt.Frame()
-	a.pl.Next()
-	a.playChanged()
-	a.modelChanged()
-	tt.Frame()
-	tt.Advance(time.Second)
-	tt.Frame()
-	if a.backdropCache.before != nil {
-		t.Error("the playback page still built a cover backdrop")
-	}
-	if tt.FrameRequested() {
-		t.Error("the idle playback page asks for frames")
 	}
 }
 

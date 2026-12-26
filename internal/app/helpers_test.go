@@ -475,8 +475,5 @@ func giveCover(a *app, url string, img *image.RGBA) {
 	for _, px := range []int{80, 96, 120, 160, 240, 400, 600} {
 		a.art.art[sized(url, px)] = art
 	}
-	bd := *art
-	bd.backdrop = ui.NewBitmap(blurImage(img))
-	a.art.art[sized(url, 600)+"#backdrop"] = &bd
 	a.modelChanged()
 }

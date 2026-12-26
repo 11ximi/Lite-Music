@@ -270,7 +270,7 @@ func (a *app) npCover(sizeFn func() float32) {
 					a.watchModel()
 					return coverMode{
 						style: a.settings.PlayerStyle,
-						art:   a.art.get(sized(tr.Album.ImageURL, 600), false),
+						art:   a.art.get(sized(tr.Album.ImageURL, 600)),
 						size:  sizeFn(),
 					}
 				}, func(m coverMode) {
@@ -289,7 +289,7 @@ func (a *app) npCover(sizeFn func() float32) {
 					size := m.size
 					bmpFn := func() *ui.Bitmap {
 						a.watchModel()
-						return bitmap(a.art.get(sized(tr.Album.ImageURL, 600), false))
+						return bitmap(a.art.get(sized(tr.Album.ImageURL, 600)))
 					}
 					inAnim := coverFade(bmpFn)
 					// 无封面或加载失败时显示默认封面；加载中只显示空卡片，避免每次加载都闪现音符。
