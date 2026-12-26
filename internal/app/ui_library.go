@@ -86,17 +86,7 @@ func (a *app) locateToolbar(at int, scrollTo func(int)) {
 		if at < 0 {
 			return
 		}
-		b := ui.ButtonBase().Key("locate").Label(T("Locate Current Song")).FocusRingOffset(0).Style(
-			style.MinHeight(28), style.Height(style.Auto), style.Padding(4, 8), style.Gap(6), style.Radius(uiControlRadius),
-			style.Align(style.Center), style.TextColor(a.pal.muted),
-			ui.Animate(hoverTransition),
-			style.Hover(style.Background(a.pal.hover)),
-			style.Pressed(style.Background(a.pal.press), style.Scale(0.97)),
-		)
-		b.Children(func() {
-			ui.Icon(iconLocate).Style(style.Width(14), style.Height(14), style.NoShrink(true))
-			ui.Text(T("Locate Current Song")).Style(style.FontSize(12), style.SingleLine(true))
-		})
+		b := actionIconButton(iconLocate, a.pal.muted, T("Locate Current Song")).Key("locate").FocusRingOffset(0)
 		b.OnClick(func() { scrollTo(at) })
 	})
 }
