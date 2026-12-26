@@ -33,6 +33,46 @@ func fallbackTestView(a *app, spec mediaCardSpec) func() {
 	}
 }
 
+func TestLikedSongCoverFallback(t *testing.T) {
+	for _, page := range []pageKind{pageHome, pageLiked, pagePlaylist} {
+		a := newTestApp()
+		a.library.id = "netease"
+		a.route = route{page: page, src: a.library.id}
+		a.home = &music.Browse{Sections: []music.Section{{Title: "Discover"}}}
+		a.likedPaged.loaded = true
+		a.likedList = []music.Track{song("1", "Missing"), song("2", "Broken"), song("3", "Good")}
+		a.likedList[1].Album.ImageURL = "cover:broken"
+		a.likedList[2].Album.ImageURL = "cover:good"
+		if page == pagePlaylist {
+			a.route.id = "fixed"
+			a.playlists["fixed"] = &music.Playlist{ID: "fixed", Name: "Fixed", Fixed: true, Mine: true, ImageURL: "cover:black", Tracks: a.likedList}
+			giveCover(a, "cover:black", fallbackTestCover(color.RGBA{A: 255}))
+		}
+		blue := color.RGBA{40, 100, 230, 255}
+		giveCover(a, "cover:good", fallbackTestCover(blue))
+		a.art.art[sized("cover:broken", 600)] = &artwork{failed: true}
+		tt := newTester(t, a.view, 1180, 780)
+		settled(tt)
+		var cover ui.Rect
+		for _, item := range tt.AccessAll() {
+			if item.Bounds.X < mainContentLeft() {
+				continue
+			}
+			if page == pageHome && item.Role == ui.RoleButton && item.Name == T("Liked Songs") ||
+				page != pageHome && item.Role == ui.RoleImage && item.Name == T("Cover") {
+				cover = item.Bounds
+				break
+			}
+		}
+		if cover.W == 0 {
+			t.Fatalf("page %v: cover not found", page)
+		}
+		if got := tt.Image().RGBAAt(int(cover.Center().X), int(cover.Y+cover.H/4)); got != blue {
+			t.Errorf("page %v: expected next song artwork, got %v", page, got)
+		}
+	}
+}
+
 func TestFirstCoverOfTracks(t *testing.T) {
 	pl := music.Playlist{Tracks: []music.Track{
 		{Album: music.Album{ImageURL: ""}},

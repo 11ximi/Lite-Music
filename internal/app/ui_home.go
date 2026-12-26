@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
@@ -89,7 +90,7 @@ func (a *app) neteaseHomePage(now time.Time) {
 						onOpen: func() { a.open(route{page: pageBrowse, id: "daily"}) },
 					})
 					a.mediaCard(mediaCardSpec{
-						key: mediaCardKey{"discover", "liked"}, title: T("Liked Songs"), cover: likedCover(lib),
+						key: mediaCardKey{"discover", "liked"}, title: T("Liked Songs"), cover: a.likedCover(lib),
 						meta: likedMeta, icon: iconHeartFill, aspect: 16.0 / 9.0,
 						onOpen: func() { a.open(route{page: pageLiked}) },
 					})
@@ -128,15 +129,41 @@ func (a *app) neteaseHomePage(now time.Time) {
 	})
 }
 
-// likedCover 返回喜欢列表中第一张可用专辑封面；列表未加载或为空时
-// 由媒体卡的图标占位兜底。
-func likedCover(lib *library) string {
+// 首页和喜欢页共享同一尺寸的缓存。只在上一张确定失败后才试下一张，
+// 限制候选数量，避免离线时依次请求整个喜欢列表。
+func (a *app) likedCover(lib *library) string {
+	const maxCovers = 3
+	var tried [maxCovers]string
+	n := 0
 	for i := range lib.likedList {
-		if url := lib.likedList[i].Album.ImageURL; url != "" {
+		url := lib.likedList[i].Album.ImageURL
+		if url == "" || slices.Contains(tried[:n], url) {
+			continue
+		}
+		if !a.coverFailed(url, 600) {
 			return url
+		}
+		tried[n] = url
+		n++
+		if n == maxCovers {
+			break
 		}
 	}
 	return ""
+}
+
+// 网易云还会把喜欢列表作为固定歌单返回，官方占位图也可能是一张有效的黑图。
+// 优先复用喜欢页的曲目图，预取未完成时可使用已打开歌单里的歌曲。
+func (a *app) playlistArtwork(pl *music.Playlist) string {
+	if pl.Fixed && a.library.id == netease.ID {
+		if url := a.likedCover(a.library); url != "" {
+			return url
+		}
+		if url := firstCoverOfTracks(pl.Tracks); url != "" {
+			return url
+		}
+	}
+	return pl.ImageURL
 }
 
 // prefetchLiked 让网易云首页的喜欢卡片在打开首页时就有歌曲数与封面。
