@@ -681,6 +681,10 @@ func (p *Player) loadSkipping(at, skipped, dir int, play bool, from time.Duratio
 	pre := p.takeAhead(t, quality)
 	go func() {
 		info, s, err := p.open(src, t, quality, pre)
+		// 在工作线程准备默认音频会话，必须早于首个 Play，且不阻塞窗口。
+		if err == nil && audio.OutputRate() == 0 {
+			prepareMixerSession()
+		}
 		p.post(func() {
 			if gen != p.gen {
 				if s != nil {
