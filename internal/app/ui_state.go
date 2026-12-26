@@ -130,7 +130,7 @@ func (a *app) pageState(spec pageStateSpec) {
 		style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
 		style.Padding(func() style.Edges { return style.Pad(top, 0, playerBarReserveOf(c), 0) }),
 	).Children(func() {
-		ui.ScrollView().Key(spec.key).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+		verticalScrollView().Key(spec.key).Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
 			ui.Column().Style(
 				style.Width(style.Fill), style.MinWidth(0),
 				style.MinHeight(func() float32 {

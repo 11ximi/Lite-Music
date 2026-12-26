@@ -88,7 +88,7 @@ func (a *app) captionsPane(tr *music.Track, _ float32) {
 			a.lyricScroll, a.lyricGlide = ui.NewScrollState(), lyricGlide{}
 		}
 		lyricScroll := ensureScroll(&a.lyricScroll)
-		scroll := ui.ScrollView().Key("captions").Style(style.Grow(1), style.Padding(0, 8, k.h*0.5, 0)).TrackScroll(lyricScroll)
+		scroll := verticalScrollView().Key("captions").Style(style.Grow(1), style.Padding(0, 8, k.h*0.5, 0)).TrackScroll(lyricScroll)
 		a.timedLines(scroll, lines, pos, cur, linesStyle{size: 24, weight: 700, lineHeight: 1.4}, func() {
 			if cs.work != nil {
 				ui.Text(T("Recognizing…")).Style(
@@ -129,7 +129,7 @@ func (a *app) captionsNote(text, button string, act func(), errorState ...bool) 
 func (a *app) modelCard() {
 	m := &a.captions.model
 	p := a.pal
-	ui.ScrollView().Key("caption-model-scroll").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+	verticalScrollView().Key("caption-model-scroll").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
 		ui.Box().Style(style.Width(style.Fill), style.Align(style.Center)).Children(func() {
 			a.modelCardBody(m, p)
 		})

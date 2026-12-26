@@ -177,7 +177,7 @@ func (a *app) virtualCollection(spec collectionSpec) {
 			}
 		})
 		list.Key(collectionListKey{route: a.route, grid: spec.grid, min: spec.minWidth}).
-			TrackScroll(state).
+			KeepScrollbars(true).TrackScroll(state).
 			Style(style.Grow(1), style.Padding(func() style.Edges {
 				return style.Pad(top+pageGap, sideMemo.Get(), bottom+32, sideMemo.Get())
 			})).

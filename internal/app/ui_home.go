@@ -69,7 +69,7 @@ func (a *app) neteaseHomePage(now time.Time) {
 	}
 	a.listSurface(func() {
 		top, _ := a.insets()
-		ui.ScrollView().Key("netease-discover-scroll").TrackScroll(ensureScroll(&a.trackListScroll)).Style(
+		verticalScrollView().Key("netease-discover-scroll").TrackScroll(ensureScroll(&a.trackListScroll)).Style(
 			style.Grow(1), style.Width(style.Fill), style.MinHeight(0),
 			style.Padding(func() style.Edges { return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12) }),
 		).Children(func() {
@@ -321,7 +321,7 @@ func (a *app) homeContent(now time.Time) {
 				})
 			}
 		})
-		list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
+		list.Key(a.route).KeepScrollbars(true).TrackScroll(ensureScroll(&a.trackListScroll)).
 			Style(style.Grow(1), style.Padding(func() style.Edges {
 				return style.Pad(top+pageGap, sideMemo.Get(), 32, sideMemo.Get())
 			})).

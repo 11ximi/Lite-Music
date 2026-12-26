@@ -470,7 +470,7 @@ func (a *app) trackRows(tracks []music.Track, covers bool, header func(), footer
 			}
 			a.trackRow(tracks, i-1, covers, pid)
 		})
-		list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
+		list.Key(a.route).KeepScrollbars(true).TrackScroll(ensureScroll(&a.trackListScroll)).
 			Style(style.Grow(1), style.Padding(func() style.Edges {
 				return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12)
 			})).
