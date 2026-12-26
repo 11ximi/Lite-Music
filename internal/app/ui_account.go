@@ -533,7 +533,14 @@ func (a *app) myPlaylists(title string, lists []music.Playlist, mine bool, colla
 			}
 			b := ui.ButtonBase().Key(id).Style(attrs...).AccessSelected(selected).Label(pl.Name)
 			b.Children(func() {
-				a.cover(pl.ImageURL, 80, 20, 4)
+				if pl.Fixed {
+					ui.DynamicOn(func() string {
+						a.watchModel()
+						return a.playlistArtwork(pl)
+					}, func(url string) { a.cover(url, 80, 20, 4) })
+				} else {
+					a.cover(pl.ImageURL, 80, 20, 4)
+				}
 				ui.Text(pl.Name).TooltipTruncated().Style(style.FontSize(12.5), style.SingleLine(true), style.Shrink(1), style.MinWidth(0))
 			})
 			switch {

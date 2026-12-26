@@ -288,7 +288,7 @@ func (a *app) playlistPage() {
 func (a *app) playlistHeader(pl *music.Playlist) {
 	p := a.pal
 	a.detailHeader(false, func(radius float32) {
-		a.coverFill(pl.ImageURL, 600, radius)
+		a.coverFill(a.playlistArtwork(pl), 600, radius)
 	}, func() {
 		ui.Text(T("Playlist")).Style(style.FontSize(libraryTextSize(12)), style.FontWeight(500), style.TextColor(p.muted))
 		detailTitle(pl.Name)
@@ -330,6 +330,10 @@ func (a *app) likedPage() {
 	header := func() {
 		p := a.pal
 		a.detailHeader(false, func(radius float32) {
+			if url := a.likedCover(lib); a.coverReady(url, 600) {
+				a.coverFill(url, 600, radius)
+				return
+			}
 			ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
 				style.Radius(radius), style.Background(p.surface), style.BorderWidth(1), style.BorderColor(p.hairline),
 				style.Align(style.Center), style.Justify(style.Center)).Children(func() {
