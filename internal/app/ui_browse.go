@@ -194,7 +194,7 @@ func (a *app) browseRows(page *music.Browse, pageID string, header func()) {
 					a.cardRow(sec, r, cols, pageID)
 				}
 			})
-			list.Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
+			list.Key(a.route).KeepScrollbars(true).TrackScroll(ensureScroll(&a.trackListScroll)).
 				Style(style.Grow(1), style.Padding(func() style.Edges { return style.Pad(top+pageGap, pagePadding(c)-12, 32, pagePadding(c)-12) })).
 				ScrollbarInsets(style.Pad(top, 0, 0, 0))
 			// 歌曲以行号和曲目下标分开存放，定位当前歌曲要先在布局里找到它的行。

@@ -135,7 +135,8 @@ func applyTheme(t *ui.Theme, p palette) {
 	t.Border, t.BorderStrong = p.controlBorder, p.controlBorder
 	t.Focus, t.Selection = p.focus, p.selected
 	t.Danger, t.Warning, t.Success = p.danger, p.warning, p.success
-	t.Scrollbar = p.muted.Alpha(0.55)
+	t.Scrollbar = p.muted.Alpha(0.45)
+	t.ScrollbarStyle.Active = p.muted
 	t.Radius, t.FontSize, t.Spacing = uiControlRadius, uiBodySize, 4
 	t.FocusRingWidth, t.FocusRingOffset = 2, 2
 	useAccent(t, p)
@@ -410,6 +411,13 @@ func roundButton(size float32, color style.Color, label string) ui.Element {
 		style.Hover(style.Background(style.RGBA(128, 128, 128, 0.14))),
 		style.Pressed(style.Scale(0.88)),
 	)
+}
+
+// 空白边距也要接收指针，否则底层的 DragWindow 会抢走滚动条上的按压。
+// 返回 false 让 MyGo 继续处理滚轮和触控板的原生滚动。
+func verticalScrollView() ui.Element {
+	return ui.ScrollView().KeepScrollbars(true).ScrollbarAxes(false, true).
+		OnScroll(func(ui.ScrollEvent) bool { return false })
 }
 
 // actionIconButton is the compact square icon action shared by main-window

@@ -752,7 +752,7 @@ func (a *app) settingsBody(standalone bool) {
 				)
 				a.settingsSearch(palSig)
 				navScroll := ensureScroll(&a.settingsNavScroll)
-				ui.ScrollView().Key("settings-nav").Role(ui.RoleNavigation).Label(func() string {
+				verticalScrollView().Key("settings-nav").Role(ui.RoleNavigation).Label(func() string {
 					a.watchModel()
 					return T("Settings")
 				}).TrackScroll(navScroll).Style(
@@ -904,7 +904,7 @@ func (a *app) settingsBody(standalone bool) {
 						scroll.ScrollTo(0, 0)
 					}
 				})
-				ui.ScrollView().Key("settings-scroll").TrackScroll(scroll).Style(
+				verticalScrollView().Key("settings-scroll").TrackScroll(scroll).Style(
 					style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Gap(16),
 					style.Dynamic(func() style.Attr {
 						side := a.settingsPagePad(c)

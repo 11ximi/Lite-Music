@@ -177,6 +177,7 @@ func (a *app) wallGrid(w, scale float32, p palette) {
 			style.Padding(wallGridPadTop, wallGridPadX, 0, wallGridPadX),
 			style.Gap(wallGridGap),
 		)
+	grid.KeepScrollbars(true)
 	a.wallFollow(func(i int, al style.Alignment) { grid.ScrollTo(i, al) }, sel, style.Center)
 }
 
@@ -299,7 +300,7 @@ func (a *app) wallList(p palette, m wallListMetrics) {
 			style.Grow(1), style.MinHeight(0), style.Width(style.Fill),
 			style.Padding(4, 4, 20, 4), style.Gap(2),
 		)
-	list.TrackScroll(scroll)
+	list.KeepScrollbars(true).TrackScroll(scroll)
 	a.wallFollow(func(i int, al style.Alignment) { list.ScrollTo(i, al) }, sel, style.Start)
 }
 

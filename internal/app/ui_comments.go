@@ -231,7 +231,7 @@ func (a *app) commentsPane(tr *music.Track) {
 			return
 		}
 		scrollState := ensureScroll(&cs.scroll)
-		scroll := ui.ScrollView().Key("comments").Style(
+		scroll := verticalScrollView().Key("comments").Style(
 			style.Grow(1), style.Padding(2, 10, 48, 0),
 		).TrackScroll(scrollState)
 		var endBox ui.Element

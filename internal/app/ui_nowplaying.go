@@ -593,7 +593,7 @@ func (a *app) npSinglePane(l npLayout, p palette) {
 		style.Position(style.Absolute), style.Top(l.bodyTop), style.Left(l.x),
 		style.Width(l.contentW), style.Height(l.bodyH), style.MinWidth(0), style.Gap(0),
 	).Children(func() {
-		ui.ScrollView().Key("np-single-upper").Style(
+		verticalScrollView().Key("np-single-upper").Style(
 			style.Width(style.Fill), style.Height(l.singleUpperH), style.NoShrink(true), style.MinWidth(0),
 		).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
@@ -1479,7 +1479,7 @@ func (a *app) lyricsPane(tr *music.Track) {
 		glideLoop.Stop()
 		ui.OnCleanup(glideLoop.Stop)
 
-		scroll := ui.ScrollView().Key("lyrics").Style(
+		scroll := verticalScrollView().Key("lyrics").Style(
 			style.Grow(1),
 			style.Dynamic(func() style.Attr {
 				return style.Padding(10, 10, c.Size().Get().Height*0.5, 0)
@@ -1969,7 +1969,7 @@ func (a *app) queuePane(l npLayout, listOut **ui.ListElement[queueRowItem, int])
 		style.Grow(1), style.MinHeight(0), style.Width(style.Fill),
 		style.Padding(4, 0, 48, 0), style.Gap(2),
 	)
-	list.Key("queue").TrackScroll(scrollState)
+	list.Key("queue").KeepScrollbars(true).TrackScroll(scrollState)
 	if listOut != nil {
 		*listOut = list
 	}

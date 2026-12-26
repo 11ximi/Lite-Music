@@ -695,7 +695,7 @@ func (a *app) sidebar() {
 			}
 		})
 
-		ui.ScrollView().Key("nav").Role(ui.RoleNavigation).Label(T("Navigation")).TrackScroll(ensureScroll(&a.navScroll)).Style(s.Grow(1), s.Margin(0, -6), s.Padding(4, 6), s.Gap(4)).Children(func() {
+		verticalScrollView().Key("nav").Role(ui.RoleNavigation).Label(T("Navigation")).TrackScroll(ensureScroll(&a.navScroll)).Style(s.Grow(1), s.Margin(0, -6), s.Padding(4, 6), s.Gap(4)).Children(func() {
 			type navKey struct {
 				src       string
 				page      pageKind

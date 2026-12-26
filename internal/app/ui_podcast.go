@@ -213,7 +213,7 @@ func (a *app) showPage() {
 		default:
 			a.episodeRow(d, i-1)
 		}
-	}).Key(a.route).TrackScroll(ensureScroll(&a.trackListScroll)).
+	}).Key(a.route).KeepScrollbars(true).TrackScroll(ensureScroll(&a.trackListScroll)).
 		Style(style.Grow(1), style.Padding(func() style.Edges {
 			return style.Pad(top+pageGap, pagePadding(c)-12, playerBarReserveOf(c)+32, pagePadding(c)-12)
 		})).ScrollbarInsets(style.Pad(top, 0, playerBarReserve, 0))
@@ -260,7 +260,7 @@ func (a *app) showRow(show *music.Show) {
 // showPane 在播放页以节目简介替代歌词。
 func (a *app) showPane(tr *music.Track) {
 	p := a.pal
-	ui.ScrollView().Key(tr.ID).Style(style.Grow(1), style.Padding(4, 12, 48, 0)).Children(func() {
+	verticalScrollView().Key(tr.ID).Style(style.Grow(1), style.Padding(4, 12, 48, 0)).Children(func() {
 		desc := strings.TrimSpace(tr.Description)
 		color := p.text
 		if desc == "" {
