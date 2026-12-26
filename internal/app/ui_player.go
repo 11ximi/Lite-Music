@@ -105,7 +105,7 @@ func (a *app) scrubber(st *scrubState, track, fill style.Color, height float32, 
 	smokeAnim := ui.AnimateTo(func() float32 {
 		a.watchPlay()
 		a.watchModel()
-		if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !active.Get() && (!bar || c.WindowActive().Get() && !c.Preferences().ReduceMotion) {
+		if smoke.A > 0 && a.settings.Smoke && pl.Playing() && !pl.Loading() && !active.Get() && (!bar || c.WindowActive().Get()) {
 			return 1
 		}
 		return 0

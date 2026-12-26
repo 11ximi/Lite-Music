@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"reflect"
 	"testing"
@@ -337,5 +338,20 @@ func TestArcPlayerBarProgressFocusSeekAndSmoke(t *testing.T) {
 		if !b.settings.Smoke {
 			t.Fatal("system preference overwrote Smoke")
 		}
+	}
+	// 系统关闭动画时，用户明确开启的底部烟雾仍应在播放时显示。
+	var frames [2]*image.RGBA
+	for i, smoke := range []bool{false, true} {
+		a := playerBarFrameApp(t, "playing")
+		a.settings.Smoke = smoke
+		tt := newTester(t, a.view, 880, 580)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		settled(tt)
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		frames[i] = tt.Image()
+	}
+	if changedPixels(frames[0], frames[1], ui.Rect{X: 0, Y: 0, W: float32(frames[0].Bounds().Dx()), H: float32(frames[0].Bounds().Dy())}) < 20 {
+		t.Fatal("enabled progress smoke invisible while playing with system animations off")
 	}
 }
