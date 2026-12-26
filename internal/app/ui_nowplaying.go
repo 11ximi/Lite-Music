@@ -1436,16 +1436,21 @@ func (a *app) lyricsPane(tr *music.Track) {
 	})
 
 	type lyricsMode struct {
-		hasLines bool
-		loaded   bool
+		first  *lyrics.Line
+		count  int
+		loaded bool
 	}
 	ui.DynamicOn(func() lyricsMode {
 		a.watchModel()
 		a.watchPlay()
 		lines, loaded := pl.Lyrics()
-		return lyricsMode{hasLines: len(lines) > 0, loaded: loaded}
+		m := lyricsMode{count: len(lines), loaded: loaded}
+		if len(lines) != 0 {
+			m.first = &lines[0]
+		}
+		return m
 	}, func(m lyricsMode) {
-		if !m.hasLines {
+		if m.count == 0 {
 			attrs := []style.Attr{style.Grow(1)}
 			if m.loaded {
 				attrs = append(attrs, style.Align(style.Center), style.Justify(style.Center))
@@ -1479,134 +1484,129 @@ func (a *app) lyricsPane(tr *music.Track) {
 		glideLoop.Stop()
 		ui.OnCleanup(glideLoop.Stop)
 
-		scroll := verticalScrollView().Key("lyrics").Style(
-			style.Grow(1),
+		// 播放位置只驱动当前句的逐字颜色。切行才切换两行的排版，保留
+		// 其余行的按钮、焦点和滚动容器，避免按逐字节奏重建整首歌词。
+		lines, _ := pl.Lyrics()
+		lang := lyrics.Lang(lines)
+		position := ui.NewMemo(func() time.Duration {
+			a.watchModel()
+			a.watchPlay()
+			lineTick.Get()
+			c.WindowActive().Get()
+			return pl.Position()
+		})
+		current := ui.NewMemo(func() int { return lyrics.Index(lines, position.Get()) })
+		scroll := quietUnder(verticalScrollView().Key("lyrics").Style(
+			style.Grow(1), style.MinHeight(0),
 			style.Dynamic(func() style.Attr {
-				return style.Padding(10, 10, c.Size().Get().Height*0.5, 0)
+				return style.Padding(24, 16, c.Size().Get().Height*0.6, 0)
 			}),
-			style.Invisible(func() bool { return q.dim.Get() > 0.98 }),
-		).TrackScroll(scrollState)
+		).TrackScroll(scrollState), q)
 
-		var activeEl ui.Element
-		var scrollCancel func()
-		ui.OnCleanup(func() {
-			if scrollCancel != nil {
-				scrollCancel()
-				scrollCancel = nil
+		rows := make([]ui.Element, len(lines))
+		var holdingBar bool
+		var resumeCancel func()
+		cancelResume := func() {
+			if resumeCancel != nil {
+				resumeCancel()
+				resumeCancel = nil
+			}
+		}
+		ui.OnCleanup(cancelResume)
+		// 拖动和滚轮操作期间让用户控制视口，暂停时保持阅读位置。
+		browse := func() {
+			cancelResume()
+			resumeCancel = c.After(3*time.Second, func() {
+				resumeCancel = nil
+				if pl.Playing() && c.WindowActive().Peek() {
+					a.lyricAt = -2
+				}
+			})
+		}
+		scroll.OnScroll(func(ui.ScrollEvent) bool {
+			browse()
+			return false
+		})
+		releaseBar := func() {
+			if holdingBar {
+				holdingBar = false
+				browse()
+			}
+		}
+		scroll.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				if ev.Button == 0 && ev.X >= scroll.Bounds().W-16 {
+					cancelResume()
+					holdingBar = true
+				}
+			case ui.InputPointerUp:
+				releaseBar()
 			}
 		})
-
-		var scrollToCur func(cur int)
-		scrollToCur = func(cur int) {
-			if cur == a.lyricAt {
+		// ObserveInput 仅收到在视口内的松开事件，拖出边界也要恢复计时。
+		scroll.OnHover(func(in bool) {
+			if !in {
+				releaseBar()
+			}
+		})
+		ui.Watch(scrollState.Y, func(_, _ float32) {
+			if resumeCancel != nil {
+				browse()
+			}
+		})
+		// 在行切换后的布局完成时读取位置，避免在新字号和译文尚未布局时轮询。
+		ui.AfterFrame(func() {
+			cur := current.Peek()
+			if holdingBar || resumeCancel != nil || cur == a.lyricAt || !c.WindowActive().Peek() {
 				return
 			}
 			box := scroll.Bounds()
+			if box.H <= 0 {
+				return
+			}
 			target := float32(0)
-			if activeEl.Valid() {
-				if lb := activeEl.LayoutBounds(); lb.H > 0 && box.H > 0 {
-					offset := min(box.H*0.3, max(float32(0), box.H-lb.H-8))
-					target = lb.Y - box.Y + scrollState.Y() - offset
-				} else {
-					if scrollCancel != nil {
-						scrollCancel()
-					}
-					scrollCancel = c.After(time.Millisecond, func() {
-						scrollCancel = nil
-						scrollToCur(cur)
-					})
-					return
-				}
-			} else if cur >= 0 {
+			if cur >= 0 {
+				lb := rows[cur].LayoutBounds()
+				offset := min(box.H*0.34, max(float32(0), box.H-lb.H-8))
+				target = lb.Y - box.Y + scrollState.Y() - offset
+			}
+			// 首帧的布局先于 ScrollState 发布，等范围就绪后再记录已跟随的行。
+			if target > 0 && scrollState.MaxY() == 0 {
 				return
 			}
 			a.lyricAt = cur
 			a.lyricGlide.to(scrollState, min(max(0, target), scrollState.MaxY()))
 			glideLoop.Start()
-		}
+		})
 
 		scroll.Children(func() {
 			ui.Column().Style(
-				style.Gap(2),
-				ui.LivePose(func() style.Transform {
-					if lag := lagSig.Get(); lag != 0 {
-						return style.Transform{Y: -lag}
-					}
-					return style.Transform{}
-				}),
+				style.Gap(6),
+				ui.LivePose(func() style.Transform { return style.Transform{Y: -lagSig.Get()} }),
 			).Children(func() {
-				ui.DynamicOn(func() uint64 {
-					return a.watchModel() ^ (a.watchPlay() << 1) ^ (lineTick.Get() << 2)
-				}, func(uint64) {
-					lines, _ := pl.Lyrics()
-					pos := pl.Position()
-					cur := lyrics.Index(lines, pos)
-					lang := lyrics.Lang(lines)
-					activeEl = ui.Element{}
-					for i, l := range lines {
-						l := l
-						on := i == cur
-						hovered := ui.NewSignal(false)
-						line := ui.ButtonBase().Key(i).Style(
-							style.Direction(style.Vertical), style.Align(style.Start),
-							style.Padding(6, 10), style.Radius(10), style.Gap(4),
-							style.Background(style.Transparent),
-							style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
-						).FocusRingOffset(-2).Label(l.Text).AccessSelected(on)
-						line.OnHover(func(in bool) { hovered.Set(in) })
-						line.Children(func() {
-							text := ui.Column().Style(
-								style.Align(style.Start), style.Gap(4),
-								style.Opacity(func() float32 {
-									if q.shown.Get() {
-										return 1 - (1-quietFaded)*q.dim.Get()
-									}
-									return 1
-								}),
-							)
-							fg := func() style.Color {
-								if on {
-									return p.accent
-								}
-								if hovered.Get() {
-									return p.text
-								}
-								return p.muted
-							}
-							text.Children(func() {
-								if on && len(l.Words) > 0 {
-									ui.RichText(func() {
-										for wi, wd := range l.Words {
-											lit := clamp01(float32((pos - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
-											ui.Text(wd.Text).Key(wi).Style(style.TextColor(p.text.Mix(p.accent, lit)))
-										}
-									}).Key("words").Lang(lang).Style(
-										style.FontSize(libraryTextSize(26)), style.FontWeight(700),
-										style.LineHeight(1.35), style.LetterSpacing(-0.3),
-									)
-								} else {
-									ui.Text(l.Text).Lang(lang).Style(
-										style.FontSize(libraryTextSize(26)), style.FontWeight(ifBool(on, 700, 500)),
-										style.LineHeight(1.35), style.LetterSpacing(-0.3), style.TextColor(fg),
-									)
-								}
-								if l.Translation != "" {
-									ui.Text(l.Translation).Style(
-										style.FontSize(libraryTextSize(15)), style.FontWeight(500), style.TextColor(p.muted),
-									)
-								}
-							})
+				for i, l := range lines {
+					on := func() bool { return i == current.Get() }
+					hovered := ui.NewSignal(false)
+					line := ui.ButtonBase().Key(i).Ref(&rows[i]).Style(
+						style.Direction(style.Vertical), style.Align(style.Start),
+						style.Padding(10, 14, 10, 22), style.Radius(uiControlRadius),
+						style.Background(style.Transparent),
+						style.Hover(style.Background(p.hover)), style.Pressed(style.Background(p.press)),
+					).FocusRingOffset(-2).Label(l.Text).AccessSelected(on)
+					line.OnHover(hovered.Set)
+					line.Children(func() {
+						ui.DynamicOn(on, func(active bool) {
+							lyricLine(l, lang, p, active, hovered, position)
 						})
-						line.OnClick(func() {
-							pl.Seek(l.At)
-							a.playChanged()
-						})
-						if on {
-							activeEl = line
-						}
-					}
-					scrollToCur(cur)
-				})
+					})
+					line.OnClick(func() {
+						cancelResume()
+						a.lyricAt = -2
+						pl.Seek(l.At)
+						a.playChanged()
+					})
+				}
 			})
 		})
 		// 壁纸模式下歌词直接滚动裁切在透明面板边缘，避免不透明渐隐条在壁纸上
@@ -1619,12 +1619,54 @@ func (a *app) lyricsPane(tr *music.Track) {
 	})
 }
 
+func lyricLine(l lyrics.Line, lang string, p palette, active bool, hovered *ui.Signal[bool], position *ui.Memo[time.Duration]) {
+	size, weight := float32(23), 500
+	if active {
+		size, weight = 32, 700
+		ui.Box().PassThrough(true).Style(
+			style.Position(style.Absolute), style.Left(5), style.Top(20),
+			style.Width(4), style.Height(28), style.Radius(2), style.Background(p.accent),
+		)
+	}
+	attrs := []style.Attr{
+		style.FontSize(libraryTextSize(size)), style.FontWeight(weight),
+		style.LineHeight(1.35), style.LetterSpacing(-0.3),
+	}
+	if active && len(l.Words) > 0 {
+		ui.RichText(func() {
+			for wi, wd := range l.Words {
+				ui.Text(wd.Text).Key(wi).Style(style.TextColor(func() style.Color {
+					lit := clamp01(float32((position.Get() - wd.Start).Seconds() / max(0.05, (wd.End-wd.Start).Seconds())))
+					return p.text.Mix(p.accent, lit)
+				}))
+			}
+		}).Key("words").Lang(lang).Style(attrs...)
+	} else {
+		ui.Text(l.Text).Lang(lang).Style(attrs...).Style(style.TextColor(func() style.Color {
+			if active {
+				return p.accent
+			}
+			if hovered.Get() {
+				return p.text
+			}
+			return p.muted
+		}))
+	}
+	if l.Translation != "" {
+		color := p.muted
+		if active {
+			color = p.text
+		}
+		ui.Text(l.Translation).Style(style.Margin(5, 0, 0, 0), style.FontSize(libraryTextSize(16)), style.FontWeight(500), style.TextColor(color))
+	}
+}
+
 // lyricsEdgeFade 在歌词滚动区上下添加与纸面同色的渐隐遮罩，让缩放后的滚动裁切不呈现硬切字形。
 func (a *app) lyricsEdgeFade(p palette, _ func() float32, top bool) {
 	paper := p.paper()
 	opaque, clear := paper, paper.Alpha(0)
 	stops := []ui.GradientStop{{Color: opaque, At: 0}, {Color: clear, At: 1}}
-	layout := []style.Attr{style.Position(style.Absolute), style.Left(0), style.Right(0), style.Height(30)}
+	layout := []style.Attr{style.Position(style.Absolute), style.Left(0), style.Right(14), style.Height(44)}
 	if top {
 		layout = append(layout, style.Top(0))
 	} else {
