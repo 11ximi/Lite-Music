@@ -1146,7 +1146,7 @@ func (a *app) npPaneTools(l npLayout, p palette, pane int, queueList **ui.ListEl
 				}
 				if at >= 0 {
 					atIdx := at
-					b := a.barButton(iconLocate, T("Locate Current Song"), 32, nil).Key("locate")
+					b := actionIconButton(iconLocate, p.muted, T("Locate Current Song")).Key("locate").Style(style.Width(32), style.Height(32))
 					b.OnClick(func() {
 						if queueList != nil && *queueList != nil {
 							(*queueList).ScrollTo(atIdx, style.Center)

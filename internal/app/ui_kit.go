@@ -420,8 +420,6 @@ func verticalScrollView() ui.Element {
 		OnScroll(func(ui.ScrollEvent) bool { return false })
 }
 
-// actionIconButton is the compact square icon action shared by main-window
-// headers and toolbars, matching the settings page icon buttons.
 func actionSquareButton(color style.Color, label string) ui.Element {
 	return ui.ButtonBase().Label(label).Style(
 		style.Width(28), style.Height(28), style.NoShrink(true),
@@ -434,6 +432,8 @@ func actionSquareButton(color style.Color, label string) ui.Element {
 	)
 }
 
+// actionIconButton is the compact square icon action shared by main-window
+// headers and toolbars, matching the settings page icon buttons.
 func actionIconButton(icon func() *ui.SVG, color style.Color, label string) ui.Element {
 	b := actionSquareButton(color, label)
 	b.Children(func() { ui.Icon(icon).Style(style.Width(15), style.Height(15)) })
